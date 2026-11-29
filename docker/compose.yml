@@ -11,8 +11,8 @@ services:
       - fun_install:/ws/install
       - fun_log:/ws/log
 
-  # Raspberry Pi: same as sim, plus access to the Arduino's USB serial port.
-  # Plug the Arduino in BEFORE starting this, or Docker will refuse to start.
+  # Raspberry Pi: same as sim, plus access to the Teensy's USB serial port.
+  # Plug the Teensy in BEFORE starting this, or Docker will refuse to start.
   hw:
     profiles: ["hw"]
     build: .

@@ -2,9 +2,6 @@
 This document is meant to provide guidelines for AI and what AI can be used for in this project.  
 It is both to to direct humans and to provide guidelines for agents so they are directed against doing things that prevent our learning
 
-
-The document [[AI Policy.md]] is provided by the course professors and is the basis of this document
-
 Following are more specific guidelines for this project that agents should use
 
 

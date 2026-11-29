@@ -15,19 +15,6 @@ find_package(std_msgs REQUIRED)
 find_package(rclcpp_action REQUIRED)
 find_package(fun_interfaces REQUIRED)
 
-# Dollar Eater: bridge between ROS and the Dollar Eater Arduino
-add_executable(dollar_eater_node
-  src/dollar_eater_node.cpp
-  src/serial_port.cpp
-)
-target_include_directories(dollar_eater_node PRIVATE include)
-target_link_libraries(dollar_eater_node PRIVATE
-  rclcpp::rclcpp
-  ${std_msgs_TARGETS}
-  ${fun_interfaces_TARGETS}
-)
-install(TARGETS dollar_eater_node DESTINATION lib/${PROJECT_NAME})
-
 # Teensy: bridge between ROS and the Teensy 4.1 (buttons, sliders, proximity, LEDs, strip)
 add_executable(teensy_node
   src/teensy_node.cpp

@@ -1,4 +1,12 @@
+
+# NOTE
+Nov 29 2026: This document has unspecified outdated information.  It needs to be updated and reviewed in a future commit
+
 # Sinew + fun-machine: Project Plan
+
+
+
+
 
 _Last updated: Nov 3, 2026_
 

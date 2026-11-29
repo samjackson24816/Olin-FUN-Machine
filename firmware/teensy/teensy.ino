@@ -1,206 +1,615 @@
-// Teensy 4.1 firmware. Protocol: docs/pi-teensy-protocol.md (version 2).
-// The Teensy only reports inputs and drives outputs. It never decides; the Pi does.
+// See pi-teensy-protocol.md for the protocol implemented here
+
+// Reviewed this file: not sure where some of the code is sourced from but it works
+
 #include <Adafruit_NeoPixel.h>
 #include "pins.h"
 
-const uint8_t PROTOCOL_VERSION = 2;
+const uint8_t PROTOCOL_VERSION = 3;
+const uint8_t MAX_LINE = 63;
+const uint16_t PULSE_UPDATE_MS = 20;
 
-// All structs are declared up here: the Arduino IDE adds function prototypes
-// above the first function, so types used in function signatures must come first.
-struct Button { bool stable; bool lastRaw; uint32_t changedMs; };
-struct Analog { float filtered; uint16_t sent; uint32_t sentMs; };
-// periodMs == 0: solid colour. periodMs > 0: breathe from off to the colour and back.
-struct Led { uint8_t r, g, b; uint16_t periodMs; uint32_t startMs; };
 
-// ---------- Inputs: buttons ----------
 
-Button btns[NUM_BTNS];
+// TYPE DECLERATIONS
 
-void sendButton(uint8_t id) {
-  Serial.printf("BTN %d %d\n", id, btns[id].stable);
-}
+struct Input { bool stable; bool lastRaw; uint32_t changedMs; };
 
-void updateButtons() {
-  for (uint8_t i = 0; i < NUM_BTNS; i++) {
-    bool raw = (digitalRead(BTN_PINS[i]) == LOW);
-    if (raw != btns[i].lastRaw) {
-      // the pin just changed: restart the settle timer
-      btns[i].lastRaw = raw;
-      btns[i].changedMs = millis();
-    } else if (raw != btns[i].stable &&
-               millis() - btns[i].changedMs >= BTN_DEBOUNCE_MS) {
-      // it has held the new value long enough: accept it and report
-      btns[i].stable = raw;
-      sendButton(i);
-    }
-  }
-}
+struct Analog { float filtered; int sent; uint32_t sentMs; };
 
-// ---------- Inputs: sliders and proximity sensors (analog, 0..1023) ----------
+// A run that ends by itself. kind and id are used in DONE messages.
+struct Run { const char *kind; uint8_t id; bool active; uint32_t startMs; uint32_t lengthMs; };
+
+
+struct Motor { uint8_t pinA; uint8_t pinB; bool isDrv; Run run; };
+
+
+struct Switched { uint8_t pin; uint32_t maxMs; Run run; };  // timed on/off output
+
+// periodMs = 0: steady. periodMs > 0: fade from off to value and back.
+struct Lamp { uint8_t value; uint16_t periodMs; uint32_t startMs; };
+
+
+
+enum StripMode { STRIP_SOLID, STRIP_CHASE };
+
+
+
+// INPUTS AND OUTPUTS
+
+Input btns[NUM_BTNS];
+
+Input halls[NUM_HALLS];
+
+Input keys[NUM_KEY_ROWS][NUM_KEY_COLS];
 
 Analog sliders[NUM_SLIDERS];
-Analog prox[NUM_PROX];
 
-uint16_t analogValue(const Analog &a) {
-  return (uint16_t)(a.filtered + 0.5f);
-}
+Motor dollar = { DOLLAR_IN1, DOLLAR_IN2, true, { "MOTOR", 0, false, 0, 0 } };
 
-void sendAnalog(const char *kind, uint8_t id, Analog &a) {
-  a.sent = analogValue(a);
-  a.sentMs = millis();
-  Serial.printf("%s %d %d\n", kind, id, a.sent);
-}
+Motor actuators[] = {
+  { PUNCH_RPWM, PUNCH_LPWM, false, { "ACT", 0, false, 0, 0 } },
+  { HAND_RPWM, HAND_LPWM, false, { "ACT", 1, false, 0, 0 } },
+};
 
-// Smooth each reading, then report it if it moved past the deadband
-// and the last report for that input is old enough.
-void updateAnalogs(const char *kind, const uint8_t *pins, Analog *a, uint8_t n,
-                   uint16_t deadband, uint16_t intervalMs) {
-  for (uint8_t i = 0; i < n; i++) {
-    int raw = analogRead(pins[i]);
-    a[i].filtered += (raw - a[i].filtered) * 0.25f;  // simple low-pass filter
-    int moved = abs((int)analogValue(a[i]) - (int)a[i].sent);
-    if (moved > deadband && millis() - a[i].sentMs >= intervalMs) {
-      sendAnalog(kind, i, a[i]);
-    }
-  }
-}
+const uint8_t NUM_ACTUATORS = sizeof(actuators) / sizeof(actuators[0]);
 
-void initAnalogs(const uint8_t *pins, Analog *a, uint8_t n) {
-  for (uint8_t i = 0; i < n; i++) {
-    a[i].filtered = analogRead(pins[i]);
-    a[i].sent = analogValue(a[i]);
-    a[i].sentMs = millis();
-  }
-}
+Switched solenoid = { SOLENOID_PIN, MAX_SOLENOID_MS, { "SOLENOID", 0, false, 0, 0 } };
 
-// ---------- Outputs: button LEDs on the TLC5947 ----------
+Lamp lamps[NUM_LAMPS];
 
-Led leds[NUM_LEDS];
-uint16_t tlcValues[TLC_CHANNELS];  // 0..4095 per output
-uint32_t lastLedUpdateMs = 0;
+uint32_t lastPulseMs = 0;
 
-// Shift all 24 outputs out (output 23 first, 12 bits each, MSB first), then latch.
-void tlcWrite() {
-  digitalWrite(TLC_LAT, LOW);
-  for (int ch = TLC_CHANNELS - 1; ch >= 0; ch--) {
-    for (int bit = 11; bit >= 0; bit--) {
-      digitalWrite(TLC_CLK, LOW);
-      digitalWrite(TLC_DIN, (tlcValues[ch] >> bit) & 1);
-      delayNanoseconds(100);
-      digitalWrite(TLC_CLK, HIGH);
-      delayNanoseconds(100);
-    }
-  }
-  digitalWrite(TLC_CLK, LOW);
-  digitalWrite(TLC_LAT, HIGH);
-  delayNanoseconds(100);
-  digitalWrite(TLC_LAT, LOW);
-}
-
-// level: 0.0 (off) .. 1.0 (the LED's full colour)
-void putLed(uint8_t id, float level) {
-  const Led &l = leds[id];
-  tlcValues[LED_CHANNELS[id][0]] = l.r * level * 4095 / 255;
-  tlcValues[LED_CHANNELS[id][1]] = l.g * level * 4095 / 255;
-  tlcValues[LED_CHANNELS[id][2]] = l.b * level * 4095 / 255;
-}
-
-void setLed(uint8_t id, uint8_t r, uint8_t g, uint8_t b, uint16_t periodMs) {
-  leds[id] = { r, g, b, periodMs, millis() };
-  putLed(id, periodMs == 0 ? 1.0f : 0.0f);  // a pulse starts from off
-  tlcWrite();
-}
-
-// Recalculate the breathing LEDs every 10 ms.
-void updateLeds() {
-  if (millis() - lastLedUpdateMs < 10) return;
-  lastLedUpdateMs = millis();
-  bool changed = false;
-  for (uint8_t i = 0; i < NUM_LEDS; i++) {
-    if (leds[i].periodMs == 0) continue;
-    float phase = (float)((millis() - leds[i].startMs) % leds[i].periodMs) / leds[i].periodMs;
-    float wave = (1.0f - cosf(2.0f * PI * phase)) / 2.0f;  // 0 -> 1 -> 0, smooth
-    putLed(i, wave * wave);  // squared: looks more even to the eye
-    changed = true;
-  }
-  if (changed) tlcWrite();
-}
-
-// ---------- Outputs: WS2812B strip ----------
+Adafruit_NeoPixel btnPixels(NUM_LEDS, BTN_LED_PIN, NEO_GRB + NEO_KHZ800);
 
 Adafruit_NeoPixel strip(STRIP_LEN, STRIP_PIN, NEO_GRB + NEO_KHZ800);
 
+StripMode stripMode = STRIP_SOLID;
+
+uint32_t chaseColour = 0;
+uint16_t stripStep = 0;
+uint32_t lastStripMs = 0;
+
+// INPUT CODE
+
+// Debounce one reading
+bool debounce(Input &in, bool raw) {
+
+  if (raw != in.lastRaw) {
+
+    in.lastRaw = raw;
+    in.changedMs = millis();
+
+  } else if (raw != in.stable && millis() - in.changedMs >= DEBOUNCE_MS) {
+    
+    in.stable = raw;
+    return true;
+
+  }
+
+  return false;
+
+}
+
+// Start up an input
+void initInput(Input &in, bool raw) {
+
+  in = { raw, raw, millis() };
+
+}
+
+void sendButton(uint8_t id) { Serial.printf("BTN %d %d\n", id, btns[id].stable); }
+
+void sendHall(uint8_t id) { Serial.printf("HALL %d %d\n", id, halls[id].stable); }
+
+// Update function for all switches
+void updateSwitches() {
+  for (uint8_t i = 0; i < NUM_BTNS; i++) {
+
+    if (debounce(btns[i], digitalRead(BTN_PINS[i]) == LOW)) sendButton(i);
+
+  }
+
+  for (uint8_t i = 0; i < NUM_HALLS; i++) {
+
+    if (debounce(halls[i], digitalRead(HALL_PINS[i]) == LOW)) sendHall(i);
+
+  }
+}
+
+// Drive one column LOW at a time and see which rows follow. The other columns stay
+// as inputs, so two pressed keys cannot short two outputs together.
+
+void updateKeypad() {
+  for (uint8_t c = 0; c < NUM_KEY_COLS; c++) {
+
+    pinMode(KEY_COL_PINS[c], OUTPUT);
+
+    digitalWrite(KEY_COL_PINS[c], LOW);
+
+    delayMicroseconds(5);  // let the lines settle
+    for (uint8_t r = 0; r < NUM_KEY_ROWS; r++) {
+
+      if (debounce(keys[r][c], digitalRead(KEY_ROW_PINS[r]) == LOW)) {
+
+        Serial.printf("KEY %c %d\n", KEY_CHARS[r][c], keys[r][c].stable);
+
+      }
+    }
+
+    pinMode(KEY_COL_PINS[c], INPUT);
+  }
+}
+
+// get slider value
+int sliderValue(uint8_t id) {
+
+  return (int)(sliders[id].filtered + 0.5f);
+
+}
+
+
+// send slider to serail
+void sendSlider(uint8_t id) {
+
+  sliders[id].sent = sliderValue(id);
+  sliders[id].sentMs = millis();
+  Serial.printf("SLIDER %d %d\n", id, sliders[id].sent);
+
+}
+
+// Smooth each reading, then report it if it moved past the deadband
+// and the last report is old enough.
+void updateSliders() {
+  for (uint8_t i = 0; i < NUM_SLIDERS; i++) {
+
+    int raw = analogRead(SLIDER_PINS[i]);
+
+    sliders[i].filtered += (raw - sliders[i].filtered) * 0.25f;  // low-pass filter
+
+    if (abs(sliderValue(i) - sliders[i].sent) > SLIDER_DEADBAND &&
+
+        millis() - sliders[i].sentMs >= SLIDER_INTERVAL_MS) {
+      sendSlider(i);
+
+    }
+  }
+}
+
+// Pushes all state to pi
+void sendSnapshot() {
+  for (uint8_t i = 0; i < NUM_BTNS; i++) sendButton(i);
+  for (uint8_t i = 0; i < NUM_HALLS; i++) sendHall(i);
+  for (uint8_t i = 0; i < NUM_SLIDERS; i++) sendSlider(i);
+}
+
+// TIMED RUNS
+
+// Timed runs exist as a redundensy measure for controling things that get hot or move.
+// They're asynchronous routines that start up via a command and finish on their own so they don't rely on more signals from the pi.
+
+
+void startRun(Run &run, uint32_t ms, uint32_t maxMs) {
+  run.active = true;
+  run.startMs = millis();
+  run.lengthMs = min(ms, maxMs);
+}
+
+// True once, when the run's time is up.
+bool runExpired(const Run &run) {
+  return run.active && millis() - run.startMs >= run.lengthMs;
+}
+
+
+// MOTORS AND ACUTATORS 
+
+// Set a pin to a duty cycle 0..255. 0 and 255 use plain digital LOW/HIGH
+
+void setDuty(uint8_t pin, int duty) {
+  if (duty <= 0) {
+
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+
+  } else if (duty >= 255) {
+
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, HIGH);
+
+  } else {
+
+    analogWrite(pin, duty);
+
+  }
+}
+
+// speed: -255..255, 0 = brake.
+void applySpeed(const Motor &m, int speed) {
+
+  if (m.isDrv) {
+
+    // DRV8871: one input HIGH, PWM the other. Both HIGH gives a brake.
+    setDuty(m.pinA, speed >= 0 ? 255 : 255 + speed);
+    setDuty(m.pinB, speed >= 0 ? 255 - speed : 255);
+  } else {
+
+    // BTS7960: PWM one side, the other LOW. Both LOW gives a brake.
+    setDuty(m.pinA, speed >= 0 ? speed : 0);
+    setDuty(m.pinB, speed >= 0 ? 0 : -speed);
+  }
+}
+
+// Stop motor immediately
+void stopMotor(Motor &m) {
+
+  applySpeed(m, 0);
+  m.run.active = false;
+
+}
+
+void runMotor(Motor &m, int speed, uint32_t ms) {
+
+  if (speed == 0 || ms == 0) {
+
+    stopMotor(m);
+    return;
+  }
+
+  applySpeed(m, speed);
+
+  startRun(m.run, ms, MAX_RUN_MS);
+}
+
+// MAGNET AND SOLINOID
+
+// The magnet has no time limit: it stays as set until the next MAGNET or STOP.
+void setMagnet(bool on) {
+  digitalWrite(MAGNET_PIN, on ? HIGH : LOW);
+}
+
+void stopSwitched(Switched &s) {
+  digitalWrite(s.pin, LOW);
+  s.run.active = false;
+}
+
+void runSwitched(Switched &s, uint32_t ms) {
+  if (ms == 0) {
+    stopSwitched(s);
+    return;
+  }
+  digitalWrite(s.pin, HIGH);
+  startRun(s.run, ms, s.maxMs);
+}
+
+// Switch off everything whose time is up. Runs first in every loop.
+void updateRuns() {
+
+  Motor *motors[] = { &dollar, &actuators[0], &actuators[1] };
+
+  for (Motor *m : motors) {
+
+    if (runExpired(m->run)) {
+
+      stopMotor(*m);
+      Serial.printf("DONE %s %d\n", m->run.kind, m->run.id);
+    }
+  }
+
+  if (runExpired(solenoid.run)) {
+
+    stopSwitched(solenoid);
+    Serial.printf("DONE %s %d\n", solenoid.run.kind, solenoid.run.id);
+  }
+}
+
+// BUTTONS AND LAMPS
+
+// 0.0 to 1.0 how bright a lamp is right now, as a fraction of its value.
+float lampLevel(const Lamp &lamp) {
+
+  if (lamp.periodMs == 0) return 1.0f;
+
+  float phase = (float)((millis() - lamp.startMs) % lamp.periodMs) / lamp.periodMs;
+  float wave = (1.0f - cosf(2.0f * PI * phase)) / 2.0f;  // 0 -> 1 -> 0, smooth
+  return wave * wave;  // squared for better eyesight
+
+}
+
+void drawLamp(uint8_t id) {
+
+  analogWrite(LAMP_PINS[id], (int)(lamps[id].value * lampLevel(lamps[id]) + 0.5f));
+}
+
+
+void setLed(uint8_t id, uint8_t r, uint8_t g, uint8_t b) {
+
+  btnPixels.setPixelColor(id, btnPixels.Color(r, g, b));
+  btnPixels.show();
+}
+
+void setLamp(uint8_t id, uint8_t value, uint16_t periodMs) {
+
+  lamps[id] = { value, periodMs, millis() };
+  drawLamp(id);
+}
+
+void updatePulses() {
+
+  if (millis() - lastPulseMs < PULSE_UPDATE_MS) return;
+
+  lastPulseMs = millis();
+
+  for (uint8_t i = 0; i < NUM_LAMPS; i++) {
+
+    if (lamps[i].periodMs != 0) drawLamp(i);
+  }
+}
+
+
+
+// LED STRIP
+
 void stripFill(uint8_t r, uint8_t g, uint8_t b) {
+
+  stripMode = STRIP_SOLID;
   strip.fill(strip.Color(r, g, b));
   strip.show();
 }
 
-// ---------- Safe state ----------
+void startChase(uint32_t colour) {
+
+  stripMode = STRIP_CHASE;
+  chaseColour = colour;
+  stripStep = 0;
+  lastStripMs = millis() - 1000;  // draw the first frame right away
+}
+
+// Marquee: CHASE_GROUP LEDs on, CHASE_GROUP off, moving toward higher numbers.
+
+void drawChase() {
+
+  const uint16_t cycle = 2 * CHASE_GROUP;
+
+  for (uint16_t i = 0; i < STRIP_LEN; i++) {
+
+    bool on = (i + cycle - stripStep % cycle) % cycle < CHASE_GROUP;
+    strip.setPixelColor(i, on ? chaseColour : 0);
+  }
+}
+
+void updateStrip() {
+
+  if (stripMode == STRIP_SOLID) return;
+
+  if (millis() - lastStripMs < CHASE_STEP_MS) return;
+
+  lastStripMs = millis();
+
+  drawChase();
+
+  strip.show();
+
+  stripStep = (stripStep + 1) % (2 * CHASE_GROUP);
+}
+
+// TURN OFF TO BE SAFE
 
 void allOff() {
-  for (uint8_t i = 0; i < NUM_LEDS; i++) {
-    leds[i] = { 0, 0, 0, 0, 0 };
-    putLed(i, 0.0f);
-  }
-  tlcWrite();
+  setMagnet(false);
+
+  stopSwitched(solenoid);
+
+  stopMotor(dollar);
+
+  for (uint8_t i = 0; i < NUM_ACTUATORS; i++) stopMotor(actuators[i]);
+  for (uint8_t i = 0; i < NUM_LEDS; i++) setLed(i, 0, 0, 0);
+  for (uint8_t i = 0; i < NUM_LAMPS; i++) setLamp(i, 0, 0);
+
   stripFill(0, 0, 0);
 }
 
-// ---------- Serial commands ----------
+// COMMAND COMPOSING
 
-bool isColour(int v) { return v >= 0 && v <= 255; }
+// A whole number, optionally negative, of at most 9 digits (so it cannot overflow).
+bool parseInt(const char *text, long &value) {
 
-void handleLine(const char* line) {
-  int id, r, g, b, period;
-  char extra;  // catches anything after the expected fields
+  const char *p = text;
 
-  if (strcmp(line, "PING") == 0)          { Serial.println("PONG"); }
-  else if (strcmp(line, "SNAPSHOT") == 0) {
-    for (uint8_t i = 0; i < NUM_BTNS; i++)    sendButton(i);
-    for (uint8_t i = 0; i < NUM_SLIDERS; i++) sendAnalog("SLIDER", i, sliders[i]);
-    for (uint8_t i = 0; i < NUM_PROX; i++)    sendAnalog("PROX", i, prox[i]);
+  if (*p == '-') p++;
+
+  size_t digits = strlen(p);
+
+  if (digits == 0 || digits > 9) return false;
+
+  for (; *p; p++) {
+    if (!isdigit((unsigned char)*p)) return false;
   }
-  else if (strcmp(line, "STOP") == 0)     { allOff(); Serial.println("OK STOP"); }
-  else if (sscanf(line, "LED %d %d %d %d %c", &id, &r, &g, &b, &extra) == 4) {
-    if (id < 0 || id >= NUM_LEDS || !isColour(r) || !isColour(g) || !isColour(b)) {
-      Serial.println("ERR range");
-    } else {
-      setLed(id, r, g, b, 0);
-    }
-  }
-  else if (sscanf(line, "PULSE %d %d %d %d %d %c", &id, &r, &g, &b, &period, &extra) == 5) {
-    if (id < 0 || id >= NUM_LEDS || !isColour(r) || !isColour(g) || !isColour(b) ||
-        period < 100 || period > 60000) {
-      Serial.println("ERR range");
-    } else {
-      setLed(id, r, g, b, period);
-    }
-  }
-  else if (sscanf(line, "STRIP %d %d %d %c", &r, &g, &b, &extra) == 3) {
-    if (!isColour(r) || !isColour(g) || !isColour(b)) {
-      Serial.println("ERR range");
-    } else {
-      stripFill(r, g, b);
-    }
-  }
-  else                                    { Serial.println("ERR unknown"); }
+
+  value = atol(text);
+
+  return true;
 }
 
-// Collect characters until \n, then handle the line. Lines over 63 characters are discarded.
+// Check bounds
+bool inRange(long v, long lo, long hi) { return v >= lo && v <= hi; }
+
+// Check color is valid
+bool isColor(const long *c) {
+  return inRange(c[0], 0, 255) && inRange(c[1], 0, 255) && inRange(c[2], 0, 255);
+}
+
+// Check period is within reasonable bounds
+bool isPeriod(long ms) { return inRange(ms, 10, 600000); }
+
+
+
+
+// This is our big command composer function
+// It's just built of the protocol pretty rigidly, but that's ok since we won't change the protocol much in the future
+const char *runCommand(const char *cmd, char **args, uint8_t argc) {
+
+  if (strcmp(cmd, "STRIP") == 0 && argc >= 1 && strcmp(args[0], "CHASE") == 0) {
+
+    long c[3];
+
+    if (argc != 4 || !parseInt(args[1], c[0]) || !parseInt(args[2], c[1]) ||
+        !parseInt(args[3], c[2])) return "usage";
+
+    if (!isColor(c)) return "range";
+
+    startChase(strip.Color(c[0], c[1], c[2]));
+
+    return nullptr;
+  }
+
+  // Every other command takes only numbers. How many does this one need?
+
+  struct Spec { const char *name; uint8_t argc; };
+
+  static const Spec SPECS[] = {
+    { "STOP", 0 }, { "STRIP", 3 }, { "LED", 4 }, { "LAMP", 2 },
+    { "LAMPPULSE", 3 }, { "MOTOR", 3 }, { "ACT", 3 }, { "MAGNET", 1 }, { "SOLENOID", 1 },
+  };
+
+  const Spec *spec = nullptr;
+
+  for (const Spec &s : SPECS) {
+
+    if (strcmp(cmd, s.name) == 0) spec = &s;
+
+  }
+
+  if (spec == nullptr) return "unknown";
+
+  if (argc != spec->argc) return "usage";
+
+  long n[4] = { 0 };
+
+  for (uint8_t i = 0; i < argc; i++) {
+    if (!parseInt(args[i], n[i])) return "usage";
+  }
+
+  if (strcmp(cmd, "STOP") == 0) {
+
+    allOff();
+
+  } else if (strcmp(cmd, "STRIP") == 0) {
+
+    if (!isColor(n)) return "range";
+
+    stripFill(n[0], n[1], n[2]);
+
+  } else if (strcmp(cmd, "LED") == 0) {
+
+    if (!inRange(n[0], 0, NUM_LEDS - 1) || !isColor(n + 1)) return "range";
+
+    setLed(n[0], n[1], n[2], n[3]);
+
+  } else if (strcmp(cmd, "LAMP") == 0) {
+
+    if (!inRange(n[0], 0, NUM_LAMPS - 1) || !inRange(n[1], 0, 255)) return "range";
+
+    setLamp(n[0], n[1], 0);
+
+  } else if (strcmp(cmd, "LAMPPULSE") == 0) {
+
+    if (!inRange(n[0], 0, NUM_LAMPS - 1) || !inRange(n[1], 0, 255) || !isPeriod(n[2])) {
+      return "range";
+    }
+
+    setLamp(n[0], n[1], n[2]);
+
+  } else if (strcmp(cmd, "MOTOR") == 0 || strcmp(cmd, "ACT") == 0) {
+
+    bool isAct = strcmp(cmd, "ACT") == 0;
+
+    if (!inRange(n[0], 0, isAct ? NUM_ACTUATORS - 1 : 0) || !inRange(n[1], -255, 255) ||
+        n[2] < 0) return "range";
+    runMotor(isAct ? actuators[n[0]] : dollar, n[1], n[2]);
+
+  } else if (strcmp(cmd, "MAGNET") == 0) {
+
+    if (!inRange(n[0], 0, 1)) return "range";
+
+    setMagnet(n[0] == 1);
+
+  } else {  // SOLENOID
+
+    if (n[0] < 0) return "range";
+
+    runSwitched(solenoid, n[0]);
+
+  }
+
+  return nullptr;
+}
+
+void handleLine(char *line) {
+
+  for (char *p = line; *p; p++) *p = toupper((unsigned char)*p);
+  char echo[MAX_LINE + 1];
+  strcpy(echo, line);
+  char *cmd = strtok(line, " ");
+  if (cmd == nullptr) return;
+
+  // No command has more than 4 arguments; a 5th is kept so it can be rejected.
+  char *args[5];
+
+  uint8_t argc = 0;
+
+  while (argc < 5) {
+
+    char *token = strtok(nullptr, " ");
+    if (token == nullptr) break;
+    args[argc++] = token;
+
+  }
+
+  if (argc == 0 && strcmp(cmd, "PING") == 0) {
+    Serial.println("PONG");
+
+  } else if (argc == 0 && strcmp(cmd, "SNAPSHOT") == 0) {
+    sendSnapshot();
+
+  } else if (strcmp(cmd, "PING") == 0 || strcmp(cmd, "SNAPSHOT") == 0) {
+    Serial.println("ERR usage");
+
+  } else {
+    const char *error = runCommand(cmd, args, argc);
+    if (error) Serial.printf("ERR %s\n", error);
+    else Serial.printf("OK %s\n", echo);
+
+  }
+}
+
+// This is our big command interpreter function
+// Collect characters until \n, then handle the line. Over-long lines are discarded.
 void updateSerial() {
-  static char buf[64];
+  static char buf[MAX_LINE + 1];
   static uint8_t len = 0;
   static bool tooLong = false;
-  while (Serial.available()) {
+
+  while (Serial.available() > 0) {
     char c = Serial.read();
+
     if (c == '\n') {
-      if (tooLong) Serial.println("ERR toolong");
-      else if (len) { buf[len] = '\0'; handleLine(buf); }
+      if (tooLong) {
+        Serial.println("ERR toolong");
+
+      } else if (len > 0) {
+        buf[len] = '\0';
+        handleLine(buf);
+
+      }
       len = 0;
+
       tooLong = false;
-    }
-    else if (c != '\r') {
-      if (len < sizeof(buf) - 1) buf[len++] = c;
+
+      return;  // one command per loop, so timed runs are never kept waiting
+
+    } else if (c != '\r') {
+      if (len < MAX_LINE) buf[len++] = c;
+
       else tooLong = true;
     }
   }
@@ -209,30 +618,59 @@ void updateSerial() {
 // ---------- Main ----------
 
 void setup() {
-  Serial.begin(115200);
+  // First of all hold every MOSFET gate and driver input that could move something.
+  const uint8_t lowPins[] = { MAGNET_PIN, SOLENOID_PIN, LAMP_PINS[0], LAMP_PINS[1],
+                              PUNCH_RPWM, PUNCH_LPWM, HAND_RPWM, HAND_LPWM };
 
-  pinMode(TLC_DIN, OUTPUT);
-  pinMode(TLC_CLK, OUTPUT);
-  pinMode(TLC_LAT, OUTPUT);
+  for (uint8_t pin : lowPins) {
+    digitalWrite(pin, LOW);
+    pinMode(pin, OUTPUT);
+  }
+
+  for (uint8_t pin : BTN_PINS) pinMode(pin, INPUT_PULLUP);
+  for (uint8_t pin : HALL_PINS) pinMode(pin, INPUT_PULLUP);
+  for (uint8_t pin : KEY_ROW_PINS) pinMode(pin, INPUT_PULLUP);
+  for (uint8_t pin : KEY_COL_PINS) pinMode(pin, INPUT);
+
   strip.begin();
   strip.setBrightness(STRIP_BRIGHTNESS);
+  btnPixels.begin();
+  btnPixels.setBrightness(BTN_LED_BRIGHTNESS);
   allOff();
+  setMagnet(true);  // lever always on
 
-  for (uint8_t i = 0; i < NUM_BTNS; i++) {
-    pinMode(BTN_PINS[i], INPUT_PULLUP);
-    bool pressed = digitalRead(BTN_PINS[i]) == LOW;
-    btns[i] = { pressed, pressed, millis() };
+  Serial.begin(115200);  // Teensy USB serial ignores the baud rate
+
+  uint32_t start = millis();
+
+  while (!Serial && millis() - start < 2000) {
+    // wait up to 2 s for the Pi or a serial monitor, so READY is not missed
   }
-  initAnalogs(SLIDER_PINS, sliders, NUM_SLIDERS);
-  initAnalogs(PROX_PINS, prox, NUM_PROX);
+
+  // Start from the current states, so nothing is reported at boot.
+
+  for (uint8_t i = 0; i < NUM_BTNS; i++) initInput(btns[i], digitalRead(BTN_PINS[i]) == LOW);
+  for (uint8_t i = 0; i < NUM_HALLS; i++) initInput(halls[i], digitalRead(HALL_PINS[i]) == LOW);
+  for (uint8_t i = 0; i < NUM_SLIDERS; i++) {
+    sliders[i].filtered = analogRead(SLIDER_PINS[i]);
+    sliders[i].sent = sliderValue(i);
+    sliders[i].sentMs = millis();
+  }
 
   Serial.printf("READY %d\n", PROTOCOL_VERSION);
 }
 
+
+
+
+
+// LOOP
 void loop() {
-  updateButtons();
-  updateAnalogs("SLIDER", SLIDER_PINS, sliders, NUM_SLIDERS, SLIDER_DEADBAND, SLIDER_INTERVAL_MS);
-  updateAnalogs("PROX", PROX_PINS, prox, NUM_PROX, PROX_DEADBAND, PROX_INTERVAL_MS);
-  updateLeds();
+  updateRuns();
   updateSerial();
+  updateSwitches();
+  updateKeypad();
+  updateSliders();
+  updatePulses();
+  updateStrip();
 }

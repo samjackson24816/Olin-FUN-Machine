@@ -12,7 +12,6 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ButtonEvent.msg"
   "msg/LedCommand.msg"
   "msg/MatrixCommand.msg"
-  "msg/MotorCommand.msg"
   "msg/SoundLoop.msg"
   "msg/StripCommand.msg"
   "action/PlayClip.action"
