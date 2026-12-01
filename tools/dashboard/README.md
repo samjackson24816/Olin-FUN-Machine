@@ -40,6 +40,11 @@ It builds the code, starts `teensy_node`, `clip_player` and the dashboard, and o
 page on the Pi's monitor. `Ctrl+C` stops what it started. It does not update the code
 (`git pull`) or upload Teensy firmware.
 
+You can run it again at any time. It first stops an old dashboard, robot nodes that are
+already running (including ones from `pixi run deploy`) and any program holding the
+Teensy port, such as a serial monitor. Do not run it during a firmware upload. With
+`--attach`, only an old dashboard is stopped.
+
 | Option | Effect |
 |---|---|
 | `--brain` | Run the whole stack, brain included |

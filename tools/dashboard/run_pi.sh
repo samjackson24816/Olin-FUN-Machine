@@ -2,6 +2,9 @@
 # Run this ON THE PI, in a terminal on its desktop. It builds the code, starts it on the
 # real hardware with the test dashboard, and opens the page. Ctrl+C stops it.
 #
+# Safe to run again at any time: it first stops any copy that is already running
+# (old dashboard, robot nodes, anything holding the Teensy), then starts fresh.
+#
 #   tools/dashboard/run_pi.sh             teensy_node + clip_player (only the page sends commands)
 #   tools/dashboard/run_pi.sh --brain     the whole stack, brain included
 #   tools/dashboard/run_pi.sh --attach    only the dashboard (the stack is already running)
@@ -41,22 +44,57 @@ command -v pixi >/dev/null || die "pixi was not found. Is this the Pi? (On a Mac
 
 dashboard_up() { (exec 3<>/dev/tcp/127.0.0.1/8765) 2>/dev/null; }
 
-# ---------- check nothing is in the way ----------
+# ---------- stop anything left from before ----------
+DASHBOARD_PATTERN='dashboard/server[.]py'
+ROBOT_PATTERN='lib/fun_(hardware|core)/|ros2 launch fun_bringup|ros2 run fun_(hardware|core)'
+
+# Ask the matching programs to quit, and force the ones that do not.
+stop_old() {
+  local pattern="$1" signal pids
+  pids="$(pgrep -f "$pattern" || true)"
+  [ -n "$pids" ] || return 0
+  echo "== Stopping programs that were already running:"
+  ps -o pid=,user=,args= -p "$(echo $pids | tr ' ' ',')" | cut -c1-150 || true
+  for signal in INT TERM KILL; do
+    pids="$(pgrep -f "$pattern" || true)"
+    [ -n "$pids" ] || break
+    kill -"$signal" $pids 2>/dev/null || true
+    kill -CONT $pids 2>/dev/null || true   # wakes one that was paused with Ctrl+Z
+    for _ in $(seq 1 30); do
+      pgrep -f "$pattern" >/dev/null || break
+      sleep 0.1
+    done
+  done
+  sleep 2   # an old copy of this script finishes cleaning up; a service would restart them
+  if pgrep -af "$pattern"; then
+    die "the programs above could not be stopped, or something restarted them.
+       They may belong to another user (try sudo kill) or to a service (systemctl)."
+  fi
+}
+
+if [ "$MODE" = attach ]; then
+  stop_old "$DASHBOARD_PATTERN"   # --attach keeps the robot nodes running
+else
+  stop_old "$DASHBOARD_PATTERN|$ROBOT_PATTERN"
+fi
 if dashboard_up; then
-  die "port 8765 is already in use. Is another dashboard still running?"
+  die "another program is using port 8765. Find it with: sudo ss -ltnp | grep 8765"
 fi
 
 TEENSY=""
 if [ "$MODE" != attach ]; then
-  if pgrep -f 'lib/fun_(hardware|core)/' >/dev/null; then
-    die "robot nodes are already running. Stop them, or use --attach."
-  fi
   for device in ${TEENSY_GLOB:-/dev/serial/by-id/usb-Teensyduino_*}; do
     if [ -e "$device" ]; then TEENSY="$device"; break; fi
   done
   [ -n "$TEENSY" ] || die "no Teensy found. Check the USB cable."
+  # Anything else holding the port, such as a serial monitor.
   if command -v fuser >/dev/null && fuser -s "$TEENSY"; then
-    die "the Teensy port is in use. Close the other program (serial monitor?) first."
+    echo "== Closing the program that is using the Teensy port:"
+    fuser -v "$TEENSY" || true
+    fuser -s -k -TERM "$TEENSY" || true
+    sleep 1
+    if fuser -s "$TEENSY"; then fuser -s -k -KILL "$TEENSY" || true; sleep 1; fi
+    if fuser -s "$TEENSY"; then die "the Teensy port is still in use."; fi
   fi
 fi
 
