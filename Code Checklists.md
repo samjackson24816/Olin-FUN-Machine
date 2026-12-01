@@ -23,7 +23,7 @@ This checklist was written mostly in the order stuff appears in the script
   - [ ] Display big red “REJECTED” text  
   - [ ] Display “STATUS :(” in blue  
 - [x] Control Solenoid  
-  - [ ] Just need to be able to activate it briefly to release marbles  
+  - [x] Just need to be able to activate it briefly to release marbles  
 - [ ] Play mp4 files (visuals on screen, audio through speakers)  
   - [ ] You may need to be able to cut off the playing of mp4 files abruptly and be able to quickly swap to playing a different one  
 - [ ] Read hall effect sensors on each lever  
