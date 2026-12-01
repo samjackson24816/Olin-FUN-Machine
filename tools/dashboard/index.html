@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FUN Machine Test Dashboard</title>
+<style>
+  :root { --bg:#14171c; --card:#1e2229; --line:#343a45; --text:#e6e8eb; --dim:#8b929e;
+          --on:#3fbf6f; --bad:#ff6b6b; --warn:#f0b429; --accent:#4c8dff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:1; display:flex; flex-wrap:wrap; gap:12px; align-items:center;
+           padding:10px 16px; background:var(--card); border-bottom:1px solid var(--line); }
+  h1 { font-size:16px; margin:0 8px 0 0; }
+  h2 { font-size:13px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); }
+  h3 { font-size:13px; margin:12px 0 6px; }
+  main { display:grid; gap:12px; padding:12px 16px; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; min-width:0; }
+  section.wide { grid-column:1 / -1; }
+  button, input, select { font:inherit; color:var(--text); background:#2a303a; border:1px solid var(--line);
+                          border-radius:6px; padding:4px 10px; }
+  button { cursor:pointer; } button:hover { border-color:var(--accent); }
+  input[type=number] { width:78px; }
+  input[type=color] { width:42px; height:30px; padding:2px; }
+  input[type=range] { padding:0; flex:1; }
+  #stop { margin-left:auto; background:#b3261e; border-color:#ff8a80; font-weight:700; padding:8px 20px; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:5px 0; }
+  .name { width:92px; flex:none; }
+  .pill { padding:2px 9px; border-radius:99px; border:1px solid var(--line); color:var(--dim); }
+  .pill.up { color:var(--on); border-color:var(--on); }
+  .pill.down { color:var(--bad); border-color:var(--bad); }
+  .grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .tile { border:1px solid var(--line); border-radius:6px; padding:6px; text-align:center; color:var(--dim); }
+  .tile.active { background:var(--on); border-color:var(--on); color:#08130c; font-weight:600; }
+  .tile.unknown { border-style:dashed; }
+  #keypad { grid-template-columns:repeat(3, 42px); }
+  .bar { flex:1; height:12px; background:#2a303a; border-radius:6px; overflow:hidden; }
+  .bar div { height:100%; width:0; background:var(--accent); }
+  .seen { flex-basis:100%; margin-left:98px; font:12px ui-monospace, monospace; color:var(--dim); }
+  .note { color:var(--dim); font-size:12px; margin:4px 0; }
+  #log { height:340px; overflow:auto; background:#0e1014; border-radius:6px; padding:8px;
+         font:12px/1.5 ui-monospace, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+  #log .send { color:var(--accent); } #log .warn { color:var(--warn); }
+  #log .error { color:var(--bad); } #log .msg { color:var(--dim); } #log .reply { color:var(--on); }
+</style>
+</head>
+<body>
+<header>
+  <h1>FUN Machine Test Dashboard</h1>
+  <span id="link" class="pill down">dashboard offline</span>
+  <span id="node-teensy" class="pill">teensy</span>
+  <span id="node-brain" class="pill">brain</span>
+  <span id="node-clip_player" class="pill">clip_player</span>
+  <button id="snapshot">Snapshot</button>
+  <button id="stop" title="Everything off, INCLUDING the magnet (releases the lever)">STOP</button>
+</header>
+
+<main>
+  <section>
+    <h2>Inputs (from teensy_node)</h2>
+    <p class="note">Dashed = nothing received yet. Press Snapshot to read buttons, halls and sliders.</p>
+    <h3>Buttons</h3><div class="grid" id="buttons"></div>
+    <h3>Hall sensors</h3><div class="grid" id="halls"></div>
+    <h3>Sliders</h3><div id="sliders"></div>
+    <h3>Keypad</h3>
+    <div class="row" style="align-items:flex-start; gap:20px">
+      <div class="grid" id="keypad"></div>
+      <div><div class="note">Keys typed</div><div id="typed" style="font:18px ui-monospace,monospace"></div>
+        <button id="clear-typed">Clear</button></div>
+    </div>
+    <h3>Last timed run finished (DONE)</h3><div id="done" class="note">none yet</div>
+  </section>
+
+  <section>
+    <h2>Lights</h2>
+    <p class="note">Grey text under a row = the last message on that topic, from anyone (this page, the brain or a terminal).</p>
+    <div id="lights"></div>
+  </section>
+
+  <section>
+    <h2>Moving parts and power</h2>
+    <p class="note" style="color:var(--warn)">On real hardware these move things. Clear the mechanism first.
+      STOP above turns everything off, but does not stop the brain from sending new commands.</p>
+    <div id="motion"></div>
+  </section>
+
+  <section>
+    <h2>Fake inputs</h2>
+    <h3>Fake Teensy line <span class="note">(only works when teensy_node is in SIM mode)</span></h3>
+    <div class="row"><input id="sim-line" value="BTN 5 1" style="flex:1">
+      <button id="sim-send">Send</button></div>
+    <div class="row" id="sim-quick"></div>
+    <h3>Distance input <span class="note">(camera stand-in, goes straight to the brain)</span></h3>
+    <div class="row"><input type="range" id="prox" min="0" max="1023" value="0">
+      <span id="prox-value" style="width:40px">0</span><button id="prox-send">Send</button></div>
+  </section>
+
+  <section>
+    <h2>Audio, video and matrix</h2>
+    <h3>Play clip (/play_clip action)</h3>
+    <div class="row"><input id="clip-id" value="sfx_ding" style="flex:1">
+      <label><input type="checkbox" id="clip-loop"> loop</label>
+      <button id="clip-play">Play</button><button id="clip-cancel">Cancel</button></div>
+    <div id="clip-status" class="note">no clip sent yet</div>
+    <h3>Sound loop (/audio/loop)</h3>
+    <div class="row"><input id="loop-id" value="sliders_nooo" style="flex:1">
+      <input type="number" id="loop-volume" value="0.5" min="0" max="1" step="0.1">
+      <button id="loop-send">Set</button></div>
+    <div class="seen" id="seen-/audio/loop" style="margin-left:0"></div>
+    <h3>LED matrix (/matrix/command)</h3>
+    <div class="row"><input id="matrix-text" value="STATUS GOOD" style="flex:1">
+      <button id="matrix-send">Show text</button><button id="matrix-off">Off</button></div>
+    <p class="note">No node drives the matrix yet, so nothing will be listening.</p>
+    <div class="seen" id="seen-/matrix/command" style="margin-left:0"></div>
+  </section>
+
+  <section class="wide">
+    <h2>Log</h2>
+    <div class="row">
+      <label><input type="checkbox" id="show-log" checked> node logs</label>
+      <label><input type="checkbox" id="show-msg" checked> ROS messages</label>
+      <label><input type="checkbox" id="show-slider"> slider and loop messages</label>
+      <button id="clear-log">Clear</button>
+    </div>
+    <div class="note"><span style="color:var(--accent)">blue</span> sent by this page ·
+      <span style="color:var(--on)">green</span> the Teensy's replies (or SIM "would send") ·
+      grey ROS messages</div>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// ---------- log ----------
+function log(kind, text, time = Date.now() / 1000) {
+  const box = $('log');
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  const stamp = new Date(time * 1000).toTimeString().slice(0, 8);
+  box.append(el('div', { className: kind, textContent: `${stamp}  ${text}` }));
+  while (box.childElementCount > 500) box.firstElementChild.remove();
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+// ---------- sending ----------
+async function post(path, body) {
+  try {
+    const response = await fetch(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || response.status);
+    return result;
+  } catch (error) {
+    log('error', `request failed: ${error.message}`);
+    return null;
+  }
+}
+async function publish(topic, data = {}) {
+  log('send', `send ${topic} ${JSON.stringify(data)}`);
+  const result = await post('/api/publish', { topic, data });
+  if (result && result.listeners === 0) log('warn', `nothing but the dashboard is listening on ${topic}`);
+}
+const button = (label, onclick) => el('button', { textContent: label, onclick });
+const number = (value, min, max) => el('input', { type: 'number', value, min, max });
+const seen = topic => el('div', { className: 'seen', id: 'seen-' + topic });
+const row = (label, ...children) =>
+  el('div', { className: 'row' }, el('span', { className: 'name', textContent: label }), ...children);
+const rgb = hex => ({ r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16),
+                      b: parseInt(hex.slice(5, 7), 16) });
+const int = input => {
+  const value = Number(input.value);
+  return input.value !== '' && Number.isInteger(value) ? value : input.value;  // server rejects non-integers
+};
+
+// ---------- inputs (names from docs/pi-teensy-protocol.md) ----------
+const BUTTONS = ['Yes', 'No', 'Blue', 'Spare', 'Big red', 'Start', 'Green', 'Dollar switch'];
+BUTTONS.forEach((name, i) => $('buttons').append(
+  el('div', { className: 'tile unknown', id: `tile-/teensy/btn_${i}`, textContent: `${i} ${name}` })));
+[0, 1].forEach(i => $('halls').append(
+  el('div', { className: 'tile unknown', id: `tile-/teensy/hall_${i}`, textContent: `Lever ${i + 1}` })));
+[0, 1, 2].forEach(i => $('sliders').append(row(`Slider ${i + 1}`,
+  el('div', { className: 'bar' }, el('div', { id: `bar-/teensy/slider_${i}` })),
+  el('span', { id: `num-/teensy/slider_${i}`, textContent: '?', style: 'width:40px' }))));
+[...'123456789*0#'].forEach(key => $('keypad').append(
+  el('div', { className: 'tile', id: 'key-' + key, textContent: key })));
+$('clear-typed').onclick = () => { $('typed').textContent = ''; };
+
+// ---------- lights ----------
+['Yes', 'No', 'Blue', 'Spare'].forEach((name, i) => {
+  const topic = `/teensy/led_${i}`;
+  const color = el('input', { type: 'color', value: '#00ff00' });
+  $('lights').append(row(`LED ${name}`, color,
+    button('Set', () => publish(topic, rgb(color.value))),
+    button('Off', () => publish(topic, { r: 0, g: 0, b: 0 })), seen(topic)));
+});
+['Big red', 'Start'].forEach((name, i) => {
+  const topic = `/teensy/lamp_${i}`;
+  const value = number(150, 0, 255), period = number(2000, 100, 60000);
+  $('lights').append(row(`Lamp ${name}`, 'brightness', value, 'period ms', period,
+    button('Steady', () => publish(topic, { value: int(value), period_ms: 0 })),
+    button('Pulse', () => publish(topic, { value: int(value), period_ms: int(period) })),
+    button('Off', () => publish(topic, { value: 0, period_ms: 0 })), seen(topic)));
+});
+{
+  const color = el('input', { type: 'color', value: '#00ff00' });
+  const strip = (mode, c) => publish('/teensy/strip', { mode, ...c });
+  $('lights').append(row('Strip', color,
+    button('Solid', () => strip(0, rgb(color.value))),
+    button('Chase', () => strip(1, rgb(color.value))),
+    button('Off', () => strip(0, { r: 0, g: 0, b: 0 })), seen('/teensy/strip')));
+}
+
+// ---------- moving parts ----------
+[['Dollar motor', '/teensy/motor_0'], ['Punch act.', '/teensy/act_0'], ['Hand act.', '/teensy/act_1']]
+  .forEach(([name, topic]) => {
+    const speed = number(100, -255, 255), ms = number(200, 0, 10000);
+    $('motion').append(row(name, 'speed', speed, 'ms', ms,
+      button('Run', () => publish(topic, { speed: int(speed), duration_ms: int(ms) })),
+      button('Stop', () => publish(topic, { speed: 0, duration_ms: 0 })), seen(topic)));
+  });
+{
+  const ms = number(100, 0, 500);
+  $('motion').append(row('Solenoid', 'ms', ms,
+    button('Fire', () => publish('/teensy/solenoid', { data: int(ms) })),
+    button('Off', () => publish('/teensy/solenoid', { data: 0 })), seen('/teensy/solenoid')));
+  $('motion').append(row('Magnet',
+    button('Hold (on)', () => publish('/teensy/magnet', { data: true })),
+    button('Release (off)', () => publish('/teensy/magnet', { data: false })), seen('/teensy/magnet')));
+}
+
+// ---------- other controls ----------
+$('stop').onclick = () => publish('/teensy/stop');
+$('snapshot').onclick = () => publish('/teensy/snapshot');
+const sendLine = line => publish('/teensy/sim_line', { data: line });
+$('sim-send').onclick = () => sendLine($('sim-line').value);
+$('sim-line').onkeydown = event => { if (event.key === 'Enter') sendLine($('sim-line').value); };
+['BTN 4 1', 'BTN 4 0', 'HALL 0 1', 'HALL 0 0', 'KEY 7 1', 'KEY 7 0', 'SLIDER 0 512',
+ 'DONE MOTOR 0', 'READY 3'].forEach(line => $('sim-quick').append(button(line, () => sendLine(line))));
+$('prox').oninput = () => { $('prox-value').textContent = $('prox').value; };
+$('prox-send').onclick = () => publish('/teensy/prox_0', { value: Number($('prox').value) });
+$('clip-play').onclick = () => {
+  log('send', `send clip ${$('clip-id').value}`);
+  post('/api/clip', { clip_id: $('clip-id').value, loop: $('clip-loop').checked });
+};
+$('clip-cancel').onclick = () => post('/api/clip', { cancel: true });
+$('loop-send').onclick = () =>
+  publish('/audio/loop', { clip_id: $('loop-id').value, volume: Number($('loop-volume').value) });
+$('matrix-send').onclick = () => publish('/matrix/command', { mode: 2, text: $('matrix-text').value });
+$('matrix-off').onclick = () => publish('/matrix/command', { mode: 0 });
+$('clear-log').onclick = () => $('log').replaceChildren();
+
+// ---------- receiving ----------
+function onMessage({ topic, data, time, replay }) {
+  const tile = $('tile-' + topic), bar = $('bar-' + topic), last = $('seen-' + topic);
+  if (tile) {
+    tile.classList.remove('unknown');
+    tile.classList.toggle('active', data.pressed);
+  }
+  if (bar) {
+    bar.style.width = (100 * data.value / 1023) + '%';
+    $('num-' + topic).textContent = data.value;
+  }
+  if (topic === '/teensy/key' && !replay) {
+    $('key-' + data.key)?.classList.toggle('active', data.pressed);
+    if (data.pressed) $('typed').textContent = ($('typed').textContent + data.key).slice(-24);
+  }
+  if (topic === '/teensy/done') $('done').textContent = `${data.kind} ${data.id}`;
+  if (last) last.textContent = 'last: ' + JSON.stringify(data);
+  const noisy = topic.includes('slider_') || topic === '/audio/loop';
+  if (!replay && $('show-msg').checked && (!noisy || $('show-slider').checked)) {
+    log('msg', `${topic} ${JSON.stringify(data)}`, time);
+  }
+}
+
+function onStatus({ nodes, clip_server }) {
+  for (const name of ['teensy', 'brain', 'clip_player']) {
+    const up = nodes.includes(name);
+    $('node-' + name).className = 'pill ' + (up ? 'up' : 'down');
+    $('node-' + name).textContent = `${name} ${up ? 'running' : 'not found'}`;
+  }
+  $('clip-play').disabled = !clip_server;
+}
+
+function onLog({ node, level, text, time }) {
+  if (!$('show-log').checked && level < 30) return;
+  // ROS log levels: 20 info, 30 warning, 40 error.
+  const reply = node === 'teensy' && /^(Teensy: |\[SIM\] would send)/.test(text);
+  log(level >= 40 ? 'error' : level >= 30 ? 'warn' : reply ? 'reply' : '', `[${node}] ${text}`, time);
+}
+
+const events = new EventSource('/api/events');
+events.onopen = () => { $('link').className = 'pill up'; $('link').textContent = 'dashboard connected'; };
+events.onerror = () => {
+  $('link').className = 'pill down'; $('link').textContent = 'dashboard offline';
+  for (const name of ['teensy', 'brain', 'clip_player']) {
+    $('node-' + name).className = 'pill'; $('node-' + name).textContent = name + ' ?';
+  }
+};
+events.onmessage = ({ data }) => {
+  const event = JSON.parse(data);
+  if (event.type === 'msg') onMessage(event);
+  else if (event.type === 'status') onStatus(event);
+  else if (event.type === 'log') onLog(event);
+  else if (event.type === 'clip') { $('clip-status').textContent = event.text; log('msg', 'clip ' + event.text, event.time); }
+};
+</script>
+</body>
+</html>

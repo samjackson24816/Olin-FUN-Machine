@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Test dashboard: a web page for sending ROS messages and watching the results.
+
+It is a stand-alone tool. It is not a ROS package, nothing in src/ depends on it, and it
+only talks to the rest of the machine through ROS. See README.md in this folder.
+
+    browser  <-- HTTP -->  this server (a ROS node called "test_dashboard")  <-- ROS -->  stack
+
+  GET  /              the page (index.html)
+  GET  /api/events    a live stream (Server-Sent Events) of ROS messages and node logs
+  POST /api/publish   {"topic": "/teensy/lamp_0", "data": {"value": 30, "period_ms": 0}}
+  POST /api/clip      {"clip_id": "sfx_ding", "loop": false}  or  {"cancel": true}
+
+SAFETY: this page can move real hardware. By default it only accepts connections from
+the same computer. To use it on the Pi from a laptop, use an SSH tunnel (see README.md).
+"""
+
+import argparse
+import json
+import os
+import queue
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+# Make ROS messages reject out-of-range numbers. Without this, a brightness of 300 in a
+# uint8 field is silently sent as 44. Must be set before the message types are used.
+os.environ['ROS_PYTHON_CHECK_FIELDS'] = '1'
+
+import rclpy
+from rclpy.action import ActionClient
+from rclpy.executors import ExternalShutdownException
+from rclpy.node import Node
+from rcl_interfaces.msg import Log
+from rosidl_runtime_py.convert import message_to_ordereddict
+from rosidl_runtime_py.set_message import set_message_fields
+from std_msgs.msg import Bool, Empty, String, UInt32
+
+from fun_interfaces.action import PlayClip
+from fun_interfaces.msg import (AnalogReading, ButtonEvent, KeyEvent, LampCommand, LedCommand,
+                                MatrixCommand, RunDone, SoundLoop, StripCommand, TimedRun)
+
+PAGE = Path(__file__).with_name('index.html')
+MAX_BODY = 4096
+
+
+def topic_table():
+    """Every topic the dashboard knows: name -> message type. Must match teensy_node."""
+    table = {}
+    # What teensy_node reports.
+    table.update({f'/teensy/btn_{i}': ButtonEvent for i in range(8)})
+    table.update({f'/teensy/hall_{i}': ButtonEvent for i in range(2)})
+    table.update({f'/teensy/slider_{i}': AnalogReading for i in range(3)})
+    table['/teensy/key'] = KeyEvent
+    table['/teensy/done'] = RunDone
+    # What teensy_node accepts.
+    table.update({f'/teensy/led_{i}': LedCommand for i in range(4)})
+    table.update({f'/teensy/lamp_{i}': LampCommand for i in range(2)})
+    table.update({f'/teensy/act_{i}': TimedRun for i in range(2)})
+    table.update({
+        '/teensy/strip': StripCommand,
+        '/teensy/magnet': Bool,
+        '/teensy/motor_0': TimedRun,
+        '/teensy/solenoid': UInt32,
+        '/teensy/snapshot': Empty,
+        '/teensy/stop': Empty,
+        '/teensy/sim_line': String,   # only heard when teensy_node runs with use_sim:=true
+        # The brain side.
+        '/teensy/prox_0': AnalogReading,   # stand-in for the camera
+        '/audio/loop': SoundLoop,
+        '/matrix/command': MatrixCommand,
+    })
+    return table
+
+
+def check_types(msg, data):
+    """Reject values of the wrong type. set_message_fields() would convert them instead:
+    1.5 would become 1, and the text "false" would become True."""
+    fields = msg.get_fields_and_field_types()
+    for name, value in data.items():
+        if name not in fields:
+            raise ValueError(f'unknown field {name!r}')
+        kind = fields[name]
+        if kind == 'boolean':
+            ok = type(value) is bool
+        elif kind.startswith(('int', 'uint', 'octet')):
+            ok = type(value) is int
+        elif kind in ('float', 'double'):
+            ok = type(value) in (int, float)
+        elif kind.startswith('string'):
+            ok = type(value) is str
+        else:
+            ok = False   # the page never needs to send nested fields such as stamps
+        if not ok:
+            raise ValueError(f'field {name!r} needs a value of type {kind}')
+
+
+class Hub:
+    """Passes events from ROS to every open browser tab."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._clients = []
+        self._latest = {}   # topic -> last event, so a new tab sees the current values
+
+    def add(self):
+        client = queue.Queue(maxsize=1000)
+        with self._lock:
+            for event in self._latest.values():
+                client.put_nowait({**event, 'replay': True})
+            self._clients.append(client)
+        return client
+
+    def remove(self, client):
+        with self._lock:
+            if client in self._clients:
+                self._clients.remove(client)
+
+    def send(self, event):
+        event.setdefault('time', time.time())
+        with self._lock:
+            if event['type'] == 'msg':
+                self._latest[event['topic']] = event
+            for client in self._clients:
+                try:
+                    client.put_nowait(event)
+                except queue.Full:
+                    pass   # a tab that stopped reading must not block ROS
+
+
+class DashboardNode(Node):
+    def __init__(self, hub):
+        super().__init__('test_dashboard')
+        self.hub = hub
+        self.topics = topic_table()
+        self.pubs = {}
+        for name, kind in self.topics.items():
+            # Publish and subscribe on every topic, so the page also shows what the brain
+            # (or a terminal) sends, plus an echo of what the page itself sends.
+            self.pubs[name] = self.create_publisher(kind, name, 10)
+            self.create_subscription(kind, name, lambda m, n=name: self.on_message(n, m), 50)
+        # Every node's log lines. This is where teensy_node reports the Teensy's OK / ERR.
+        self.create_subscription(Log, '/rosout', self.on_log, 200)
+
+        self.clip = ActionClient(self, PlayClip, '/play_clip')
+        self.clip_lock = threading.Lock()
+        self.clip_goal = None
+        self.clip_number = 0
+        self.create_timer(1.0, self.send_status)
+
+    def on_message(self, topic, msg):
+        data = message_to_ordereddict(msg)
+        data.pop('stamp', None)
+        self.hub.send({'type': 'msg', 'topic': topic, 'data': data})
+
+    def on_log(self, log):
+        if log.name == self.get_name():
+            return
+        level = log.level if isinstance(log.level, int) else ord(log.level)
+        self.hub.send({'type': 'log', 'node': log.name, 'level': level, 'text': log.msg})
+
+    def send_status(self):
+        # "Listeners" leaves out the dashboard's own subscription.
+        listeners = {n: max(0, p.get_subscription_count() - 1) for n, p in self.pubs.items()}
+        self.hub.send({
+            'type': 'status',
+            'nodes': sorted(n for n in self.get_node_names()
+                            if n != self.get_name() and not n.startswith('_')),
+            'listeners': listeners,
+            'clip_server': self.clip.server_is_ready(),
+        })
+
+    def publish(self, topic, data):
+        """Publish one message. Raises ValueError on a bad request."""
+        if topic not in self.topics:
+            raise ValueError(f'unknown topic {topic!r}')
+        msg = self.topics[topic]()
+        check_types(msg, data)
+        try:
+            set_message_fields(msg, data)
+        except Exception as error:   # wrong field name, wrong type or out of range
+            raise ValueError(f'bad message for {topic}: {error}') from error
+        if hasattr(msg, 'stamp'):
+            msg.stamp = self.get_clock().now().to_msg()
+        listeners = max(0, self.pubs[topic].get_subscription_count() - 1)
+        self.pubs[topic].publish(msg)
+        return {'listeners': listeners}
+
+    # ---------- the /play_clip action ----------
+
+    def clip_event(self, number, clip_id, text):
+        self.hub.send({'type': 'clip', 'text': f'#{number} {clip_id}: {text}'})
+
+    def play_clip(self, clip_id, loop):
+        if not self.clip.server_is_ready():
+            raise ValueError('nothing is serving /play_clip (is clip_player running?)')
+        with self.clip_lock:
+            self.clip_number += 1
+            number = self.clip_number
+        goal = PlayClip.Goal(clip_id=clip_id, loop=loop)
+        self.clip_event(number, clip_id, 'sent')
+        self.clip.send_goal_async(goal).add_done_callback(
+            lambda future: self.on_goal_response(future, number, clip_id))
+
+    def on_goal_response(self, future, number, clip_id):
+        handle = future.result()
+        if not handle.accepted:
+            self.clip_event(number, clip_id, 'refused')
+            return
+        self.clip_goal = (number, clip_id, handle)
+        self.clip_event(number, clip_id, 'accepted')
+        handle.get_result_async().add_done_callback(
+            lambda result: self.on_result(result, number, clip_id))
+
+    def on_result(self, future, number, clip_id):
+        status = future.result().result.status
+        names = {0: 'completed', 1: 'canceled / replaced', 2: 'failed'}
+        self.clip_event(number, clip_id, names.get(status, f'status {status}'))
+
+    def cancel_clip(self):
+        if self.clip_goal is None:
+            raise ValueError('no clip has been started from the dashboard')
+        number, clip_id, handle = self.clip_goal
+        handle.cancel_goal_async()
+        self.clip_event(number, clip_id, 'cancel requested')
+
+
+def make_handler(node, hub, allowed_hosts):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass   # keep the terminal quiet
+
+        def host_ok(self):
+            # Stops another website from reaching this server through your browser by
+            # pointing its own domain name at your computer ("DNS rebinding").
+            if allowed_hosts is None:
+                return True
+            host = self.headers.get('Host', '').rsplit(':', 1)[0].lower()
+            return host in allowed_hosts
+
+        def reply(self, code, body, content_type='application/json'):
+            if not isinstance(body, bytes):
+                body = json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if not self.host_ok():
+                self.reply(403, {'error': 'host not allowed'})
+            elif self.path == '/':
+                self.reply(200, PAGE.read_bytes(), 'text/html; charset=utf-8')
+            elif self.path == '/api/events':
+                self.stream()
+            else:
+                self.reply(404, {'error': 'not found'})
+
+        def stream(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            client = hub.add()
+            try:
+                while rclpy.ok():
+                    try:
+                        text = 'data: ' + json.dumps(client.get(timeout=2.0)) + '\n\n'
+                    except queue.Empty:
+                        text = ': keep-alive\n\n'
+                    self.wfile.write(text.encode())
+                    self.wfile.flush()
+            except OSError:
+                pass   # the tab was closed
+            finally:
+                hub.remove(client)
+
+        def do_POST(self):
+            # Requiring JSON means another website cannot send commands with a plain form:
+            # the browser asks permission first, and this server never grants it.
+            if not self.host_ok():
+                self.reply(403, {'error': 'host not allowed'})
+                return
+            if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
+                self.reply(415, {'error': 'send application/json'})
+                return
+            try:
+                length = int(self.headers.get('Content-Length', 0))
+                if not 0 < length <= MAX_BODY:
+                    raise ValueError('bad request size')
+                request = json.loads(self.rfile.read(length))
+                if not isinstance(request, dict):
+                    raise ValueError('expected a JSON object')
+                if self.path == '/api/publish':
+                    data = request.get('data', {})
+                    if not isinstance(data, dict):
+                        raise ValueError('"data" must be an object')
+                    self.reply(200, node.publish(request.get('topic'), data))
+                elif self.path == '/api/clip':
+                    if request.get('cancel'):
+                        node.cancel_clip()
+                    else:
+                        clip_id = request.get('clip_id')
+                        if not isinstance(clip_id, str) or not clip_id:
+                            raise ValueError('"clip_id" is required')
+                        node.play_clip(clip_id, bool(request.get('loop', False)))
+                    self.reply(200, {})
+                else:
+                    self.reply(404, {'error': 'not found'})
+            except ValueError as error:
+                self.reply(400, {'error': str(error)})
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Test dashboard for the FUN Machine ROS stack.')
+    parser.add_argument('--host', default='127.0.0.1',
+                        help='address to listen on (default: this computer only)')
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--in-container', action='store_true',
+                        help='listen inside Docker; publish the port to 127.0.0.1 only')
+    args = parser.parse_args()
+
+    local = {'localhost', '127.0.0.1', '[::1]'}
+    if args.in_container:
+        args.host, allowed = '0.0.0.0', local
+    elif args.host in ('127.0.0.1', 'localhost'):
+        allowed = local
+    else:
+        allowed = None
+        print('WARNING: anyone who can reach this address can drive the hardware.')
+
+    rclpy.init()
+    hub = Hub()
+    node = DashboardNode(hub)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(node, hub, allowed))
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print(f'Dashboard: http://localhost:{args.port}   (Ctrl+C to quit)', flush=True)
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        server.shutdown()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

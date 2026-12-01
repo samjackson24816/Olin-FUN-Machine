@@ -1,0 +1,105 @@
+# Test dashboard
+
+A local web page for testing the stack: send ROS messages with buttons and watch what
+comes back.
+
+It is separate from the machine's code. It is not a ROS package, nothing else depends on
+it, and it only uses ROS to talk to the other nodes. Deleting this folder removes it.
+
+```
+browser  ◄─HTTP─►  server.py (ROS node "test_dashboard")  ◄─ROS─►  teensy_node ◄─USB─► Teensy
+                                                                   brain, clip_player
+```
+
+## On the Mac (simulation)
+
+Start Docker, then from the project root:
+
+```bash
+tools/dashboard/run_sim.sh
+```
+
+Open <http://localhost:8765>. Add `--brain` to run the brain too.
+
+## On the Pi (real hardware)
+
+**Safety first:** this page moves real hardware. Clear moving parts before using it. The
+`STOP` button turns everything off, **including the magnet**, and needs the dashboard,
+ROS and USB to all be working. It is not an emergency stop: keep a way to cut 12 V.
+Closing the page does not turn anything off.
+
+### One command
+
+In a terminal on the Pi's desktop, from the project folder:
+
+```bash
+tools/dashboard/run_pi.sh
+```
+
+It builds the code, starts `teensy_node`, `clip_player` and the dashboard, and opens the
+page on the Pi's monitor. `Ctrl+C` stops what it started. It does not update the code
+(`git pull`) or upload Teensy firmware.
+
+| Option | Effect |
+|---|---|
+| `--brain` | Run the whole stack, brain included |
+| `--attach` | Only the dashboard, for a stack that is already running (e.g. `pixi run deploy`) |
+| `--no-build` | Skip the build |
+| `--no-open` | Do not open the browser |
+
+`--attach` relies on both being in the same ROS setup (user and `ROS_DOMAIN_ID`).
+
+### By hand
+
+The same thing step by step, if the script does not work:
+
+1. Build, then start the nodes you want to test. For the hardware alone, start only
+   `teensy_node`, so the brain cannot send commands at the same time:
+
+   ```bash
+   pixi run build
+   ```
+
+   ```bash
+   pixi run --frozen bash -c 'source install/setup.bash && ros2 run fun_hardware teensy_node --ros-args -r __node:=teensy -p use_sim:=false -p port:=/dev/ttyACM0'
+   ```
+
+   For the whole stack, use `pixi run deploy` instead.
+
+2. In a second terminal on the Pi:
+
+   ```bash
+   pixi run --frozen bash -c 'source install/setup.bash && python3 tools/dashboard/server.py'
+   ```
+
+3. In the Pi's own browser, open <http://localhost:8765>. From a laptop, first open an SSH
+   tunnel (replace `user@pi`), then open the same address on the laptop:
+
+   ```bash
+   ssh -L 8765:localhost:8765 user@pi
+   ```
+
+The server only listens on the computer it runs on. `--host` can open it to the network,
+but then **anyone on that network can drive the hardware**, with no password.
+
+## Reading the results
+
+| What you see | What it shows |
+|---|---|
+| Blue log line | The page asked to send a message |
+| "nothing but the dashboard is listening" | No other node was subscribed to that topic |
+| Grey `last:` text / grey log line | The message appeared on the ROS topic. This does **not** mean the Teensy got it |
+| `[SIM] would send to Teensy: ...` | `teensy_node` translated it (simulation) |
+| `Teensy: OK ...` | The real Teensy accepted the command. It does not prove the part moved |
+| `Teensy: ERR ...` | The real Teensy rejected a command |
+| Input tiles, sliders, keypad | Input reported by `teensy_node` |
+
+- **Fake Teensy lines** only work when `teensy_node` is in simulation mode.
+- **Snapshot** reads buttons, halls and sliders. It does not include the keypad.
+- With the brain running, both it and the page can command the same outputs.
+
+## Keeping it up to date
+
+The list of topics is in `topic_table()` in `server.py`, and the controls are in
+`index.html`. If a topic or message changes, update both. The server needs no packages
+beyond what the ROS setup already has, and the page loads nothing from the internet.
