@@ -6,15 +6,17 @@
 //
 // Topics and actions (N = device ID):
 //   subscribes /teensy/btn_N, /teensy/slider_N, /teensy/prox_N   inputs from teensy_node
-//   publishes  /teensy/led_N, /teensy/strip, /teensy/snapshot     outputs to teensy_node
+//   publishes  /teensy/led_N, /teensy/lamp_N, /teensy/strip,
+//              /teensy/snapshot                                   outputs to teensy_node
 //   publishes  /audio/loop (SoundLoop), /matrix/command (MatrixCommand)
 //   action client /play_clip (PlayClip)                           clip_player
 //
 // Parameters:
 //   start_scene      (string, "intro")  the scene to start with, e.g. "sliders" to test it alone
 //   start_delay_sec  (double, 1.0)      wait for the other nodes to connect before starting
-//   num_buttons, num_sliders, num_prox, num_leds: must match teensy_node
-//   big_red_led, prox_sensor, intro.*, sliders.*: see IntroConfig and SlidersConfig
+//   num_buttons, num_sliders, num_leds, num_lamps: must match teensy_node
+//   num_prox: distance inputs. teensy_node no longer publishes them (protocol v3)
+//   big_red_lamp, prox_sensor, intro.*, sliders.*: see IntroConfig and SlidersConfig
 
 #include <chrono>
 #include <functional>
@@ -29,6 +31,7 @@
 #include "fun_interfaces/action/play_clip.hpp"
 #include "fun_interfaces/msg/analog_reading.hpp"
 #include "fun_interfaces/msg/button_event.hpp"
+#include "fun_interfaces/msg/lamp_command.hpp"
 #include "fun_interfaces/msg/led_command.hpp"
 #include "fun_interfaces/msg/matrix_command.hpp"
 #include "fun_interfaces/msg/sound_loop.hpp"
@@ -41,6 +44,7 @@ using namespace std::chrono_literals;
 using fun_interfaces::action::PlayClip;
 using fun_interfaces::msg::AnalogReading;
 using fun_interfaces::msg::ButtonEvent;
+using fun_interfaces::msg::LampCommand;
 using fun_interfaces::msg::LedCommand;
 using fun_interfaces::msg::MatrixCommand;
 using fun_interfaces::msg::SoundLoop;
@@ -54,10 +58,11 @@ public:
   {
     const std::string start_scene = declare_parameter<std::string>("start_scene", "intro");
     const double start_delay = declare_parameter<double>("start_delay_sec", 1.0);
-    const int num_buttons = declare_parameter<int>("num_buttons", 4);
+    const int num_buttons = declare_parameter<int>("num_buttons", 8);
     const int num_sliders = declare_parameter<int>("num_sliders", 3);
     const int num_prox = declare_parameter<int>("num_prox", 1);
     const int num_leds = declare_parameter<int>("num_leds", 4);
+    const int num_lamps = declare_parameter<int>("num_lamps", 2);
     read_scene_configs(num_sliders);
 
     // Inputs from the Teensy: forward each to the scene that is running.
@@ -83,6 +88,9 @@ public:
     // Outputs.
     for (int i = 0; i < num_leds; i++) {
       led_pubs_.push_back(create_publisher<LedCommand>("/teensy/led_" + std::to_string(i), 10));
+    }
+    for (int i = 0; i < num_lamps; i++) {
+      lamp_pubs_.push_back(create_publisher<LampCommand>("/teensy/lamp_" + std::to_string(i), 10));
     }
     strip_pub_ = create_publisher<StripCommand>("/teensy/strip", 10);
     snapshot_pub_ = create_publisher<std_msgs::msg::Empty>("/teensy/snapshot", 10);
@@ -156,12 +164,27 @@ public:
 
   void led_solid(int id, int r, int g, int b) override
   {
-    publish_led(id, LedCommand::MODE_SOLID, r, g, b, 0);
+    if (id < 0 || static_cast<size_t>(id) >= led_pubs_.size()) {
+      RCLCPP_WARN(get_logger(), "No LED with ID %d", id);
+      return;
+    }
+    LedCommand msg;
+    msg.r = static_cast<uint8_t>(r);
+    msg.g = static_cast<uint8_t>(g);
+    msg.b = static_cast<uint8_t>(b);
+    led_pubs_[id]->publish(msg);
   }
 
-  void led_pulse(int id, int r, int g, int b, int period_ms) override
+  void lamp(int id, int value, int period_ms) override
   {
-    publish_led(id, LedCommand::MODE_PULSE, r, g, b, period_ms);
+    if (id < 0 || static_cast<size_t>(id) >= lamp_pubs_.size()) {
+      RCLCPP_WARN(get_logger(), "No lamp with ID %d", id);
+      return;
+    }
+    LampCommand msg;
+    msg.value = static_cast<uint8_t>(value);
+    msg.period_ms = static_cast<uint16_t>(period_ms);
+    lamp_pubs_[id]->publish(msg);
   }
 
   void leds_off() override
@@ -202,7 +225,7 @@ public:
 private:
   void read_scene_configs(int num_sliders)
   {
-    intro_.big_red_led = declare_parameter<int>("big_red_led", intro_.big_red_led);
+    intro_.big_red_lamp = declare_parameter<int>("big_red_lamp", intro_.big_red_lamp);
     intro_.prox_sensor = declare_parameter<int>("prox_sensor", intro_.prox_sensor);
     intro_.dim_red = declare_parameter<int>("intro.dim_red", intro_.dim_red);
     intro_.pulse_red = declare_parameter<int>("intro.pulse_red", intro_.pulse_red);
@@ -226,21 +249,6 @@ private:
     sliders_.target_margin = declare_parameter<int>("sliders.target_margin", sliders_.target_margin);
     sliders_.hold_sec = declare_parameter<double>("sliders.hold_sec", sliders_.hold_sec);
     sliders_.fade_in_sec = declare_parameter<double>("sliders.fade_in_sec", sliders_.fade_in_sec);
-  }
-
-  void publish_led(int id, uint8_t mode, int r, int g, int b, int period_ms)
-  {
-    if (id < 0 || static_cast<size_t>(id) >= led_pubs_.size()) {
-      RCLCPP_WARN(get_logger(), "No LED with ID %d", id);
-      return;
-    }
-    LedCommand msg;
-    msg.mode = mode;
-    msg.r = static_cast<uint8_t>(r);
-    msg.g = static_cast<uint8_t>(g);
-    msg.b = static_cast<uint8_t>(b);
-    msg.period_ms = static_cast<uint16_t>(period_ms);
-    led_pubs_[id]->publish(msg);
   }
 
   std::unique_ptr<fun_core::Scene> make_scene(const std::string & name)
@@ -314,6 +322,7 @@ private:
   std::vector<rclcpp::Subscription<ButtonEvent>::SharedPtr> button_subs_;
   std::vector<rclcpp::Subscription<AnalogReading>::SharedPtr> analog_subs_;
   std::vector<rclcpp::Publisher<LedCommand>::SharedPtr> led_pubs_;
+  std::vector<rclcpp::Publisher<LampCommand>::SharedPtr> lamp_pubs_;
   rclcpp::Publisher<StripCommand>::SharedPtr strip_pub_;
   rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr snapshot_pub_;
   rclcpp::Publisher<SoundLoop>::SharedPtr loop_pub_;

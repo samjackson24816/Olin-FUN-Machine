@@ -10,10 +10,14 @@ find_package(builtin_interfaces REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/AnalogReading.msg"
   "msg/ButtonEvent.msg"
+  "msg/KeyEvent.msg"
+  "msg/LampCommand.msg"
   "msg/LedCommand.msg"
   "msg/MatrixCommand.msg"
+  "msg/RunDone.msg"
   "msg/SoundLoop.msg"
   "msg/StripCommand.msg"
+  "msg/TimedRun.msg"
   "action/PlayClip.action"
   DEPENDENCIES builtin_interfaces
 )

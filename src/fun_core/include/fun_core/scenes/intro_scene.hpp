@@ -17,7 +17,7 @@ namespace fun_core
 
 struct IntroConfig
 {
-  int big_red_led = 0;          // LED ID of the big red button
+  int big_red_lamp = 0;         // lamp ID of the big red button
   int prox_sensor = 0;          // distance sensor ID
   int dim_red = 30;             // big red button brightness when nobody is around (0..255)
   int pulse_red = 150;          // its peak brightness when it pulses

@@ -76,10 +76,10 @@ void IntroScene::on_prox(int id, int value)
 void IntroScene::show_lights()
 {
   if (level_ == 0) {
-    m_.led_solid(cfg_.big_red_led, cfg_.dim_red, 0, 0);
+    m_.lamp(cfg_.big_red_lamp, cfg_.dim_red);
     m_.strip(0, 0, 0);
   } else {
-    m_.led_pulse(cfg_.big_red_led, cfg_.pulse_red, 0, 0, cfg_.pulse_period_ms);
+    m_.lamp(cfg_.big_red_lamp, cfg_.pulse_red, cfg_.pulse_period_ms);
     m_.strip(cfg_.faint_light, cfg_.faint_light, cfg_.faint_light);
   }
 }

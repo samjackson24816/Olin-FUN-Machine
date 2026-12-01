@@ -31,8 +31,9 @@ public:
   virtual void sound_loop(const std::string & clip_id, float volume) = 0;
 
   virtual void led_solid(int id, int r, int g, int b) = 0;
-  virtual void led_pulse(int id, int r, int g, int b, int period_ms) = 0;
   virtual void leds_off() = 0;
+  // A lamp (big red button, start button): period_ms 0 = steady, otherwise it pulses.
+  virtual void lamp(int id, int value, int period_ms = 0) = 0;
   virtual void strip(int r, int g, int b) = 0;
   virtual void matrix_text(const std::string & text) = 0;
 
