@@ -1,0 +1,23 @@
+# ROS 2 environment. Tasks: pixi run build | test | deploy
+[workspace]
+name = "fun-machine"
+channels = ["https://prefix.dev/robostack-lyrical", "conda-forge"]
+platforms = ["linux-aarch64", "osx-arm64", "linux-64"]
+channel-priority = "disabled"
+
+[dependencies]
+ros-lyrical-ros-base = "*"
+ros-lyrical-ament-cmake = "*"
+ros-lyrical-ament-lint-auto = "*"
+ros-lyrical-ament-lint-common = "*"
+colcon-common-extensions = "*"
+compilers = "*"
+cmake = "*"
+ninja = "*"
+pkg-config = "*"
+
+[tasks]
+build = "colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release"
+clean = "rm -rf build install log"
+test = { cmd = "./build/fun_core/test_scene_logic", depends-on = ["build"] }
+deploy = "scripts/deploy_and_run.sh"
