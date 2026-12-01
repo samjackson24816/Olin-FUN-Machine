@@ -6,7 +6,7 @@
 namespace fun_hardware
 {
 
-// A minimal serial port for talking to an Arduino with text lines.
+// A minimal serial port for talking to the Teensy with text lines.
 // Fixed at 115200 baud. Never blocks: reads return only what has already arrived.
 class SerialPort
 {

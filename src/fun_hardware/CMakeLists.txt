@@ -15,7 +15,7 @@ find_package(std_msgs REQUIRED)
 find_package(rclcpp_action REQUIRED)
 find_package(fun_interfaces REQUIRED)
 
-# Teensy: bridge between ROS and the Teensy 4.1 (buttons, sliders, proximity, LEDs, strip)
+# Teensy: bridge between ROS and the Teensy 4.1 (all of its inputs and outputs)
 add_executable(teensy_node
   src/teensy_node.cpp
   src/serial_port.cpp

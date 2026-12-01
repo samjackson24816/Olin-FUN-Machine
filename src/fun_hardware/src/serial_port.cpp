@@ -97,7 +97,7 @@ std::vector<std::string> SerialPort::read_lines()
     std::string line = pending_.substr(0, end);
     pending_.erase(0, end + 1);
     if (!line.empty() && line.back() == '\r') {
-      line.pop_back();  // Arduino println() ends lines with "\r\n"
+      line.pop_back();  // the Teensy's println() ends lines with "\r\n"
     }
     if (!line.empty()) {
       lines.push_back(line);

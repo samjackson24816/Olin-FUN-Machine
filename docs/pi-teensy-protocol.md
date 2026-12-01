@@ -13,7 +13,7 @@ If the firmware and this file disagree, fix whichever one is wrong in the same c
 | Pin numbers and firmware settings | [../firmware/teensy/pins.h](../firmware/teensy/pins.h) | The only text source for pin numbers |
 | Final Teensy firmware | [../firmware/teensy/teensy.ino](../firmware/teensy/teensy.ino) | Implements this protocol |
 | Upload the final firmware | [../scripts/upload_teensy.sh](../scripts/upload_teensy.sh) | Compile, upload, open the serial monitor |
-| Pi side | [../src/fun_hardware/src/teensy_node.cpp](../src/fun_hardware/src/teensy_node.cpp) |TODO: Needs updating |
+| Pi side | [../src/fun_hardware/src/teensy_node.cpp](../src/fun_hardware/src/teensy_node.cpp) | ROS bridge for this protocol; not yet tested on real hardware |
 
 To change a pin, edit `pins.h` and upload the firmware again. The wiring diagrams are images and do not update themselves:
 if a wire moves, update them or mark them out of date.

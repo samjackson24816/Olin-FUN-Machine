@@ -1,8 +1,5 @@
 // teensy_node: connects ROS to the Teensy 4.1.
-
-
-// UPDATING THIS FILE: 
-
+//
 // The node has no logic of its own: it only translates between ROS and the serial lines.
 
 #include <chrono>
@@ -44,8 +41,7 @@ public:
   : Node("teensy")
   {
     // All the publishers and subscriptions are created here
-    // this where we define our interactions with ROS
-    // TODO: Update constructor with v3
+    // this is where we define our interactions with ROS
 
     // declare_parameter<type>("name", default); makes a setting that can be overwritten
 
@@ -228,7 +224,7 @@ private:
     last_connect_try_ = now;
 
     if (serial_.open(port_)) {
-      // Unlike an Arduino Uno, a Teensy does not restart when the port opens,
+      // A Teensy does not restart when the port opens,
       // so it may have sent READY long ago: resync right away.
       RCLCPP_INFO(get_logger(), "Connected to %s", port_.c_str());
       resync();
@@ -360,8 +356,7 @@ private:
     }
   }
 
-  
-  // Object varables (can be used by all functions)
+  // Member variables (can be used by all functions)
   static constexpr int PROTOCOL_VERSION = 3;
 
   bool use_sim_;
