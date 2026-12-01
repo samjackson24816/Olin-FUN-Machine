@@ -1,23 +1,8 @@
 // teensy_node: connects ROS to the Teensy 4.1.
-// Protocol: docs/pi-teensy-protocol.md (version 2).
-//
-// Topics (N = the device ID, 0-based, the same ID as on the wire):
-//   publishes  /teensy/btn_N     (fun_interfaces/ButtonEvent)    button pressed / released
-//   publishes  /teensy/slider_N  (fun_interfaces/AnalogReading)  slider position 0..1023
-//   publishes  /teensy/prox_N    (fun_interfaces/AnalogReading)  distance reading 0..1023, bigger = closer
-//   subscribes /teensy/led_N     (fun_interfaces/LedCommand)     button LED: solid colour or pulse
-//   subscribes /teensy/strip     (fun_interfaces/StripCommand)   whole strip to one colour
-//   subscribes /teensy/snapshot  (std_msgs/Empty)                ask the Teensy to report every input
-//
-// Parameters:
-//   use_sim  (bool, default true)
-//            true:  no Teensy needed. Fake a line from the Teensy by publishing it to
-//                   /teensy/sim_line (std_msgs/String), e.g. "SLIDER 0 900".
-//                   Commands to the Teensy are only logged.
-//            false: talk to the real Teensy over USB.
-//   port     (string, default "/dev/ttyACM0")  the Teensy's serial port
-//   num_buttons, num_sliders, num_prox, num_leds: how many of each; must match pins.h
-//
+
+
+// UPDATING THIS FILE: 
+
 // The node has no logic of its own: it only translates between ROS and the serial lines.
 
 #include <chrono>
@@ -48,23 +33,29 @@ public:
   TeensyNode()
   : Node("teensy")
   {
+    // All the publishers and subscriptions are created here
+    // this where we define our interactions with ROS
+    // TODO: Update constructor with v3
+
+    // declare_parameter<type>("name", default); makes a setting that can be overwritten
+
     use_sim_ = declare_parameter<bool>("use_sim", true);
     port_ = declare_parameter<std::string>("port", "/dev/ttyACM0");
-    const int num_buttons = declare_parameter<int>("num_buttons", 4);
+    const int num_buttons = declare_parameter<int>("num_buttons", 8);
     const int num_sliders = declare_parameter<int>("num_sliders", 3);
-    const int num_prox = declare_parameter<int>("num_prox", 1);
     const int num_leds = declare_parameter<int>("num_leds", 4);
+    const int num_halls = declare_parameters<int>("num_halls", 2);
 
     // One publisher per input, named by its ID.
+    // these variables are defined at the bottom
+
     for (int i = 0; i < num_buttons; i++) {
       btn_pubs_.push_back(create_publisher<ButtonEvent>("~/btn_" + std::to_string(i), 10));
     }
     for (int i = 0; i < num_sliders; i++) {
       slider_pubs_.push_back(create_publisher<AnalogReading>("~/slider_" + std::to_string(i), 10));
     }
-    for (int i = 0; i < num_prox; i++) {
-      prox_pubs_.push_back(create_publisher<AnalogReading>("~/prox_" + std::to_string(i), 10));
-    }
+    
 
     // One subscription per button LED.
     for (int i = 0; i < num_leds; i++) {
@@ -81,6 +72,7 @@ public:
         }));
     }
 
+    // LED strip
     strip_sub_ = create_subscription<StripCommand>(
       "~/strip", 10, [this](const StripCommand & cmd) {
         set_state("STRIP", "STRIP " + rgb(cmd.r, cmd.g, cmd.b));
@@ -214,6 +206,8 @@ private:
     }
   }
 
+  
+  // Object varables (can be used by all functions)
   bool use_sim_;
   std::string port_;
   fun_hardware::SerialPort serial_;

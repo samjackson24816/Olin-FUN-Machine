@@ -19,9 +19,8 @@
   <node pkg="fun_hardware" exec="teensy_node" name="teensy" output="screen">
     <param name="use_sim" value="$(var use_sim)"/>
     <param name="port" value="$(var port)"/>
-    <param name="num_buttons" value="4"/>
+    <param name="num_buttons" value="8"/>
     <param name="num_sliders" value="3"/>
-    <param name="num_prox" value="1"/>
     <param name="num_leds" value="4"/>
   </node>
 
