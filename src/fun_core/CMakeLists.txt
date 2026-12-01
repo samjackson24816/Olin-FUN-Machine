@@ -14,11 +14,12 @@ find_package(fun_interfaces REQUIRED)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Brain: runs the scenes of docs/Script.md (intro, sliders so far)
+# Brain: runs the scenes of docs/Script.md
 add_executable(brain
   src/brain.cpp
   src/scenes/intro_scene.cpp
   src/scenes/sliders_scene.cpp
+  src/scenes/strip_scenes.cpp
 )
 target_include_directories(brain PRIVATE include)
 target_link_libraries(brain PRIVATE

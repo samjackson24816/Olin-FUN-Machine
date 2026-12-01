@@ -1,5 +1,5 @@
 <!--
-  Scenes from docs/Script.md (Intro and Sliders so far): teensy_node + clip_player + brain.
+  Scenes from docs/Script.md: teensy_node + clip_player + brain.
 
   Simulation (no Teensy, e.g. on the Mac):
     ros2 launch fun_bringup scenes.launch.xml
@@ -17,7 +17,7 @@
 <launch>
   <arg name="use_sim" default="true" description="true = no Teensy, fake its lines on /teensy/sim_line"/>
   <arg name="port" default="/dev/ttyACM0" description="Teensy serial port"/>
-  <arg name="start_scene" default="intro" description="first scene: intro or sliders"/>
+  <arg name="start_scene" default="intro" description="first scene: intro, press_the_button, startup_sequence, dollar_eater, or sliders"/>
   <arg name="sim_clip_sec" default="2.0" description="how long each simulated clip plays"/>
 
   <node pkg="fun_hardware" exec="teensy_node" name="teensy" output="screen">

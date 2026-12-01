@@ -12,6 +12,8 @@
 namespace fun_core
 {
 
+enum class StripMode {SOLID, CHASE};
+
 class Machine
 {
 public:
@@ -34,7 +36,7 @@ public:
   virtual void leds_off() = 0;
   // A lamp (big red button, start button): period_ms 0 = steady, otherwise it pulses.
   virtual void lamp(int id, int value, int period_ms = 0) = 0;
-  virtual void strip(int r, int g, int b) = 0;
+  virtual void strip(int r, int g, int b, StripMode mode = StripMode::SOLID) = 0;
   virtual void matrix_text(const std::string & text) = 0;
 
   // Ask the Teensy to report every input once (button, slider and distance values).

@@ -1,9 +1,8 @@
-# What the whole led strip should do. To turn off do: 1 0 0 0
-# We might need to expand this later
+# What the whole LED strip should do. To turn it off, send MODE_SOLID with RGB all zero.
 
 # Possible values for `mode`
 uint8 MODE_SOLID=0   # every LED at the colour
-uint8 MODE_CHASE=1   # marquee in the colour
+uint8 MODE_CHASE=1   # two LEDs on, two off, chasing along the strip
 
 uint8 mode
 uint8 r   # 0..255

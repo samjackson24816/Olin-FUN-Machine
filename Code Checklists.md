@@ -8,9 +8,9 @@ This checklist was written mostly in the order stuff appears in the script
   - [ ] For the intro slowly pulse the LED in the big red button  
 - [ ] Detect person nearby  
 - [x] Control LED strip  
-  - [ ] For startup I was thinking something like this but with twos instead of ones: [Lights Marquee Sticker by Kenworthy PAC \- Find & Share on GIPHY](https://media0.giphy.com/media/v1.Y2lkPTc5MGI3NjExMWIxcjl5NWFlejZnbWozZ245YW51ZXY2bW5hbnpsN3RibDVmeDl3YSZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9cw/kAYdC8Hec6NzblCKdB/giphy.gif)   
-  - [ ] Light all LEDs green (dollar eater section)  
-  - [ ] Light all LEDs green (Slider Section)  
+  - [x] For startup I was thinking something like this but with twos instead of ones: [Lights Marquee Sticker by Kenworthy PAC \- Find & Share on GIPHY](https://media0.giphy.com/media/v1.Y2lkPTc5MGI3NjExMWIxcjl5NWFlejZnbWozZ245YW51ZXY2bW5hbnpsN3RibDVmeDl3YSZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9cw/kAYdC8Hec6NzblCKdB/giphy.gif)
+  - [x] Light all LEDs green (dollar eater section)
+  - [x] Light all LEDs green (Slider Section)
 - [x] Control RGB button LEDs  
   - [ ] For startup I was thinking flash random colors  
   - [ ] (used multiple times) Light up two of the RGB buttons. One green and one red  

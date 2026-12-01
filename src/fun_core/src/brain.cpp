@@ -1,8 +1,7 @@
 // brain: runs the scenes of docs/Script.md, one at a time.
 //
 // It implements fun_core::Machine for the scenes: scenes never touch ROS directly.
-// Written so far: "intro", "sliders". Going to a scene that is not written yet
-// logs a warning and the brain stops there.
+// Going to a scene that is not written yet logs a warning and the brain stops there.
 //
 // Topics and actions (N = device ID):
 //   subscribes /teensy/btn_N, /teensy/slider_N, /teensy/prox_N   inputs from teensy_node
@@ -28,6 +27,7 @@
 #include "fun_core/scenes/intro_scene.hpp"
 #include "fun_core/scene.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
+#include "fun_core/scenes/strip_scenes.hpp"
 #include "fun_interfaces/action/play_clip.hpp"
 #include "fun_interfaces/msg/analog_reading.hpp"
 #include "fun_interfaces/msg/button_event.hpp"
@@ -194,9 +194,10 @@ public:
     }
   }
 
-  void strip(int r, int g, int b) override
+  void strip(int r, int g, int b, fun_core::StripMode mode) override
   {
     StripCommand msg;
+    msg.mode = mode == fun_core::StripMode::CHASE ? StripCommand::MODE_CHASE : StripCommand::MODE_SOLID;
     msg.r = static_cast<uint8_t>(r);
     msg.g = static_cast<uint8_t>(g);
     msg.b = static_cast<uint8_t>(b);
@@ -255,6 +256,15 @@ private:
   {
     if (name == "intro") {
       return std::make_unique<fun_core::IntroScene>(*this, intro_);
+    }
+    if (name == "press_the_button") {
+      return std::make_unique<fun_core::PressTheButtonScene>(*this);
+    }
+    if (name == "startup_sequence") {
+      return std::make_unique<fun_core::StartupSequenceScene>(*this);
+    }
+    if (name == "dollar_eater") {
+      return std::make_unique<fun_core::DollarEaterScene>(*this);
     }
     if (name == "sliders") {
       return std::make_unique<fun_core::SlidersScene>(*this, sliders_);

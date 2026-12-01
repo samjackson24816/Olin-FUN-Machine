@@ -150,6 +150,7 @@ void SlidersScene::finish()
   RCLCPP_INFO(m_.logger(), "Sliders: all sliders on target, self destruct cancelled");
   m_.sound_loop(DRONE_NO, 0.0f);
   m_.sound_loop(DRONE_YES, 0.0f);
+  m_.strip(0, 255, 0);
   m_.matrix_text("STATUS GOOD");
 
   // Each clip starts when the one before it ends.
