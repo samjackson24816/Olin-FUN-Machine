@@ -1,0 +1,23 @@
+# Minimal clip map for testing the real (mpv) clip player.
+#
+# 1. Make the test media (needs ffmpeg):
+#      src/fun_hardware/test/make_test_media.sh /tmp/fun_test_media
+# 2. Run the player with this file:
+#      ros2 run fun_hardware clip_player_node --ros-args \
+#        --params-file src/fun_hardware/config/clips_test.yaml
+# 3. Play a clip:
+#      ros2 action send_goal /play_clip fun_interfaces/action/PlayClip "{clip_id: test_video}"
+#
+# Convention: clips.<clip_id> is a path, absolute or relative to media_dir. A clip ID that is
+# not listed falls back to <media_dir>/<clip_id>.mp4, then .mp3, then .wav.
+clip_player:
+  ros__parameters:
+    use_sim: false
+    media_dir: /tmp/fun_test_media
+    clips:
+      test_tone: tone_1s.mp3        # MP3, 1 s, speakers only
+      test_video: video_2s.mp4      # MP4, 2 s, picture + sound
+      test_long: tone_5s.mp3        # for cancel / replace tests
+      test_drone_a: drone_a.mp3     # /audio/loop
+      test_drone_b: drone_b.mp3     # /audio/loop
+      test_missing: not_here.mp3    # file does not exist -> STATUS_FAILED
