@@ -61,6 +61,6 @@ Once a scene is finished, check it off. A lot of scenes require further calibrat
 - [ ] Sliders  
 - [ ] Reconciliation
 
-## Playback verification
+## Playback verification (2026-12-02)
 
 The mpv backend implements MP3 and MP4 playback, rapid clip replacement, and independent volume control for background loops. Manual test media and a sample configuration are available. The MP3 and MP4 checklist items remain open until the ROS build includes the new playback modules and playback and switching are verified on the Pi. Slider crossfade still needs an end-to-end check.
