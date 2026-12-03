@@ -17,12 +17,12 @@ const uint8_t NUM_BTNS   = sizeof(BTN_PINS) / sizeof(BTN_PINS[0]);
 const uint8_t HALL_PINS[] = { 20, 21 };
 const uint8_t NUM_HALLS   = sizeof(HALL_PINS) / sizeof(HALL_PINS[0]);
 
-// 4x3 keypad.
+// 4x4 keypad. Rows are read, columns are driven.
 const uint8_t KEY_ROW_PINS[] = { 26, 27, 28, 29 };
-const uint8_t KEY_COL_PINS[] = { 30, 31, 32 };
+const uint8_t KEY_COL_PINS[] = { 30, 31, 32, 35 };
 const uint8_t NUM_KEY_ROWS   = sizeof(KEY_ROW_PINS) / sizeof(KEY_ROW_PINS[0]);
 const uint8_t NUM_KEY_COLS   = sizeof(KEY_COL_PINS) / sizeof(KEY_COL_PINS[0]);
-const char KEY_CHARS[NUM_KEY_ROWS][NUM_KEY_COLS + 1] = { "123", "456", "789", "*0#" };
+const char KEY_CHARS[NUM_KEY_ROWS][NUM_KEY_COLS + 1] = { "123a", "456b", "789c", "0fed" };
 
 
 // Sliders

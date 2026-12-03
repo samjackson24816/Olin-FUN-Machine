@@ -33,7 +33,7 @@
   .tile { border:1px solid var(--line); border-radius:6px; padding:6px; text-align:center; color:var(--dim); }
   .tile.active { background:var(--on); border-color:var(--on); color:#08130c; font-weight:600; }
   .tile.unknown { border-style:dashed; }
-  #keypad { grid-template-columns:repeat(3, 42px); }
+  #keypad { grid-template-columns:repeat(4, 42px); }
   .bar { flex:1; height:12px; background:#2a303a; border-radius:6px; overflow:hidden; }
   .bar div { height:100%; width:0; background:var(--accent); }
   .seen { flex-basis:100%; margin-left:98px; font:12px ui-monospace, monospace; color:var(--dim); }
@@ -187,7 +187,7 @@ BUTTONS.forEach((name, i) => $('buttons').append(
 [0, 1, 2].forEach(i => $('sliders').append(row(`Slider ${i + 1}`,
   el('div', { className: 'bar' }, el('div', { id: `bar-/teensy/slider_${i}` })),
   el('span', { id: `num-/teensy/slider_${i}`, textContent: '?', style: 'width:40px' }))));
-[...'123456789*0#'].forEach(key => $('keypad').append(
+[...'123a456b789c0fed'].forEach(key => $('keypad').append(
   el('div', { className: 'tile', id: 'key-' + key, textContent: key })));
 $('clear-typed').onclick = () => { $('typed').textContent = ''; };
 

@@ -18,6 +18,12 @@ If the firmware and this file disagree, fix whichever one is wrong in the same c
 To change a pin, edit `pins.h` and upload the firmware again. The wiring diagrams are images and do not update themselves:
 if a wire moves, update them or mark them out of date.
 
+### Known deviations from the wiring diagrams
+
+| Diagram | Reality (code is correct) | Since |
+|---|---|---|
+| `Final_Teensy_Wiring.png` / `Final_Pi_Wiring.png` show a 4x3 keypad (`1-9 * 0 #`) on pins 26-29 (rows) and 30-32 (columns) | Now a 4x4 keypad (`123a 456b 789c 0fed`). One extra column wire to **Teensy pin 35** | 2026-12-02 |
+
 ## Design rules
 
 - The Teensy only reports inputs and drives outputs. It never decides; the Pi does.
@@ -51,7 +57,7 @@ IDs are 0-based, counted separately for each type. Add new devices at the end, s
 | BTN | 7 | Dollar eater limit switch |
 | HALL | 0 | Hall sensor, lever 1 |
 | HALL | 1 | Hall sensor, lever 2 |
-| KEY | `0`-`9` `*` `#` | 4x3 keypad |
+| KEY | `0`-`9` `a`-`f` | 4x4 keypad |
 | SLIDER | 0 | Slider 1 |
 | SLIDER | 1 | Slider 2 |
 | SLIDER | 2 | Slider 3 |
