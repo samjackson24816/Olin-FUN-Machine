@@ -12,6 +12,8 @@
 # Options:
 #   --no-build   skip the build
 #   --no-open    do not open the browser
+#   --host ADDR  listen on ADDR instead of this computer only. 0.0.0.0 = every network.
+#                WARNING: anyone on that network can then drive the hardware, no password.
 #
 # It does not update the code ("git pull") or upload Teensy firmware.
 
@@ -19,7 +21,7 @@ set -eo pipefail   # no "set -u": the ROS setup files do not work with it
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-URL="http://localhost:8765"
+HOST=127.0.0.1
 MODE=teensy
 BUILD=1
 OPEN=1
@@ -27,22 +29,34 @@ OPEN=1
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-for arg in "$@"; do
-  case "$arg" in
+while [ $# -gt 0 ]; do
+  case "$1" in
     --brain) MODE=brain ;;
     --attach) MODE=attach; BUILD=0 ;;
     --no-build) BUILD=0 ;;
     --no-open) OPEN=0 ;;
+    --host) [ -n "${2:-}" ] || die "--host needs an address, e.g. --host 0.0.0.0"
+            HOST="$2"; shift ;;
+    --host=*) HOST="${1#--host=}" ;;
     -h|--help) usage; exit 0 ;;
-    *) die "unknown option: $arg (see --help)" ;;
+    *) die "unknown option: $1 (see --help)" ;;
   esac
+  shift
 done
+
+# The address this script uses to reach the dashboard itself.
+case "$HOST" in
+  0.0.0.0|localhost) PROBE=127.0.0.1 ;;
+  *) PROBE="$HOST" ;;
+esac
+URL="http://$PROBE:8765"
+[ "$PROBE" = 127.0.0.1 ] && URL="http://localhost:8765"
 
 cd "$REPO"
 export PATH="$HOME/.local/bin:$HOME/.pixi/bin:$PATH"
 command -v pixi >/dev/null || die "pixi was not found. Is this the Pi? (On a Mac use run_sim.sh.)"
 
-dashboard_up() { (exec 3<>/dev/tcp/127.0.0.1/8765) 2>/dev/null; }
+dashboard_up() { (exec 3<>"/dev/tcp/$PROBE/8765") 2>/dev/null; }
 
 # ---------- stop anything left from before ----------
 DASHBOARD_PATTERN='dashboard/server[.]py'
@@ -166,7 +180,7 @@ case "$MODE" in
     start ros2 launch fun_bringup scenes.launch.xml use_sim:=false "port:=$TEENSY"
     ;;
 esac
-start python3 "$HERE/server.py"
+start python3 "$HERE/server.py" --host "$HOST"
 
 for _ in $(seq 1 100); do
   if dashboard_up; then break; fi
@@ -184,6 +198,17 @@ if [ "$OPEN" = 1 ]; then
   fi
 fi
 echo "== Running. Dashboard: $URL   (Ctrl+C to stop)"
+if [ "$HOST" != 127.0.0.1 ] && [ "$HOST" != localhost ]; then
+  echo "== Open to the network. From another computer, open one of:"
+  if [ "$HOST" = 0.0.0.0 ]; then
+    for ip in $(hostname -I 2>/dev/null); do
+      case "$ip" in *:*) ;; *) echo "     http://$ip:8765" ;; esac
+    done
+  else
+    echo "     http://$HOST:8765"
+  fi
+  echo "   WARNING: anyone on that network can drive the hardware."
+fi
 
 # If any one of them exits, stop the rest.
 STATUS=0

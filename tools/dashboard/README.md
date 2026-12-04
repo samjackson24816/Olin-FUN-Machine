@@ -51,6 +51,7 @@ Teensy port, such as a serial monitor. Do not run it during a firmware upload. W
 | `--attach` | Only the dashboard, for a stack that is already running (e.g. `pixi run deploy`) |
 | `--no-build` | Skip the build |
 | `--no-open` | Do not open the browser |
+| `--host ADDR` | Open the page to the network (see below). `0.0.0.0` = every network the Pi is on |
 
 `--attach` relies on both being in the same ROS setup (user and `ROS_DOMAIN_ID`).
 
@@ -86,6 +87,9 @@ The same thing step by step, if the script does not work:
 
 The server only listens on the computer it runs on. `--host` can open it to the network,
 but then **anyone on that network can drive the hardware**, with no password.
+
+To skip the tunnel, run `tools/dashboard/run_pi.sh --host 0.0.0.0` on the Pi and open the
+address it prints on the laptop. Only do this on a network you trust.
 
 ## Reading the results
 
