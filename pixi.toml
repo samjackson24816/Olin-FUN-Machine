@@ -21,3 +21,7 @@ build = "colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release"
 clean = "rm -rf build install log"
 test = { cmd = "./build/fun_core/test_scene_logic", depends-on = ["build"] }
 deploy = "scripts/deploy_and_run.sh"
+# One time on the Pi: lets the launch file start button_led_node as root (asks for the sudo password).
+setup-pi = "sudo scripts/setup_pi.sh"
+# Compile the Teensy firmware and upload it.
+upload-teensy = "scripts/upload_teensy.sh"

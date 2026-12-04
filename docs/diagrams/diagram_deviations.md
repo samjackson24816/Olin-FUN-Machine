@@ -1,0 +1,39 @@
+
+
+
+# Deviations from the wiring diagrams
+
+This file contains all the deviations in our system since the diagrams were created:w
+
+Where the real wiring differs from `Final_Teensy_Wiring.png` and `Final_Pi_Wiring.png`.
+The code (`firmware/teensy/pins.h` and the Pi tools) matches reality. The diagrams are out of date on these points.
+
+# Keypad
+
+
+| | Diagram | Reality |
+|---|---|---|
+| Size | 4×3 (`1-9 * 0 #`) | 4×4 (`123a 456b 789c 0fed`) |
+| Rows | R1-R4 on pins 26, 27, 28, 29 | Same |
+| Columns | C1-C3 on pins 30, 31, 32 | C1-C3 on 30, 31, 32, plus **C4 on Teensy pin 35** |
+
+- One extra column wire, to pin 35.
+- The key characters are in `KEY_CHARS` in `pins.h`.
+- Changed 2026-12-02 (commit "Added change to 4x4 keypad").
+
+# Button LEDs
+
+
+| | Diagram | Reality (checked on the hardware) |
+|---|---|---|
+| Data line source | Teensy pin 34, through BSS138 ch2 and 330Ω (5 V level shift) | **Raspberry Pi GPIO21** |
+| Pi diagram | No GPIO connection to button LEDs (the 13 GPIO wires are for the HUB75 matrix) | One extra GPIO wire, to GPIO21 |
+
+- Test on the Pi: `./run.sh` in `tools/pi_button_leds` (default pin D21) turned the LEDs on.
+- Test on the Teensy: `LED 0..3` commands were accepted (`OK LED ...`) but the LEDs did **not** light. Teensy pin 34 is not connected to them.
+- The software now matches reality: `button_led_node` on the Pi drives them from GPIO21 (needs root). The Teensy `LED` command and `BTN_LED_PIN` were removed (protocol version 4).
+- The LED matrix library must not use the same PWM/PCM hardware at the same time.
+
+# Sliders
+
+The Teensy diagram and the code both have 3 sliders (A0-A2). The older high-level diagram showed 2.

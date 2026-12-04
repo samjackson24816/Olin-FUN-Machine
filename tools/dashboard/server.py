@@ -54,8 +54,8 @@ def topic_table():
     table.update({f'/teensy/slider_{i}': AnalogReading for i in range(3)})
     table['/teensy/key'] = KeyEvent
     table['/teensy/done'] = RunDone
+    table.update({f'/button_leds/led_{i}': LedCommand for i in range(4)})
     # What teensy_node accepts.
-    table.update({f'/teensy/led_{i}': LedCommand for i in range(4)})
     table.update({f'/teensy/lamp_{i}': LampCommand for i in range(2)})
     table.update({f'/teensy/act_{i}': TimedRun for i in range(2)})
     table.update({

@@ -28,8 +28,52 @@ target_link_libraries(teensy_node PRIVATE
 )
 install(TARGETS teensy_node DESTINATION lib/${PROJECT_NAME})
 
+# Button LEDs: the four button NeoPixels, driven from Pi GPIO21.
+
+# The neopixel driver requires us to run this with sudo
+# That happens only on a Raspberry Pi (Linux arm). Elsewhere, such as on the Mac, the node is
+# simulation only and nothing is downloaded. Override with -DFUN_BUTTON_LED_HW=ON or OFF.
+
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm)")
+  set(_led_hw_default ON)
+else()
+  set(_led_hw_default OFF)
+endif()
+option(FUN_BUTTON_LED_HW "Build button_led_node with the rpi_ws281x hardware backend" ${_led_hw_default})
+
+add_executable(button_led_node src/button_led_node.cpp)
+target_link_libraries(button_led_node PRIVATE
+  rclcpp::rclcpp
+  ${fun_interfaces_TARGETS}
+)
+if(FUN_BUTTON_LED_HW)
+  include(FetchContent)
+  FetchContent_Declare(rpi_ws281x
+    GIT_REPOSITORY https://github.com/jgarff/rpi_ws281x.git
+    GIT_TAG 22f2e35012704845d82e06d2fa2e10fbc810ecaa  # pinned commit
+    EXCLUDE_FROM_ALL  # build it into the node only; do not install its files
+  )
+  set(BUILD_SHARED OFF CACHE BOOL "" FORCE)
+  set(BUILD_TEST OFF CACHE BOOL "" FORCE)
+  # The library's own CMakeLists is very old; this lets new CMake versions accept it.
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+  FetchContent_MakeAvailable(rpi_ws281x)
+  target_compile_definitions(button_led_node PRIVATE HAVE_WS281X)
+  target_include_directories(button_led_node PRIVATE ${rpi_ws281x_SOURCE_DIR})
+  target_link_libraries(button_led_node PRIVATE ws2811)
+else()
+  message(STATUS "button_led_node: simulation only (no rpi_ws281x)")
+endif()
+install(TARGETS button_led_node DESTINATION lib/${PROJECT_NAME})
+
 # Clip player: plays voice lines / videos / sounds (SIM backend only for now)
-add_executable(clip_player_node src/clip_player_node.cpp)
+add_executable(clip_player_node
+  src/clip_player_node.cpp
+  src/clip_library.cpp
+  src/media_process.cpp
+)
+target_include_directories(clip_player_node PRIVATE include)
 target_link_libraries(clip_player_node PRIVATE
   rclcpp::rclcpp
   rclcpp_action::rclcpp_action

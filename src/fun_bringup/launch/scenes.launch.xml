@@ -1,18 +1,6 @@
 <!--
-  Scenes from docs/Script.md: teensy_node + clip_player + brain.
+  Scenes from docs/Script.md: teensy_node + button_led_node + clip_player + brain.
 
-  Simulation (no Teensy, e.g. on the Mac):
-    ros2 launch fun_bringup scenes.launch.xml
-    ros2 launch fun_bringup scenes.launch.xml start_scene:=sliders
-  Real hardware (Teensy plugged into the Pi):
-    ros2 launch fun_bringup scenes.launch.xml use_sim:=false
-
-  In simulation, fake what the Teensy would send with:
-    ros2 topic pub -1 /teensy/sim_line std_msgs/msg/String "{data: 'BTN 5 1'}"
-
-  Protocol v3 has no distance sensor. Until the camera replaces it, test Intro by publishing
-  a distance reading straight to the brain:
-    ros2 topic pub -1 /teensy/prox_0 fun_interfaces/msg/AnalogReading "{value: 200}"
 -->
 <launch>
   <arg name="use_sim" default="true" description="true = no Teensy, fake its lines on /teensy/sim_line"/>
@@ -25,6 +13,21 @@
     <param name="port" value="$(var port)"/>
     <param name="num_buttons" value="8"/>
     <param name="num_sliders" value="3"/>
+  </node>
+
+  <!--
+    Button NeoPixels on Pi GPIO21. The hardware needs root, so on real hardware this node
+    starts through sudo. Run `pixi run setup-pi` once on the Pi to allow that without a password.
+    If that is not set up, only this node fails to start; the rest of the launch keeps going.
+  -->
+  <node pkg="fun_hardware" exec="button_led_node" name="button_leds" output="screen"
+        if="$(var use_sim)">
+    <param name="use_sim" value="true"/>
+    <param name="num_leds" value="4"/>
+  </node>
+  <node pkg="fun_hardware" exec="button_led_node" name="button_leds" output="screen"
+        unless="$(var use_sim)" launch-prefix="sudo -n -E">
+    <param name="use_sim" value="false"/>
     <param name="num_leds" value="4"/>
   </node>
 

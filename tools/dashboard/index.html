@@ -193,7 +193,7 @@ $('clear-typed').onclick = () => { $('typed').textContent = ''; };
 
 // ---------- lights ----------
 ['Yes', 'No', 'Blue', 'Spare'].forEach((name, i) => {
-  const topic = `/teensy/led_${i}`;
+  const topic = `/button_leds/led_${i}`;
   const color = el('input', { type: 'color', value: '#00ff00' });
   $('lights').append(row(`LED ${name}`, color,
     button('Set', () => publish(topic, rgb(color.value))),
@@ -241,7 +241,7 @@ const sendLine = line => publish('/teensy/sim_line', { data: line });
 $('sim-send').onclick = () => sendLine($('sim-line').value);
 $('sim-line').onkeydown = event => { if (event.key === 'Enter') sendLine($('sim-line').value); };
 ['BTN 4 1', 'BTN 4 0', 'HALL 0 1', 'HALL 0 0', 'KEY 7 1', 'KEY 7 0', 'SLIDER 0 512',
- 'DONE MOTOR 0', 'READY 3'].forEach(line => $('sim-quick').append(button(line, () => sendLine(line))));
+ 'DONE MOTOR 0', 'READY 4'].forEach(line => $('sim-quick').append(button(line, () => sendLine(line))));
 $('prox').oninput = () => { $('prox-value').textContent = $('prox').value; };
 $('prox-send').onclick = () => publish('/teensy/prox_0', { value: Number($('prox').value) });
 $('clip-play').onclick = () => {

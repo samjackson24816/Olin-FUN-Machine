@@ -14,7 +14,6 @@
 #include "fun_interfaces/msg/button_event.hpp"
 #include "fun_interfaces/msg/key_event.hpp"
 #include "fun_interfaces/msg/lamp_command.hpp"
-#include "fun_interfaces/msg/led_command.hpp"
 #include "fun_interfaces/msg/run_done.hpp"
 #include "fun_interfaces/msg/strip_command.hpp"
 #include "fun_interfaces/msg/timed_run.hpp"
@@ -29,7 +28,6 @@ using fun_interfaces::msg::AnalogReading;
 using fun_interfaces::msg::ButtonEvent;
 using fun_interfaces::msg::KeyEvent;
 using fun_interfaces::msg::LampCommand;
-using fun_interfaces::msg::LedCommand;
 using fun_interfaces::msg::RunDone;
 using fun_interfaces::msg::StripCommand;
 using fun_interfaces::msg::TimedRun;
@@ -49,7 +47,6 @@ public:
     port_ = declare_parameter<std::string>("port", "/dev/ttyACM0");
     const int num_buttons = declare_parameter<int>("num_buttons", 8);
     const int num_sliders = declare_parameter<int>("num_sliders", 3);
-    const int num_leds = declare_parameter<int>("num_leds", 4);
     const int num_halls = declare_parameter<int>("num_halls", 2);
     const int num_lamps = declare_parameter<int>("num_lamps", 2);
     const int num_actuators = declare_parameter<int>("num_actuators", 2);
@@ -72,15 +69,6 @@ public:
     // All keys share one topic, and so do all finished runs. Deeper queues so none get dropped.
     key_pub_ = create_publisher<KeyEvent>("~/key", 50);
     done_pub_ = create_publisher<RunDone>("~/done", 10);
-
-    // One subscription per button LED.
-    for (int i = 0; i < num_leds; i++) {
-      led_subs_.push_back(create_subscription<LedCommand>(
-        "~/led_" + std::to_string(i), 10, [this, i](const LedCommand & cmd) {
-          const std::string name = "LED " + std::to_string(i);
-          set_state(name, name + " " + rgb(cmd.r, cmd.g, cmd.b));
-        }));
-    }
 
     // One subscription per lamp.
     for (int i = 0; i < num_lamps; i++) {
@@ -174,10 +162,6 @@ private:
   void stop()
   {
     send("STOP");
-    for (size_t i = 0; i < led_subs_.size(); i++) {
-      const std::string name = "LED " + std::to_string(i);
-      state_[name] = name + " 0 0 0";
-    }
     for (size_t i = 0; i < lamp_subs_.size(); i++) {
       const std::string name = "LAMP " + std::to_string(i);
       state_[name] = name + " 0";
@@ -357,7 +341,7 @@ private:
   }
 
   // Member variables (can be used by all functions)
-  static constexpr int PROTOCOL_VERSION = 3;
+  static constexpr int PROTOCOL_VERSION = 4;
 
   bool use_sim_;
   std::string port_;
@@ -370,7 +354,6 @@ private:
   std::vector<rclcpp::Publisher<ButtonEvent>::SharedPtr> hall_pubs_;
   rclcpp::Publisher<KeyEvent>::SharedPtr key_pub_;
   rclcpp::Publisher<RunDone>::SharedPtr done_pub_;
-  std::vector<rclcpp::Subscription<LedCommand>::SharedPtr> led_subs_;
   std::vector<rclcpp::Subscription<LampCommand>::SharedPtr> lamp_subs_;
   rclcpp::Subscription<StripCommand>::SharedPtr strip_sub_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr magnet_sub_;

@@ -5,7 +5,8 @@
 //
 // Topics and actions (N = device ID):
 //   subscribes /teensy/btn_N, /teensy/slider_N, /teensy/prox_N   inputs from teensy_node
-//   publishes  /teensy/led_N, /teensy/lamp_N, /teensy/strip,
+//   publishes  /button_leds/led_N                                 outputs to button_led_node
+//   publishes  /teensy/lamp_N, /teensy/strip,
 //              /teensy/snapshot                                   outputs to teensy_node
 //   publishes  /audio/loop (SoundLoop), /matrix/command (MatrixCommand)
 //   action client /play_clip (PlayClip)                           clip_player
@@ -87,7 +88,7 @@ public:
 
     // Outputs.
     for (int i = 0; i < num_leds; i++) {
-      led_pubs_.push_back(create_publisher<LedCommand>("/teensy/led_" + std::to_string(i), 10));
+      led_pubs_.push_back(create_publisher<LedCommand>("/button_leds/led_" + std::to_string(i), 10));
     }
     for (int i = 0; i < num_lamps; i++) {
       lamp_pubs_.push_back(create_publisher<LampCommand>("/teensy/lamp_" + std::to_string(i), 10));

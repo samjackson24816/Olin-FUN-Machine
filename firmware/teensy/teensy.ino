@@ -5,7 +5,7 @@
 #include <Adafruit_NeoPixel.h>
 #include "pins.h"
 
-const uint8_t PROTOCOL_VERSION = 3;
+const uint8_t PROTOCOL_VERSION = 4;
 const uint8_t MAX_LINE = 63;
 const uint16_t PULSE_UPDATE_MS = 20;
 
@@ -60,7 +60,6 @@ Lamp lamps[NUM_LAMPS];
 
 uint32_t lastPulseMs = 0;
 
-Adafruit_NeoPixel btnPixels(NUM_LEDS, BTN_LED_PIN, NEO_GRB + NEO_KHZ800);
 
 Adafruit_NeoPixel strip(STRIP_LEN, STRIP_PIN, NEO_GRB + NEO_KHZ800);
 
@@ -321,12 +320,6 @@ void drawLamp(uint8_t id) {
 }
 
 
-void setLed(uint8_t id, uint8_t r, uint8_t g, uint8_t b) {
-
-  btnPixels.setPixelColor(id, btnPixels.Color(r, g, b));
-  btnPixels.show();
-}
-
 void setLamp(uint8_t id, uint8_t value, uint16_t periodMs) {
 
   lamps[id] = { value, periodMs, millis() };
@@ -402,7 +395,6 @@ void allOff() {
   stopMotor(dollar);
 
   for (uint8_t i = 0; i < NUM_ACTUATORS; i++) stopMotor(actuators[i]);
-  for (uint8_t i = 0; i < NUM_LEDS; i++) setLed(i, 0, 0, 0);
   for (uint8_t i = 0; i < NUM_LAMPS; i++) setLamp(i, 0, 0);
 
   stripFill(0, 0, 0);
@@ -467,7 +459,7 @@ const char *runCommand(const char *cmd, char **args, uint8_t argc) {
   struct Spec { const char *name; uint8_t argc; };
 
   static const Spec SPECS[] = {
-    { "STOP", 0 }, { "STRIP", 3 }, { "LED", 4 }, { "LAMP", 2 },
+    { "STOP", 0 }, { "STRIP", 3 }, { "LAMP", 2 },
     { "LAMPPULSE", 3 }, { "MOTOR", 3 }, { "ACT", 3 }, { "MAGNET", 1 }, { "SOLENOID", 1 },
   };
 
@@ -498,12 +490,6 @@ const char *runCommand(const char *cmd, char **args, uint8_t argc) {
     if (!isColor(n)) return "range";
 
     stripFill(n[0], n[1], n[2]);
-
-  } else if (strcmp(cmd, "LED") == 0) {
-
-    if (!inRange(n[0], 0, NUM_LEDS - 1) || !isColor(n + 1)) return "range";
-
-    setLed(n[0], n[1], n[2], n[3]);
 
   } else if (strcmp(cmd, "LAMP") == 0) {
 
@@ -634,8 +620,6 @@ void setup() {
 
   strip.begin();
   strip.setBrightness(STRIP_BRIGHTNESS);
-  btnPixels.begin();
-  btnPixels.setBrightness(BTN_LED_BRIGHTNESS);
   allOff();
   setMagnet(true);  // lever always on
 

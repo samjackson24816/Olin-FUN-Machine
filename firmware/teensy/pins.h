@@ -59,10 +59,7 @@ const uint8_t SOLENOID_PIN = 25;  // MOSFET gate
 
 
 
-// Button NeoPixels, LED IDs 0..3 in chain order
-const uint8_t BTN_LED_PIN = 34;
-const uint8_t NUM_LEDS    = 4;
-const uint8_t BTN_LED_BRIGHTNESS = 50;  // 0..255
+// The button NeoPixels are not on the Teensy. The Pi drives them from GPIO21 (button_led_node).
 
 
 

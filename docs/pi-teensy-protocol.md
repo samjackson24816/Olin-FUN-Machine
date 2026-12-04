@@ -1,6 +1,6 @@
 # Pi/Teensy Serial Protocol
 
-Version: 3 (final wiring). **This file is the single source of truth** for the Teensy's serial protocol: its messages, commands, device IDs and limits.
+Version: 4 (final wiring). **This file is the single source of truth** for the Teensy's serial protocol: its messages, commands, device IDs and limits.
 **Pin numbers live only in [pins.h](../firmware/teensy/pins.h).**
 If the firmware and this file disagree, fix whichever one is wrong in the same change.
 
@@ -17,12 +17,6 @@ If the firmware and this file disagree, fix whichever one is wrong in the same c
 
 To change a pin, edit `pins.h` and upload the firmware again. The wiring diagrams are images and do not update themselves:
 if a wire moves, update them or mark them out of date.
-
-### Known deviations from the wiring diagrams
-
-| Diagram | Reality (code is correct) | Since |
-|---|---|---|
-| `Final_Teensy_Wiring.png` / `Final_Pi_Wiring.png` show a 4x3 keypad (`1-9 * 0 #`) on pins 26-29 (rows) and 30-32 (columns) | Now a 4x4 keypad (`123a 456b 789c 0fed`). One extra column wire to **Teensy pin 35** | 2026-12-02 |
 
 ## Design rules
 
@@ -70,7 +64,6 @@ There is no distance sensor. The final design detects people with a camera on th
 
 | Command | ID | Device |
 |---|---|---|
-| LED | 0-3 | Button NeoPixels, in chain order: Yes, No, Blue, Spare |
 | LAMP, LAMPPULSE | 0 | Big red button LED (12 V, through a MOSFET) |
 | LAMP, LAMPPULSE | 1 | Start button LED (through a MOSFET) |
 | STRIP | - | WS2812B strip, 212 LEDs in software |
@@ -80,13 +73,13 @@ There is no distance sensor. The final design detects people with a camera on th
 | MAGNET | - | Lever 1 electromagnet (MOSFET) |
 | SOLENOID | - | Marble release solenoid (MOSFET) |
 
-The wiring diagram shows about 200 strip LEDs and the code uses 212. If you count them, update `STRIP_LEN` in `pins.h`.
+The wiring diagram shows about 200 strip LEDs; the real strip has 212, which is what `STRIP_LEN` in `pins.h` uses.
 
 ## Teensy to Pi messages
 
 | Message | Example | When | Meaning |
 |---|---|---|---|
-| `READY 3` | "READY 3" | Once after boot (after waiting up to 2 s for a connection) | Firmware is up; protocol version 3. The magnet is **on**; all other outputs are off. The Pi should resend any state it wants. |
+| `READY 4` | "READY 4" | Once after boot (after waiting up to 2 s for a connection) | Firmware is up; protocol version 4. The magnet is **on**; all other outputs are off. The Pi should resend any state it wants. |
 | `BTN <id> <v>` | "BTN 4 1" | On a debounced change | `v` = 1 pressed, 0 released |
 | `HALL <id> <v>` | "HALL 0 1" | On a debounced change | `v` = 1: the pin is pulled LOW (sensor sees its magnet); 0: pin is high |
 | `KEY <key> <v>` | "KEY 7 1" | On a debounced change | `<key>` is the character on the keypad; `v` = 1 pressed, 0 released |
@@ -102,7 +95,6 @@ The wiring diagram shows about 200 strip LEDs and the code uses 212. If you coun
 |---|---|---|
 | `PING` | "PING" | Teensy replies `PONG` |
 | `SNAPSHOT` | "SNAPSHOT" | Teensy reports every `BTN`, then every `HALL`, then every `SLIDER`. Keypad keys are not included. |
-| `LED <id> <r> <g> <b>` | "LED 0 0 255 0" | Button NeoPixel to a solid colour, 0..255 each. `0 0 0` = off |
 | `LAMP <id> <v>` | "LAMP 0 30" | Lamp to a steady brightness, 0..255 |
 | `LAMPPULSE <id> <v> <period_ms>` | "LAMPPULSE 0 150 2000" | Lamp breathes from off to brightness `v` and back, until the next `LAMP`/`LAMPPULSE` for that ID. `period_ms` is 100..60000 |
 | `STRIP <r> <g> <b>` | "STRIP 0 255 0" | Whole strip to one colour. `STRIP 0 0 0` = off |
