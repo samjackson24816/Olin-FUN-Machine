@@ -277,7 +277,7 @@ private:
     std::string key;
     int value = -1;
     in >> key >> value;
-    if (key.size() != 1 || std::string("0123456789*#").find(key) == std::string::npos ||
+    if (key.size() != 1 || std::string("0123456789abcdef").find(key) == std::string::npos ||
       (value != 0 && value != 1))
     {
       warn_unknown(line);

@@ -1,3 +1,10 @@
+NOTE: for now, to run this and view it from the computer:
+- Connect to OLIN-ROBOTICS
+- Run tools/dashboard/run_pi.sh --host 0.0.0.0 --no-open on pi
+- go to http://pi-ip:8765
+
+
+
 # Test dashboard
 
 A local web page for testing the stack: send ROS messages with buttons and watch what
