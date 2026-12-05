@@ -29,7 +29,8 @@
 //   clip_extensions  (string[], default [".mp4", ".mp3", ".wav"])
 //   mpv_path         (string, default "mpv")
 //   mpv_args         (string[], default [])     extra mpv options for clips and loops,
-//                                               e.g. ["--audio-device=alsa/plughw:CARD=Headphones"]
+//                                               e.g. ["--audio-device=alsa/plughw:CARD=Audio,DEV=0"]
+//                                               (our USB adapter; card names, not numbers)
 //   clip_args        (string[], default ["--fs"])  extra mpv options for /play_clip only
 //   loop_args        (string[], default [])     extra mpv options for /audio/loop only
 //   ipc_dir          (string, default "/tmp")   where the loops' mpv IPC sockets go

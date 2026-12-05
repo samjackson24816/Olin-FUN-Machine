@@ -13,7 +13,8 @@
 const uint8_t BTN_PINS[] = { 2, 3, 4, 5, 12, 17, 18, 19 };
 const uint8_t NUM_BTNS   = sizeof(BTN_PINS) / sizeof(BTN_PINS[0]);
 
-// HALL IDs 0..1
+// HALL IDs 0..1: 0 = Lever 1 (big right lever, punch), 1 = Lever 2 (falls off, held by the magnet).
+// Reads 1 while the lever is in place.
 const uint8_t HALL_PINS[] = { 20, 21 };
 const uint8_t NUM_HALLS   = sizeof(HALL_PINS) / sizeof(HALL_PINS[0]);
 
@@ -41,7 +42,7 @@ const uint16_t SLIDER_INTERVAL_MS = 20;
 
 const uint8_t DOLLAR_IN1 = 6;   // DRV8871
 const uint8_t DOLLAR_IN2 = 7;
-const uint8_t PUNCH_RPWM = 8;   // BTS7960 #1
+const uint8_t PUNCH_RPWM = 8;   // BTS7960 #1. Both actuators: positive speed = forward, ~6 s full stroke, soft stops at both ends
 const uint8_t PUNCH_LPWM = 9;
 const uint8_t HAND_RPWM  = 10;  // BTS7960 #2
 const uint8_t HAND_LPWM  = 11;
@@ -53,7 +54,7 @@ const uint8_t HAND_LPWM  = 11;
 const uint8_t LAMP_PINS[] = { 22, 23 };
 const uint8_t NUM_LAMPS   = sizeof(LAMP_PINS) / sizeof(LAMP_PINS[0]);
 
-const uint8_t MAGNET_PIN   = 24;  // MOSFET gate. On from boot until MAGNET 0 or STOP
+const uint8_t MAGNET_PIN   = 24;  // MOSFET gate, Lever 2 magnet. On from boot until MAGNET 0 or STOP
 const uint8_t SOLENOID_PIN = 25;  // MOSFET gate
 
 

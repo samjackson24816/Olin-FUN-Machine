@@ -183,7 +183,7 @@ const BUTTONS = ['Yes', 'No', 'Blue', 'Spare', 'Big red', 'Start', 'Green', 'Dol
 BUTTONS.forEach((name, i) => $('buttons').append(
   el('div', { className: 'tile unknown', id: `tile-/teensy/btn_${i}`, textContent: `${i} ${name}` })));
 [0, 1].forEach(i => $('halls').append(
-  el('div', { className: 'tile unknown', id: `tile-/teensy/hall_${i}`, textContent: `Lever ${i + 1}` })));
+  el('div', { className: 'tile unknown', id: `tile-/teensy/hall_${i}`, textContent: [`Lever 1 (punch)`, `Lever 2 (falls off)`][i] })));
 [0, 1, 2].forEach(i => $('sliders').append(row(`Slider ${i + 1}`,
   el('div', { className: 'bar' }, el('div', { id: `bar-/teensy/slider_${i}` })),
   el('span', { id: `num-/teensy/slider_${i}`, textContent: '?', style: 'width:40px' }))));

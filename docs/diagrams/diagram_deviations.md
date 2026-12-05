@@ -3,7 +3,7 @@
 
 # Deviations from the wiring diagrams
 
-This file contains all the deviations in our system since the diagrams were created:w
+This file contains all the deviations in our system since the diagrams were created.
 
 Where the real wiring differs from `Final_Teensy_Wiring.png` and `Final_Pi_Wiring.png`.
 The code (`firmware/teensy/pins.h` and the Pi tools) matches reality. The diagrams are out of date on these points.
@@ -37,3 +37,16 @@ The code (`firmware/teensy/pins.h` and the Pi tools) matches reality. The diagra
 # Sliders
 
 The Teensy diagram and the code both have 3 sliders (A0-A2). The older high-level diagram showed 2.
+
+# Levers
+
+`Final_Teensy_Wiring.png` has the two lever labels swapped.
+
+| | Diagram | Reality (checked on the dashboard, 2026-12-05) |
+|---|---|---|
+| Pin 20, HALL 0 | "Hall sensor, Lever 1", the falling-off lever | **Lever 1 = big right lever, with the punch** |
+| Pin 21, HALL 1 | "Hall sensor, Lever 2", the punch lever | **Lever 2 = small left lever that falls off** |
+| MOSFET 3 (pin 24) | "Lever 1 electromagnet" | Holds **Lever 2** |
+| BTS7960 #1 (pins 8, 9) | "Lever 2 puncher actuator" | Belongs to **Lever 1** |
+
+Both hall sensors read 1 while their lever is in place, and 0 once the magnet is more than a few cm away.

@@ -49,8 +49,8 @@ IDs are 0-based, counted separately for each type. Add new devices at the end, s
 | BTN | 5 | Start button |
 | BTN | 6 | Green button (inside, pressed by the hand actuator) |
 | BTN | 7 | Dollar eater limit switch |
-| HALL | 0 | Hall sensor, lever 1 |
-| HALL | 1 | Hall sensor, lever 2 |
+| HALL | 0 | Hall sensor, Lever 1 (big right lever, with the punch) |
+| HALL | 1 | Hall sensor, Lever 2 (small left lever that falls off, held by the magnet) |
 | KEY | `0`-`9` `a`-`f` | 4x4 keypad |
 | SLIDER | 0 | Slider 1 |
 | SLIDER | 1 | Slider 2 |
@@ -68,9 +68,9 @@ There is no distance sensor. The final design detects people with a camera on th
 | LAMP, LAMPPULSE | 1 | Start button LED (through a MOSFET) |
 | STRIP | - | WS2812B strip, 212 LEDs in software |
 | MOTOR | 0 | Dollar eater motor (DRV8871) |
-| ACT | 0 | Punch actuator (BTS7960 #1) |
-| ACT | 1 | Hand actuator (BTS7960 #2) |
-| MAGNET | - | Lever 1 electromagnet (MOSFET) |
+| ACT | 0 | Punch actuator (BTS7960 #1). Positive speed = forward (extend) |
+| ACT | 1 | Hand actuator (BTS7960 #2). Positive speed = forward (extend) |
+| MAGNET | - | Lever 2 electromagnet (MOSFET) |
 | SOLENOID | - | Marble release solenoid (MOSFET) |
 
 The wiring diagram shows about 200 strip LEDs; the real strip has 212, which is what `STRIP_LEN` in `pins.h` uses.
@@ -81,7 +81,7 @@ The wiring diagram shows about 200 strip LEDs; the real strip has 212, which is 
 |---|---|---|---|
 | `READY 4` | "READY 4" | Once after boot (after waiting up to 2 s for a connection) | Firmware is up; protocol version 4. The magnet is **on**; all other outputs are off. The Pi should resend any state it wants. |
 | `BTN <id> <v>` | "BTN 4 1" | On a debounced change | `v` = 1 pressed, 0 released |
-| `HALL <id> <v>` | "HALL 0 1" | On a debounced change | `v` = 1: the pin is pulled LOW (sensor sees its magnet); 0: pin is high |
+| `HALL <id> <v>` | "HALL 0 1" | On a debounced change | `v` = 1: the pin is pulled LOW (sensor sees its magnet, lever in place); 0: pin is high (lever pulled or removed, magnet more than a few cm away) |
 | `KEY <key> <v>` | "KEY 7 1" | On a debounced change | `<key>` is the character on the keypad; `v` = 1 pressed, 0 released |
 | `SLIDER <id> <v>` | "SLIDER 2 640" | When the value moves more than 8 since the last report, at most every 20 ms | `v` = 0..1023 |
 | `DONE <kind> <id>` | "DONE MOTOR 0" | When a timed run ends by itself | `DONE MOTOR 0`, `DONE ACT 1`, `DONE SOLENOID 0`. A run that is stopped or replaced sends no `DONE`. |

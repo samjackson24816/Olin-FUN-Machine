@@ -151,13 +151,13 @@ void SlidersScene::finish()
   m_.sound_loop(DRONE_NO, 0.0f);
   m_.sound_loop(DRONE_YES, 0.0f);
   m_.strip(0, 255, 0);
-  m_.matrix_text("STATUS GOOD");
+  m_.matrix_text("STATUS GOOD", 0, 255, 0);  // green
 
   // Each clip starts when the one before it ends.
   m_.play(DING, [this] {
     m_.play(CANCELLED_LINE, [this] {
       m_.play(RETURN_LINE, [this] {
-        m_.matrix_text("STATUS :(");
+        m_.matrix_text("STATUS :(", 0, 0, 255);  // blue
         m_.play(SAD_IDLE, nullptr, true);  // keeps looping into the next scene
         m_.go_to("reconciliation");
       });

@@ -14,7 +14,7 @@
 // Parameters:
 //   start_scene      (string, "intro")  the scene to start with, e.g. "sliders" to test it alone
 //   start_delay_sec  (double, 1.0)      wait for the other nodes to connect before starting
-//   num_buttons, num_sliders, num_leds, num_lamps: must match teensy_node
+//   num_buttons, num_sliders, num_lamps: must match teensy_node; num_leds: must match button_led_node
 //   num_prox: distance inputs. teensy_node no longer publishes them (protocol v3)
 //   big_red_lamp, prox_sensor, intro.*, sliders.*: see IntroConfig and SlidersConfig
 
@@ -205,11 +205,14 @@ public:
     strip_pub_->publish(msg);
   }
 
-  void matrix_text(const std::string & text) override
+  void matrix_text(const std::string & text, int r, int g, int b) override
   {
     MatrixCommand msg;
     msg.mode = MatrixCommand::MODE_TEXT;
     msg.text = text;
+    msg.r = static_cast<uint8_t>(r);
+    msg.g = static_cast<uint8_t>(g);
+    msg.b = static_cast<uint8_t>(b);
     matrix_pub_->publish(msg);
     RCLCPP_INFO(get_logger(), "LED matrix: %s", text.c_str());
   }

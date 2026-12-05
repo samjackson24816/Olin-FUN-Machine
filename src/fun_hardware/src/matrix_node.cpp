@@ -13,14 +13,17 @@
 //   hardware_mapping  (string, "regular") how the panel is wired to the Pi's GPIO pins. Names
 //                                          from the rpi-rgb-led-matrix library: "regular"
 //                                          (wired straight to the GPIO header), "adafruit-hat",
-//                                          "adafruit-hat-pwm", ... Not known yet: see log/README.md.
+//                                          "adafruit-hat-pwm", ... Our panel is wired straight to
 //   gpio_slowdown     (int, 2)            a Pi 4 usually needs 2..4; raise it if the panel flickers
 //                                          or shows garbage
 //   brightness        (int, 50)           percent, 1..100
 //   rgb_sequence      (string, "RGB")     change (e.g. "RBG") if the panel mixes up colours
 //   no_hardware_pulse (bool, false)       true only if the panel misbehaves with sound running
 //   default_color     (int[3], [255,0,0]) used when a command leaves r g b at 0 0 0
-//   scroll_speed      (double, 20.0)      pixels per second
+//   scroll_period     (double, 5.0)       seconds for one full pass of scrolling text, whatever
+//                                          its length (longer text moves faster). 0 = use
+//                                          scroll_speed instead
+//   scroll_speed      (double, 20.0)      pixels per second, only when scroll_period is 0
 //   fps               (int, 30)           frames drawn per second
 //   sim_print_sec     (double, 1.0)       simulation: print the panel at most this often (0 = never)
 //
@@ -215,6 +218,7 @@ public:
     } else {
       RCLCPP_WARN(get_logger(), "default_color needs 3 numbers; using red");
     }
+    scroll_period_ = declare_parameter<double>("scroll_period", 5.0);
     scroll_speed_ = declare_parameter<double>("scroll_speed", 20.0);
     const int fps = std::clamp(static_cast<int>(declare_parameter<int>("fps", 30)), 1, 120);
     const double sim_print_sec = declare_parameter<double>("sim_print_sec", 1.0);
@@ -272,6 +276,16 @@ private:
     }
   }
 
+  // Scroll speed in pixels per second. With scroll_period set, one pass (the text enters at
+  // the right edge and leaves at the left) takes scroll_period seconds.
+  double speed_for(const std::string & text) const
+  {
+    if (scroll_period_ <= 0) {
+      return scroll_speed_;
+    }
+    return (fun_hardware::text_width(text) + frame_.width()) / scroll_period_;
+  }
+
   double seconds_left()
   {
     return (countdown_end_ - now()).seconds();
@@ -284,10 +298,10 @@ private:
       std::chrono::steady_clock::now() - shown_since_).count();
 
     if (mode_ == MatrixCommand::MODE_TEXT) {
-      fun_hardware::render_text(frame_, text_, color_, elapsed, scroll_speed_);
+      fun_hardware::render_text(frame_, text_, color_, elapsed, speed_for(text_));
     } else if (mode_ == MatrixCommand::MODE_COUNTDOWN) {
-      fun_hardware::render_text(frame_, fun_hardware::countdown_text(seconds_left()), color_,
-        elapsed, scroll_speed_);
+      const std::string text = fun_hardware::countdown_text(seconds_left());
+      fun_hardware::render_text(frame_, text, color_, elapsed, speed_for(text));
     } else {
       frame_.clear();
     }
@@ -298,6 +312,7 @@ private:
   std::unique_ptr<Backend> backend_;
   Frame frame_;
   Rgb default_color_{255, 0, 0};
+  double scroll_period_ = 5.0;
   double scroll_speed_ = 20.0;
 
   // The current command.
