@@ -67,6 +67,69 @@ else()
 endif()
 install(TARGETS button_led_node DESTINATION lib/${PROJECT_NAME})
 
+# LED matrix: the 16x32 HUB75 panel on the Pi's GPIO pins.
+# Like the button LEDs, the hardware library (rpi-rgb-led-matrix) is downloaded and built only
+# on a Raspberry Pi; elsewhere the node is simulation only. Override with -DFUN_MATRIX_HW=ON or OFF.
+option(FUN_MATRIX_HW "Build matrix_node with the rpi-rgb-led-matrix hardware backend" ${_led_hw_default})
+
+# Font, text layout and countdown text. No ROS, so the unit test can use it directly.
+add_library(matrix_render STATIC src/matrix_render.cpp)
+target_include_directories(matrix_render PUBLIC include)
+
+add_executable(matrix_node src/matrix_node.cpp)
+target_link_libraries(matrix_node PRIVATE
+  matrix_render
+  rclcpp::rclcpp
+  ${fun_interfaces_TARGETS}
+)
+if(FUN_MATRIX_HW)
+  include(FetchContent)
+  # Download only (SOURCE_SUBDIR points at a folder that does not exist): the library's own
+  # CMakeLists also builds Python bindings, so its lib/ folder is compiled here instead,
+  # with the same file list as its lib/Makefile.
+  FetchContent_Declare(rgb_matrix
+    GIT_REPOSITORY https://github.com/hzeller/rpi-rgb-led-matrix.git
+    GIT_TAG a8dd6854580b7e2b18d0f697cec94415dd8824cd  # pinned commit
+    SOURCE_SUBDIR do-not-build
+  )
+  FetchContent_MakeAvailable(rgb_matrix)
+  set(_rgbm_lib ${rgb_matrix_SOURCE_DIR}/lib)
+  add_library(rgbmatrix_static STATIC
+    ${_rgbm_lib}/bdf-font.cc
+    ${_rgbm_lib}/content-streamer.cc
+    ${_rgbm_lib}/content-streamer-c.cc
+    ${_rgbm_lib}/frame-sequence.cc
+    ${_rgbm_lib}/frame-sequence-c.cc
+    ${_rgbm_lib}/framebuffer.cc
+    ${_rgbm_lib}/gpio.cc
+    ${_rgbm_lib}/graphics.cc
+    ${_rgbm_lib}/hardware-mapping.c
+    ${_rgbm_lib}/led-matrix.cc
+    ${_rgbm_lib}/led-matrix-c.cc
+    ${_rgbm_lib}/multiplex-mappers.cc
+    ${_rgbm_lib}/options-initialize.cc
+    ${_rgbm_lib}/pixel-mapper.cc
+    ${_rgbm_lib}/rp1/rp1_pio_backend.cc
+    ${_rgbm_lib}/rp1/rp1_pio_support.c
+    ${_rgbm_lib}/rp1/rp1_rio_backend.cc
+    ${_rgbm_lib}/thread.cc
+  )
+  set_target_properties(rgbmatrix_static PROPERTIES CXX_STANDARD 17)
+  target_compile_options(rgbmatrix_static PRIVATE -w)  # not our code: hide its warnings
+  # SYSTEM: its headers' warnings do not show up when matrix_node includes them
+  target_include_directories(rgbmatrix_static SYSTEM
+    PUBLIC ${rgb_matrix_SOURCE_DIR}/include
+    PRIVATE ${_rgbm_lib}/rp1/rp1_pio_vendor/piolib/include ${_rgbm_lib}/rp1/rp1_pio_vendor/include
+  )
+  find_package(Threads REQUIRED)
+  target_link_libraries(rgbmatrix_static PUBLIC Threads::Threads rt m)
+  target_compile_definitions(matrix_node PRIVATE HAVE_RGB_MATRIX)
+  target_link_libraries(matrix_node PRIVATE rgbmatrix_static)
+else()
+  message(STATUS "matrix_node: simulation only (no rpi-rgb-led-matrix)")
+endif()
+install(TARGETS matrix_node DESTINATION lib/${PROJECT_NAME})
+
 # Clip player: plays voice lines / videos / sounds (SIM backend only for now)
 add_executable(clip_player_node
   src/clip_player_node.cpp
@@ -91,6 +154,11 @@ if(BUILD_TESTING)
   # a copyright and license is added to all source files
   set(ament_cmake_cpplint_FOUND TRUE)
   ament_lint_auto_find_test_dependencies()
+
+  # Unit tests for the matrix drawing (no ROS, no hardware)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_matrix_render test/test_matrix_render.cpp)
+  target_link_libraries(test_matrix_render matrix_render)
 endif()
 
 ament_package()

@@ -7,6 +7,8 @@
   <arg name="port" default="/dev/ttyACM0" description="Teensy serial port"/>
   <arg name="start_scene" default="intro" description="first scene: intro, press_the_button, startup_sequence, dollar_eater, or sliders"/>
   <arg name="sim_clip_sec" default="2.0" description="how long each simulated clip plays"/>
+  <arg name="matrix_hw" default="false" description="true = drive the real LED matrix (needs its wiring confirmed, see log/README.md)"/>
+  <arg name="matrix_mapping" default="regular" description="how the LED matrix is wired to the Pi: regular, adafruit-hat, ..."/>
 
   <node pkg="fun_hardware" exec="teensy_node" name="teensy" output="screen">
     <param name="use_sim" value="$(var use_sim)"/>
@@ -29,6 +31,21 @@
         unless="$(var use_sim)" launch-prefix="sudo -n -E">
     <param name="use_sim" value="false"/>
     <param name="num_leds" value="4"/>
+  </node>
+
+  <!--
+    LED matrix (/matrix/command). Simulated (printed in the log) unless matrix_hw:=true, even
+    when use_sim is false, until the wiring is confirmed. The real panel needs root, like the
+    button LEDs: run `pixi run setup-pi` again after building so it may start through sudo.
+  -->
+  <node pkg="fun_hardware" exec="matrix_node" name="matrix" output="screen"
+        unless="$(var matrix_hw)">
+    <param name="use_sim" value="true"/>
+  </node>
+  <node pkg="fun_hardware" exec="matrix_node" name="matrix" output="screen"
+        if="$(var matrix_hw)" launch-prefix="sudo -n -E">
+    <param name="use_sim" value="false"/>
+    <param name="hardware_mapping" value="$(var matrix_mapping)"/>
   </node>
 
   <!-- Only a simulated player exists so far: it logs the clips instead of playing them. -->
