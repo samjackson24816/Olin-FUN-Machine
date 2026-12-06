@@ -78,6 +78,8 @@ What name does the USB audio adapter have in `aplay -l` on the Pi? The player's 
 
 **Answer:** The USB adapter is `card 2: Audio [AB13X USB Audio]`. Use the name, not the number, because card numbers can change between boots: `CARD=Audio`, ALSA device `plughw:CARD=Audio,DEV=0`. Cards 0 and 1 are the two HDMI outputs (`vc4hdmi0`, `vc4hdmi1`); sound must not go there.
 
+**Update (2026-12-06):** `plughw:CARD=Audio,DEV=0` lets only one mpv play at a time (a second one fails with "Device or resource busy"), which breaks loops under voice lines. The deploy script now uses the USB adapter's PipeWire sink 
+
 Full `aplay -l` output:
 
 ```

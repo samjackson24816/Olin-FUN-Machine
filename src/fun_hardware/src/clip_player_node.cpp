@@ -373,7 +373,7 @@ private:
   {
     Strings cmd = base_command();
     cmd.insert(
-      cmd.end(), {"--input-vo-keyboard=no", "--osd-level=0", "--no-osc",
+      cmd.end(), {"--input-vo-keyboard=no", "--osd-level=0", "--script-opts=osc-visibility=never",
         "--cursor-autohide=always", "--force-window=no"});
     if (loop) {
       cmd.push_back("--loop-file=inf");
