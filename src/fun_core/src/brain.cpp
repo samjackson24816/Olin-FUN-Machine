@@ -1,158 +1,185 @@
 // brain: runs the scenes of docs/Script.md, one at a time.
 //
-// It implements fun_core::Machine for the scenes: scenes never touch ROS directly.
-// Going to a scene that is not written yet logs a warning and the brain stops there.
+// This file is only the ROS side. All the scene rules live in fun_core::Machine (no ROS, unit
+// tested); this node gives the Machine its hardware (fun_core::Hardware), its inputs and a
+// 50 Hz tick, and registers the scenes.
 //
 // Topics and actions (N = device ID):
-//   subscribes /teensy/btn_N, /teensy/slider_N, /teensy/prox_N   inputs from teensy_node
-//   publishes  /button_leds/led_N                                 outputs to button_led_node
-//   publishes  /teensy/lamp_N, /teensy/strip,
-//              /teensy/snapshot                                   outputs to teensy_node
+//   subscribes /teensy/btn_N, /teensy/slider_N, /teensy/hall_N,
+//              /teensy/key, /teensy/done                          from teensy_node
+//   subscribes /presence (Presence)                               from the camera node / dashboard
+//   publishes  /teensy/lamp_N, /teensy/strip, /teensy/magnet, /teensy/motor_N,
+//              /teensy/act_N, /teensy/solenoid, /teensy/snapshot  to teensy_node
+//   publishes  /button_leds/led_N                                 to button_led_node
 //   publishes  /audio/loop (SoundLoop), /matrix/command (MatrixCommand)
 //   action client /play_clip (PlayClip)                           clip_player
 //
 // Parameters:
-//   start_scene      (string, "intro")  the scene to start with, e.g. "sliders" to test it alone
+//   start_scene      (string, "sliders") the scene to start with
 //   start_delay_sec  (double, 1.0)      wait for the other nodes to connect before starting
-//   num_buttons, num_sliders, num_lamps: must match teensy_node; num_leds: must match button_led_node
-//   num_prox: distance inputs. teensy_node no longer publishes them (protocol v3)
-//   big_red_lamp, prox_sensor, intro.*, sliders.*: see IntroConfig and SlidersConfig
+//   num_buttons, num_sliders, num_halls, num_lamps, num_actuators: must match teensy_node
+//   button_leds      (int[], [0,1,2,3]) button_leds[i] = the button (ID) that LED i sits in;
+//                                       its length must match button_led_node's num_leds
+//   sliders.*: see SlidersConfig
 
+#include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <random>
 #include <string>
 #include <vector>
 
-#include "fun_core/scenes/intro_scene.hpp"
-#include "fun_core/scene.hpp"
+#include "fun_core/hardware.hpp"
+#include "fun_core/machine.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
-#include "fun_core/scenes/strip_scenes.hpp"
 #include "fun_interfaces/action/play_clip.hpp"
 #include "fun_interfaces/msg/analog_reading.hpp"
 #include "fun_interfaces/msg/button_event.hpp"
+#include "fun_interfaces/msg/key_event.hpp"
 #include "fun_interfaces/msg/lamp_command.hpp"
 #include "fun_interfaces/msg/led_command.hpp"
 #include "fun_interfaces/msg/matrix_command.hpp"
+#include "fun_interfaces/msg/presence.hpp"
+#include "fun_interfaces/msg/run_done.hpp"
 #include "fun_interfaces/msg/sound_loop.hpp"
 #include "fun_interfaces/msg/strip_command.hpp"
+#include "fun_interfaces/msg/timed_run.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/empty.hpp"
+#include "std_msgs/msg/u_int32.hpp"
 
 using namespace std::chrono_literals;
 using fun_interfaces::action::PlayClip;
 using fun_interfaces::msg::AnalogReading;
 using fun_interfaces::msg::ButtonEvent;
+using fun_interfaces::msg::KeyEvent;
 using fun_interfaces::msg::LampCommand;
 using fun_interfaces::msg::LedCommand;
 using fun_interfaces::msg::MatrixCommand;
+using fun_interfaces::msg::Presence;
+using fun_interfaces::msg::RunDone;
 using fun_interfaces::msg::SoundLoop;
 using fun_interfaces::msg::StripCommand;
+using fun_interfaces::msg::TimedRun;
 
-class Brain : public rclcpp::Node, public fun_core::Machine
+class Brain : public rclcpp::Node, public fun_core::Hardware
 {
 public:
   Brain()
-  : Node("brain"), rng_(std::random_device{}())
+  : Node("brain")
   {
-    const std::string start_scene = declare_parameter<std::string>("start_scene", "intro");
+    const std::string start_scene = declare_parameter<std::string>("start_scene", "sliders");
     const double start_delay = declare_parameter<double>("start_delay_sec", 1.0);
-    const int num_buttons = declare_parameter<int>("num_buttons", 8);
-    const int num_sliders = declare_parameter<int>("num_sliders", 3);
-    const int num_prox = declare_parameter<int>("num_prox", 1);
-    const int num_leds = declare_parameter<int>("num_leds", 4);
-    const int num_lamps = declare_parameter<int>("num_lamps", 2);
-    read_scene_configs(num_sliders);
 
-    // Inputs from the Teensy: forward each to the scene that is running.
-    for (int i = 0; i < num_buttons; i++) {
-      button_subs_.push_back(create_subscription<ButtonEvent>(
-        "/teensy/btn_" + std::to_string(i), 10, [this, i](const ButtonEvent & msg) {
-          if (scene_) {scene_->on_button(i, msg.pressed);}
-        }));
-    }
-    for (int i = 0; i < num_sliders; i++) {
-      analog_subs_.push_back(create_subscription<AnalogReading>(
-        "/teensy/slider_" + std::to_string(i), 10, [this, i](const AnalogReading & msg) {
-          if (scene_) {scene_->on_slider(i, msg.value);}
-        }));
-    }
-    for (int i = 0; i < num_prox; i++) {
-      analog_subs_.push_back(create_subscription<AnalogReading>(
-        "/teensy/prox_" + std::to_string(i), 10, [this, i](const AnalogReading & msg) {
-          if (scene_) {scene_->on_prox(i, msg.value);}
-        }));
-    }
+    fun_core::MachineConfig cfg;
+    cfg.num_buttons = declare_parameter<int>("num_buttons", cfg.num_buttons);
+    cfg.num_sliders = declare_parameter<int>("num_sliders", cfg.num_sliders);
+    cfg.num_halls = declare_parameter<int>("num_halls", cfg.num_halls);
+    cfg.num_actuators = declare_parameter<int>("num_actuators", cfg.num_actuators);
+    const int num_lamps = declare_parameter<int>("num_lamps", fun_core::lamp::COUNT);
+    const auto leds = declare_parameter<std::vector<int64_t>>(
+      "button_leds", std::vector<int64_t>(cfg.button_leds.begin(), cfg.button_leds.end()));
+    cfg.button_leds.assign(leds.begin(), leds.end());
 
     // Outputs.
-    for (int i = 0; i < num_leds; i++) {
+    for (size_t i = 0; i < cfg.button_leds.size(); i++) {
       led_pubs_.push_back(create_publisher<LedCommand>("/button_leds/led_" + std::to_string(i), 10));
     }
     for (int i = 0; i < num_lamps; i++) {
       lamp_pubs_.push_back(create_publisher<LampCommand>("/teensy/lamp_" + std::to_string(i), 10));
     }
+    for (int i = 0; i < cfg.num_motors; i++) {
+      motor_pubs_.push_back(create_publisher<TimedRun>("/teensy/motor_" + std::to_string(i), 10));
+    }
+    for (int i = 0; i < cfg.num_actuators; i++) {
+      act_pubs_.push_back(create_publisher<TimedRun>("/teensy/act_" + std::to_string(i), 10));
+    }
     strip_pub_ = create_publisher<StripCommand>("/teensy/strip", 10);
+    magnet_pub_ = create_publisher<std_msgs::msg::Bool>("/teensy/magnet", 10);
+    solenoid_pub_ = create_publisher<std_msgs::msg::UInt32>("/teensy/solenoid", 10);
     snapshot_pub_ = create_publisher<std_msgs::msg::Empty>("/teensy/snapshot", 10);
     loop_pub_ = create_publisher<SoundLoop>("/audio/loop", 10);
     matrix_pub_ = create_publisher<MatrixCommand>("/matrix/command", 10);
     clip_client_ = rclcpp_action::create_client<PlayClip>(this, "/play_clip");
 
-    pending_scene_ = start_scene;
+
+    machine_ = std::make_unique<fun_core::Machine>(*this, cfg, std::random_device{}());
+    add_scenes();
+
+
+    // Inputs: straight into the Machine, which keeps the latest values and tells the scene.
+    for (int i = 0; i < cfg.num_buttons; i++) {
+      subs_.push_back(create_subscription<ButtonEvent>(
+        "/teensy/btn_" + std::to_string(i), 10,
+        [this, i](const ButtonEvent & msg) {machine_->button_input(i, msg.pressed);}));
+    }
+    for (int i = 0; i < cfg.num_sliders; i++) {
+      subs_.push_back(create_subscription<AnalogReading>(
+        "/teensy/slider_" + std::to_string(i), 10,
+        [this, i](const AnalogReading & msg) {machine_->slider_input(i, msg.value);}));
+    }
+    for (int i = 0; i < cfg.num_halls; i++) {
+      subs_.push_back(create_subscription<ButtonEvent>(
+        "/teensy/hall_" + std::to_string(i), 10,
+        [this, i](const ButtonEvent & msg) {machine_->hall_input(i, msg.pressed);}));
+    }
+    subs_.push_back(create_subscription<KeyEvent>(
+      "/teensy/key", 50, [this](const KeyEvent & msg) {
+        if (msg.key.size() == 1) {
+          machine_->key_input(msg.key[0], msg.pressed);
+        }
+      }));
+    subs_.push_back(create_subscription<RunDone>(
+      "/teensy/done", 10,
+      [this](const RunDone & msg) {machine_->run_done_input(msg.kind, msg.id);}));
+    subs_.push_back(create_subscription<Presence>(
+      "/presence", 10, [this](const Presence & msg) {machine_->presence_input(msg.level);}));
+
     start_at_ = now_sec() + start_delay;
+    start_scene_ = start_scene;
     tick_timer_ = create_wall_timer(20ms, [this] {tick();});
     RCLCPP_INFO(get_logger(), "Starting with scene \"%s\" in %.1f s", start_scene.c_str(), start_delay);
   }
 
-  // ---------- fun_core::Machine ----------
+  // HARDWARE
 
   double now_sec() override
   {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
   }
 
-  std::mt19937 & rng() override {return rng_;}
-
   rclcpp::Logger logger() override {return get_logger();}
 
-  void play(const std::string & clip_id, std::function<void()> on_done, bool loop) override
+  void play_clip(const std::string & clip_id, bool loop, std::function<void()> ended) override
   {
-    const int token = ++clip_token_;
-    // Runs on_done only if this is still the newest clip and the scene has not changed.
-    auto finished = [this, token, generation = generation_, on_done, clip_id](const char * how) {
-        if (token != clip_token_ || generation != generation_) {
-          return;
-        }
-        RCLCPP_DEBUG(get_logger(), "Clip %s %s", clip_id.c_str(), how);
-        if (on_done) {
-          posted_.push_back(on_done);  // run from tick(), not from inside a ROS callback
-        }
-      };
-
     if (!clip_client_->action_server_is_ready()) {
       RCLCPP_WARN(get_logger(), "clip_player is not running, skipping clip %s", clip_id.c_str());
-      finished("skipped");
+      ended();
       return;
     }
-
     PlayClip::Goal goal;
     goal.clip_id = clip_id;
     goal.loop = loop;
     auto options = rclcpp_action::Client<PlayClip>::SendGoalOptions();
-    options.goal_response_callback = [this, finished, clip_id](auto goal_handle) {
+    options.goal_response_callback = [this, ended, clip_id](auto goal_handle) {
         if (!goal_handle) {
           RCLCPP_WARN(get_logger(), "clip_player refused clip %s, skipping it", clip_id.c_str());
-          finished("refused");
+          ended();
         }
       };
-    options.result_callback = [finished](const auto & result) {
-        // Completed, failed (missing file) or canceled: in every case the scene moves on.
-        finished(result.result && result.result->status == PlayClip::Result::STATUS_COMPLETED ?
-          "completed" : "ended early");
-      };
-    RCLCPP_INFO(get_logger(), "Play clip: %s%s", clip_id.c_str(), loop ? " (loop)" : "");
+
+    // Completed, failed (missing file) or canceled: in every case the clip has ended.
+    options.result_callback = [ended](const auto &) {ended();};
     clip_client_->async_send_goal(goal, options);
+  }
+
+  void stop_clip() override
+  {
+    clip_client_->async_cancel_all_goals();
   }
 
   void sound_loop(const std::string & clip_id, float volume) override
@@ -163,58 +190,96 @@ public:
     loop_pub_->publish(msg);
   }
 
-  void led_solid(int id, int r, int g, int b) override
+  void button_led(int led, int r, int g, int b) override
   {
-    if (id < 0 || static_cast<size_t>(id) >= led_pubs_.size()) {
-      RCLCPP_WARN(get_logger(), "No LED with ID %d", id);
+    if (!valid(led, led_pubs_.size(), "button LED")) {
       return;
     }
     LedCommand msg;
-    msg.r = static_cast<uint8_t>(r);
-    msg.g = static_cast<uint8_t>(g);
-    msg.b = static_cast<uint8_t>(b);
-    led_pubs_[id]->publish(msg);
+    msg.r = byte(r);
+    msg.g = byte(g);
+    msg.b = byte(b);
+    led_pubs_[led]->publish(msg);
   }
 
   void lamp(int id, int value, int period_ms) override
   {
-    if (id < 0 || static_cast<size_t>(id) >= lamp_pubs_.size()) {
-      RCLCPP_WARN(get_logger(), "No lamp with ID %d", id);
+    if (!valid(id, lamp_pubs_.size(), "lamp")) {
       return;
     }
     LampCommand msg;
-    msg.value = static_cast<uint8_t>(value);
-    msg.period_ms = static_cast<uint16_t>(period_ms);
+    msg.value = byte(value);
+    msg.period_ms = static_cast<uint16_t>(std::clamp(period_ms, 0, 60000));
     lamp_pubs_[id]->publish(msg);
-  }
-
-  void leds_off() override
-  {
-    for (size_t i = 0; i < led_pubs_.size(); i++) {
-      led_solid(static_cast<int>(i), 0, 0, 0);
-    }
   }
 
   void strip(int r, int g, int b, fun_core::StripMode mode) override
   {
     StripCommand msg;
     msg.mode = mode == fun_core::StripMode::CHASE ? StripCommand::MODE_CHASE : StripCommand::MODE_SOLID;
-    msg.r = static_cast<uint8_t>(r);
-    msg.g = static_cast<uint8_t>(g);
-    msg.b = static_cast<uint8_t>(b);
+    msg.r = byte(r);
+    msg.g = byte(g);
+    msg.b = byte(b);
     strip_pub_->publish(msg);
   }
+
 
   void matrix_text(const std::string & text, int r, int g, int b) override
   {
     MatrixCommand msg;
     msg.mode = MatrixCommand::MODE_TEXT;
     msg.text = text;
-    msg.r = static_cast<uint8_t>(r);
-    msg.g = static_cast<uint8_t>(g);
-    msg.b = static_cast<uint8_t>(b);
+    msg.r = byte(r);
+    msg.g = byte(g);
+    msg.b = byte(b);
     matrix_pub_->publish(msg);
-    RCLCPP_INFO(get_logger(), "LED matrix: %s", text.c_str());
+  }
+
+
+  void matrix_countdown(double seconds_left, int r, int g, int b) override
+  {
+    MatrixCommand msg;
+    msg.mode = MatrixCommand::MODE_COUNTDOWN;
+    msg.countdown_end = now() + rclcpp::Duration::from_seconds(seconds_left);
+    msg.r = byte(r);
+    msg.g = byte(g);
+    msg.b = byte(b);
+    matrix_pub_->publish(msg);
+  }
+
+  void matrix_off() override
+  {
+    MatrixCommand msg;
+    msg.mode = MatrixCommand::MODE_OFF;
+    matrix_pub_->publish(msg);
+  }
+
+  void magnet(bool on) override
+  {
+    std_msgs::msg::Bool msg;
+    msg.data = on;
+    magnet_pub_->publish(msg);
+  }
+
+  void motor(int id, int speed, int ms) override
+  {
+    if (valid(id, motor_pubs_.size(), "motor")) {
+      motor_pubs_[id]->publish(timed_run(speed, ms));
+    }
+  }
+
+  void actuator(int id, int speed, int ms) override
+  {
+    if (valid(id, act_pubs_.size(), "actuator")) {
+      act_pubs_[id]->publish(timed_run(speed, ms));
+    }
+  }
+
+  void solenoid(int ms) override
+  {
+    std_msgs::msg::UInt32 msg;
+    msg.data = static_cast<uint32_t>(std::clamp(ms, 0, 500));
+    solenoid_pub_->publish(msg);
   }
 
   void request_snapshot() override
@@ -222,122 +287,68 @@ public:
     snapshot_pub_->publish(std_msgs::msg::Empty());
   }
 
-  void go_to(const std::string & scene) override
-  {
-    pending_scene_ = scene;
-  }
-
 private:
-  void read_scene_configs(int num_sliders)
+  // Every written scene, by name. A new scene is added here.
+  void add_scenes()
   {
-    intro_.big_red_lamp = declare_parameter<int>("big_red_lamp", intro_.big_red_lamp);
-    intro_.prox_sensor = declare_parameter<int>("prox_sensor", intro_.prox_sensor);
-    intro_.dim_red = declare_parameter<int>("intro.dim_red", intro_.dim_red);
-    intro_.pulse_red = declare_parameter<int>("intro.pulse_red", intro_.pulse_red);
-    intro_.pulse_period_ms = declare_parameter<int>("intro.pulse_period_ms", intro_.pulse_period_ms);
-    intro_.faint_light = declare_parameter<int>("intro.faint_light", intro_.faint_light);
-    intro_.nearby_threshold = declare_parameter<int>("intro.nearby_threshold", intro_.nearby_threshold);
-    intro_.close_threshold = declare_parameter<int>("intro.close_threshold", intro_.close_threshold);
-    intro_.hysteresis = declare_parameter<int>("intro.hysteresis", intro_.hysteresis);
-    intro_.idle_gap_min_sec = declare_parameter<double>("intro.idle_gap_min_sec", intro_.idle_gap_min_sec);
-    intro_.idle_gap_max_sec = declare_parameter<double>("intro.idle_gap_max_sec", intro_.idle_gap_max_sec);
-    intro_.callout_gap_min_sec =
-      declare_parameter<double>("intro.callout_gap_min_sec", intro_.callout_gap_min_sec);
-    intro_.callout_gap_max_sec =
-      declare_parameter<double>("intro.callout_gap_max_sec", intro_.callout_gap_max_sec);
+    fun_core::SlidersConfig sliders;
+    sliders.min_target_distance =
+      declare_parameter<int>("sliders.min_target_distance", sliders.min_target_distance);
+    sliders.edge_margin = declare_parameter<int>("sliders.edge_margin", sliders.edge_margin);
+    sliders.move_threshold = declare_parameter<int>("sliders.move_threshold", sliders.move_threshold);
+    sliders.target_margin = declare_parameter<int>("sliders.target_margin", sliders.target_margin);
+    sliders.hold_sec = declare_parameter<double>("sliders.hold_sec", sliders.hold_sec);
+    sliders.fade_in_sec = declare_parameter<double>("sliders.fade_in_sec", sliders.fade_in_sec);
 
-    sliders_.num_sliders = num_sliders;
-    sliders_.min_target_distance =
-      declare_parameter<int>("sliders.min_target_distance", sliders_.min_target_distance);
-    sliders_.edge_margin = declare_parameter<int>("sliders.edge_margin", sliders_.edge_margin);
-    sliders_.move_threshold = declare_parameter<int>("sliders.move_threshold", sliders_.move_threshold);
-    sliders_.target_margin = declare_parameter<int>("sliders.target_margin", sliders_.target_margin);
-    sliders_.hold_sec = declare_parameter<double>("sliders.hold_sec", sliders_.hold_sec);
-    sliders_.fade_in_sec = declare_parameter<double>("sliders.fade_in_sec", sliders_.fade_in_sec);
-  }
-
-  std::unique_ptr<fun_core::Scene> make_scene(const std::string & name)
-  {
-    if (name == "intro") {
-      return std::make_unique<fun_core::IntroScene>(*this, intro_);
-    }
-    if (name == "press_the_button") {
-      return std::make_unique<fun_core::PressTheButtonScene>(*this);
-    }
-    if (name == "startup_sequence") {
-      return std::make_unique<fun_core::StartupSequenceScene>(*this);
-    }
-    if (name == "dollar_eater") {
-      return std::make_unique<fun_core::DollarEaterScene>(*this);
-    }
-    if (name == "sliders") {
-      return std::make_unique<fun_core::SlidersScene>(*this, sliders_);
-    }
-    return nullptr;
+    machine_->add_scene("sliders", [sliders](fun_core::Machine & m) {
+        return std::make_unique<fun_core::SlidersScene>(m, sliders);
+      });
   }
 
   void tick()
   {
-    if (!started_) {
+    if (!start_scene_.empty()) {
       if (now_sec() < start_at_) {
         return;
       }
-      started_ = true;
+      request_snapshot();  // the scenes start with every input known
+      machine_->go_to(start_scene_);
+      start_scene_.clear();
     }
-    if (!pending_scene_.empty()) {
-      switch_scene(pending_scene_);
-    }
-
-    // Run callbacks the scenes asked for (finished clips). One may post more, so take a copy.
-    std::vector<std::function<void()>> ready;
-    ready.swap(posted_);
-    for (auto & callback : ready) {
-      callback();
-      if (!pending_scene_.empty()) {
-        break;  // the scene changed; the rest belonged to the old scene
-      }
-    }
-    if (!pending_scene_.empty()) {
-      switch_scene(pending_scene_);
-    }
-
-    if (scene_) {
-      scene_->tick();
-    }
+    machine_->tick();
   }
 
-  void switch_scene(std::string name)
+  bool valid(int id, size_t count, const char * what)
   {
-    pending_scene_.clear();
-    posted_.clear();
-    generation_++;  // callbacks of the old scene are ignored from now on
-    scene_ = make_scene(name);
-    if (!scene_) {
-      RCLCPP_WARN(
-        get_logger(), "Scene \"%s\" is not written yet. The brain stops here.", name.c_str());
-      return;
+    if (id < 0 || static_cast<size_t>(id) >= count) {
+      RCLCPP_WARN(get_logger(), "No %s with ID %d", what, id);
+      return false;
     }
-    RCLCPP_INFO(get_logger(), "===== Scene: %s =====", name.c_str());
-    scene_->enter();
+    return true;
   }
 
-  std::mt19937 rng_;
-  fun_core::IntroConfig intro_;
-  fun_core::SlidersConfig sliders_;
+  static uint8_t byte(int v) {return static_cast<uint8_t>(std::clamp(v, 0, 255));}
 
-  std::unique_ptr<fun_core::Scene> scene_;
-  std::string pending_scene_;
+  static TimedRun timed_run(int speed, int ms)
+  {
+    TimedRun msg;
+    msg.speed = static_cast<int16_t>(std::clamp(speed, -255, 255));
+    msg.duration_ms = static_cast<uint32_t>(std::clamp(ms, 0, 10000));
+    return msg;
+  }
+
+  std::unique_ptr<fun_core::Machine> machine_;
+  std::string start_scene_;
   double start_at_ = 0.0;
-  bool started_ = false;
-  int generation_ = 0;   // goes up on every scene change
-  int clip_token_ = 0;   // goes up on every play()
-  std::vector<std::function<void()>> posted_;
 
-  std::vector<rclcpp::Subscription<ButtonEvent>::SharedPtr> button_subs_;
-  std::vector<rclcpp::Subscription<AnalogReading>::SharedPtr> analog_subs_;
+  std::vector<rclcpp::SubscriptionBase::SharedPtr> subs_;
   std::vector<rclcpp::Publisher<LedCommand>::SharedPtr> led_pubs_;
   std::vector<rclcpp::Publisher<LampCommand>::SharedPtr> lamp_pubs_;
+  std::vector<rclcpp::Publisher<TimedRun>::SharedPtr> motor_pubs_;
+  std::vector<rclcpp::Publisher<TimedRun>::SharedPtr> act_pubs_;
   rclcpp::Publisher<StripCommand>::SharedPtr strip_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr magnet_pub_;
+  rclcpp::Publisher<std_msgs::msg::UInt32>::SharedPtr solenoid_pub_;
   rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr snapshot_pub_;
   rclcpp::Publisher<SoundLoop>::SharedPtr loop_pub_;
   rclcpp::Publisher<MatrixCommand>::SharedPtr matrix_pub_;

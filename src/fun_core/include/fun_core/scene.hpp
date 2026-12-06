@@ -1,51 +1,20 @@
 #pragma once
-// The pieces every scene uses:
-//   Machine: what a scene can do (play clips, set lights, change scene). The brain node implements it.
-//   Scene:   one section of docs/Script.md. The brain runs exactly one scene at a time.
+// Scene: one section of docs/Script.md. The Machine runs exactly one scene at a time.
+//
+// Rules every scene can rely on (Machine enforces them):
+//  - Callbacks (clip ended, timers, inputs) never run inside another Machine call; they run
+//    from Machine::tick() or straight from an input. A scene never sees two at once.
+//  - After go_to(), the scene gets no more inputs, clip callbacks or timers, even before the
+//    switch happens on the next tick.
+//  - When a scene ends, the motor and both actuators are stopped. The magnet, the lights,
+//    the matrix and the clip playing are left as they are, so a scene can hand them on.
 
-#include <functional>
-#include <random>
 #include <string>
-
-#include "rclcpp/logger.hpp"
 
 namespace fun_core
 {
 
-enum class StripMode {SOLID, CHASE};
-
-class Machine
-{
-public:
-  virtual ~Machine() = default;
-
-  virtual double now_sec() = 0;  // seconds; only differences matter
-  virtual std::mt19937 & rng() = 0;
-  virtual rclcpp::Logger logger() = 0;
-
-  // Play one clip (voice line + its video, or a sound effect). It replaces the clip playing now.
-  // on_done runs when this clip ends, fails or is skipped. It does NOT run if a newer clip
-  // replaced it, or if the scene changed in the meantime.
-  virtual void play(
-    const std::string & clip_id, std::function<void()> on_done = nullptr, bool loop = false) = 0;
-
-  // Looping sound with a live volume, on top of the clip. volume 0 = stop.
-  virtual void sound_loop(const std::string & clip_id, float volume) = 0;
-
-  virtual void led_solid(int id, int r, int g, int b) = 0;
-  virtual void leds_off() = 0;
-  // A lamp (big red button, start button): period_ms 0 = steady, otherwise it pulses.
-  virtual void lamp(int id, int value, int period_ms = 0) = 0;
-  virtual void strip(int r, int g, int b, StripMode mode = StripMode::SOLID) = 0;
-  // Text on the LED matrix in colour r g b. 0 0 0 = matrix_node's default_color (red).
-  virtual void matrix_text(const std::string & text, int r = 0, int g = 0, int b = 0) = 0;
-
-  // Ask the Teensy to report every input once (button, slider and distance values).
-  virtual void request_snapshot() = 0;
-
-  // Leave this scene and start another one, right after the current callback returns.
-  virtual void go_to(const std::string & scene) = 0;
-};
+class Machine;
 
 class Scene
 {
@@ -54,11 +23,19 @@ public:
   : m_(machine) {}
   virtual ~Scene() = default;
 
-  virtual void enter() = 0;                   // the scene starts
-  virtual void tick() {}                      // called 50 times per second
+  virtual void enter() = 0;  // the scene starts
+  virtual void exit() {}     // the scene ends (before the next one enters)
+  virtual void tick() {}     // 50 times per second
+
+  // Inputs. Machine also keeps the latest value of each (Machine::button(), ...).
   virtual void on_button(int /*id*/, bool /*pressed*/) {}
   virtual void on_slider(int /*id*/, int /*value*/) {}
-  virtual void on_prox(int /*id*/, int /*value*/) {}
+  virtual void on_hall(int /*id*/, bool /*sees_magnet*/) {}
+  virtual void on_key(char /*key*/, bool /*pressed*/) {}  // '0'..'9', 'a'..'f'
+  virtual void on_presence(int /*level*/) {}              // fun_core::presence::*
+  // A timed run ended by itself: kind "MOTOR", "ACT" or "SOLENOID". Not sent when a run is
+  // stopped or replaced.
+  virtual void on_run_done(const std::string & /*kind*/, int /*id*/) {}
 
 protected:
   Machine & m_;

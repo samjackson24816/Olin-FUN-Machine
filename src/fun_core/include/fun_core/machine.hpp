@@ -1,0 +1,164 @@
+#pragma once
+// Machine object is the scene's way to control the physical machine.
+// Sends outputs through Hardware, which the brain implements with ROS.
+
+// Scenes get a reference to a machine object that they can use to make changes
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "fun_core/hardware.hpp"
+#include "fun_core/ids.hpp"
+#include "fun_core/scene.hpp"
+
+namespace fun_core
+{
+
+struct MachineConfig
+{
+  int num_buttons = btn::COUNT;
+  int num_sliders = slider::COUNT;
+  int num_halls = hall::COUNT;
+  int num_motors = motor::COUNT;
+  int num_actuators = actuator::COUNT;
+
+  // button_leds[i] = the button that LED i (on button_led_node) sits in.
+  // Scenes address LEDs by button
+  std::vector<int> button_leds = {btn::YES, btn::NO, btn::BLUE, btn::SPARE};
+  std::string fail_scene = "fail";  // where the show goes when the countdown reaches 0
+};
+
+class Machine
+{
+
+public:
+
+  using SceneFactory = std::function<std::unique_ptr<Scene>(Machine &)>;
+
+  Machine(Hardware & hardware, MachineConfig config, unsigned seed);
+  ~Machine();
+  Machine(const Machine &) = delete;
+  Machine & operator=(const Machine &) = delete;
+
+  // BRAIN STUFF
+
+  void add_scene(const std::string & name, SceneFactory make);
+  bool has_scene(const std::string & name) const;
+  void tick();  // every 20 ms
+
+  void button_input(int id, bool pressed);
+  void slider_input(int id, int value);
+  void hall_input(int id, bool sees_magnet);
+  void key_input(char key, bool pressed);
+  void presence_input(int level);
+  void run_done_input(const std::string & kind, int id);
+
+  // Name of the scene running now ("" before the first one). An unknown name stays here,
+  // with no scene running.
+  const std::string & scene_name() const {return scene_name_;}
+
+  // SCENE STUFF
+
+  double now() {return hw_.now_sec();}
+  std::mt19937 & rng() {return rng_;}
+  rclcpp::Logger logger() {return hw_.logger();}
+
+  // SCENE FLOW
+  // Leave this scene and start `scene` on the next tick. The last call before then wins.
+  void go_to(const std::string & scene);
+
+  // Run fn once, `sec` seconds from now. Returns an ID for cancel(). Timers end with the scene.
+  int after(double sec, std::function<void()> fn);
+  void cancel(int timer_id);
+
+  // CLIPS
+  // Play a clip; it replaces the one playing now. on_done runs (on a later tick) when it ends
+  // by itself or fails. It does not run if the clip is replaced, stopped, or the scene changes.
+  void play(const std::string & clip_id, std::function<void()> on_done = nullptr, bool loop = false);
+  void stop_clip();      // stop the clip playing now; its on_done does not run
+  bool line_playing() const {return line_playing_;}  // a non-looping clip is playing
+  // Looping sound with a live volume, on top of the clip. volume 0 = stop.
+  void sound_loop(const std::string & clip_id, float volume);
+
+  // LIGHTS
+  void button_led(int button, int r, int g, int b);  // the LED inside btn::*; 0 0 0 = off
+  void button_leds_off();
+  void lamp(int id, int value, int period_ms = 0);   // lamp::*; period_ms > 0 = pulse
+  void strip(int r, int g, int b, StripMode mode = StripMode::SOLID);
+
+  // LED MATRIX
+  void matrix_text(const std::string & text, int r = 0, int g = 0, int b = 0);  // 0 0 0 = red
+  void matrix_off();
+
+  // GLOBAL COUNTDOWN
+  // When it reaches 0 while running, the show goes to config.fail_scene.
+  void countdown_start(double seconds);  // also shows it on the matrix
+  void countdown_halve();                // also shows it
+  void countdown_show();                 // show it again (e.g. after "REJECTED")
+  void countdown_stop();                 // freeze it; the matrix is not changed
+  void countdown_clear();                // no countdown at all (new show)
+  bool countdown_running() const {return countdown_end_ >= 0.0;}
+  double countdown_remaining();          // seconds; frozen value once stopped; 0 if none
+
+  // MOTION
+  void magnet(bool on);
+  void motor(int id, int speed, int ms);
+  void actuator(int id, int speed, int ms);
+  void solenoid(int ms);
+  void stop_motion();  // motor and actuators off (not the magnet, not the solenoid)
+
+  // LATEST INPUTS
+  std::optional<bool> button(int id) const;
+  std::optional<bool> hall(int id) const;
+  int slider(int id) const;  // -1 = unknown
+  int presence() const {return presence_;}
+  void request_snapshot();
+
+private:
+  void switch_scene();
+  void run_ready();  // finished clips, then due timers
+  bool accepting() const {return scene_ && pending_scene_.empty();}
+
+  struct Timer
+  {
+    double due;
+    std::function<void()> fn;
+  };
+
+
+  Hardware & hw_;
+  MachineConfig cfg_;
+
+  // Constructing
+
+  std::mt19937 rng_;
+  std::map<std::string, SceneFactory> factories_;
+
+
+  std::unique_ptr<Scene> scene_;
+  std::string scene_name_;
+  std::string pending_scene_;
+  int generation_ = 0;  // goes up on every scene change
+  int clip_token_ = 0;  // goes up on every play() and stop_clip()
+  bool line_playing_ = false;
+  std::vector<std::function<void()>> posted_;
+  std::map<int, Timer> timers_;
+  int next_timer_id_ = 1;
+
+
+  double countdown_end_ = -1.0;     // >= 0: running, ends at this now()
+  double countdown_frozen_ = 0.0;   // remaining seconds once stopped
+
+
+  std::vector<std::optional<bool>> buttons_;
+  std::vector<std::optional<bool>> halls_;
+  std::vector<int> sliders_;
+  int presence_ = presence::NOBODY;
+};
+
+}  // namespace fun_core

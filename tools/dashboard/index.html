@@ -90,9 +90,8 @@
     <div class="row"><input id="sim-line" value="BTN 5 1" style="flex:1">
       <button id="sim-send">Send</button></div>
     <div class="row" id="sim-quick"></div>
-    <h3>Distance input <span class="note">(camera stand-in, goes straight to the brain)</span></h3>
-    <div class="row"><input type="range" id="prox" min="0" max="1023" value="0">
-      <span id="prox-value" style="width:40px">0</span><button id="prox-send">Send</button></div>
+    <h3>Presence <span class="note">(camera stand-in, goes straight to the brain on /presence)</span></h3>
+    <div class="row" id="presence"></div>
   </section>
 
   <section>
@@ -242,8 +241,8 @@ $('sim-send').onclick = () => sendLine($('sim-line').value);
 $('sim-line').onkeydown = event => { if (event.key === 'Enter') sendLine($('sim-line').value); };
 ['BTN 4 1', 'BTN 4 0', 'HALL 0 1', 'HALL 0 0', 'KEY 7 1', 'KEY 7 0', 'SLIDER 0 512',
  'DONE MOTOR 0', 'READY 4'].forEach(line => $('sim-quick').append(button(line, () => sendLine(line))));
-$('prox').oninput = () => { $('prox-value').textContent = $('prox').value; };
-$('prox-send').onclick = () => publish('/teensy/prox_0', { value: Number($('prox').value) });
+[['Nobody', 0], ['Nearby', 1], ['At the machine', 2]].forEach(([label, level]) =>
+  $('presence').append(button(label, () => publish('/presence', { level }))));
 $('clip-play').onclick = () => {
   log('send', `send clip ${$('clip-id').value}`);
   post('/api/clip', { clip_id: $('clip-id').value, loop: $('clip-loop').checked });

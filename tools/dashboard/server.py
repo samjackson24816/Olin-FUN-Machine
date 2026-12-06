@@ -39,7 +39,8 @@ from std_msgs.msg import Bool, Empty, String, UInt32
 
 from fun_interfaces.action import PlayClip
 from fun_interfaces.msg import (AnalogReading, ButtonEvent, KeyEvent, LampCommand, LedCommand,
-                                MatrixCommand, RunDone, SoundLoop, StripCommand, TimedRun)
+                                MatrixCommand, Presence, RunDone, SoundLoop, StripCommand,
+                                TimedRun)
 
 PAGE = Path(__file__).with_name('index.html')
 MAX_BODY = 4096
@@ -67,7 +68,7 @@ def topic_table():
         '/teensy/stop': Empty,
         '/teensy/sim_line': String,   # only heard when teensy_node runs with use_sim:=true
         # The brain side.
-        '/teensy/prox_0': AnalogReading,   # stand-in for the camera
+        '/presence': Presence,   # stand-in for the camera node
         '/audio/loop': SoundLoop,
         '/matrix/command': MatrixCommand,
     })
