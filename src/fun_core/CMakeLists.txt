@@ -17,9 +17,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Brain: runs the scenes of docs/Script.md
 add_executable(brain
   src/brain.cpp
-  src/scenes/intro_scene.cpp
+  src/machine.cpp
+  src/steps.cpp
   src/scenes/sliders_scene.cpp
-  src/scenes/strip_scenes.cpp
 )
 target_include_directories(brain PRIVATE include)
 target_link_libraries(brain PRIVATE
@@ -46,6 +46,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_scene_logic test/test_scene_logic.cpp)
   target_include_directories(test_scene_logic PRIVATE include)
+
 endif()
 
 ament_package()

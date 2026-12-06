@@ -5,7 +5,7 @@
 <launch>
   <arg name="use_sim" default="true" description="true = no Teensy, fake its lines on /teensy/sim_line"/>
   <arg name="port" default="/dev/ttyACM0" description="Teensy serial port"/>
-  <arg name="start_scene" default="intro" description="first scene: intro, press_the_button, startup_sequence, dollar_eater, or sliders"/>
+  <arg name="start_scene" default="sliders" description="first scene. Written so far: sliders"/>
   <arg name="sim_clip_sec" default="2.0" description="how long each simulated clip plays"/>
   <arg name="matrix_hw" default="false" description="true = drive the real LED matrix (wiring confirmed: regular mapping)"/>
   <arg name="matrix_mapping" default="regular" description="how the LED matrix is wired to the Pi. Ours is regular (straight to the GPIO header)"/>
@@ -51,21 +51,28 @@
 
   <!--
     Simulated player (logs the clips) until the recordings are in a clip list. On the Pi, the real
-    player needs use_sim:=false and mpv_args ["--audio-device=alsa/plughw:CARD=Audio,DEV=0"]
-    (the USB audio adapter; onboard audio is off).
+    player needs use_sim:=false and the mpv option audio-device=alsa/plughw:CARD=Audio,DEV=0
+    in mpv_args, written with its two leading dashes (the USB audio adapter; onboard audio is off).
+    XML comments may not contain two dashes in a row, so it is not spelled out here.
   -->
   <node pkg="fun_hardware" exec="clip_player_node" name="clip_player" output="screen">
     <param name="sim_clip_sec" value="$(var sim_clip_sec)"/>
   </node>
 
+  <!--
+    Who is near the machine comes from /presence (fun_interfaces/Presence): the camera node once
+    it exists; until then the dashboard, or by hand:
+      ros2 topic pub -1 /presence fun_interfaces/msg/Presence "{level: 2}"
+  -->
   <node pkg="fun_core" exec="brain" name="brain" output="screen">
     <param name="start_scene" value="$(var start_scene)"/>
     <param name="num_buttons" value="8"/>
     <param name="num_sliders" value="3"/>
-    <param name="num_prox" value="1"/>
-    <param name="num_leds" value="4"/>
+    <param name="num_halls" value="2"/>
     <param name="num_lamps" value="2"/>
-    <param name="big_red_lamp" value="0"/>
-    <param name="prox_sensor" value="0"/>
+    <param name="num_actuators" value="2"/>
+    <!-- The button each LED on button_led_node sits in (LED 0, 1, 2, 3). Default: yes, no,
+         blue, spare. CHECK on the machine and fix here; the length must match num_leds. -->
+    <param name="button_leds" value="[0, 1, 2, 3]"/>
   </node>
 </launch>
