@@ -1,0 +1,24 @@
+# The real clip list: clip ID (what the scenes ask for) -> file under media_dir.
+# media_dir is the clipped_footage folder; the launch file sets it (arg media_dir).
+#
+# A list means several takes of the same line: one is picked at random each time, never the
+# same one twice in a row. Clip IDs that are not listed fall back to <media_dir>/<clip_id>.mp4,
+# .mp3 or .wav.
+#
+# Keep this in step with the clip IDs at the top of each scene's .cpp file.
+clip_player:
+  ros__parameters:
+    clips:
+      # --- Sliders ---
+      sliders_intro:
+        - sliders/you_havent_been_helpful_1.mp4
+        - sliders/you_havent_been_helpful_2.mp4
+      sliders_nooo: sliders/no_mid_loop.mp3          # loops; the _low and _high versions are spare
+      sliders_yesss: sliders/yes_mid_loop.mp3        # loops; the _low and _high versions are spare
+      sfx_ding: sliders/success_sound.mp3
+      sliders_cancelled: sliders/self_destruct_cancelled.mp3
+      sliders_character_returns:
+        - sliders/I_think_I_figured_out_1.mp4
+        - sliders/I_think_I_figured_out_2.mp4
+        - sliders/I_think_I_figured_out_3.mp4
+      sliders_sad_idle: sliders/idle_sad.mp4

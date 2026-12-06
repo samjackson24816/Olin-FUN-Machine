@@ -15,8 +15,16 @@ Run these from the repo folder on the Pi. They are defined in `pixi.toml`.
 ## First time on a Pi
 
 1. `pixi run build`
-2. `pixi run setup-pi`
+2. `pixi run setup-pi` (also installs `mpv`, which plays the audio and video)
 3. `pixi run deploy`
+
+## Voice lines, videos and sounds
+
+`config/clips.yaml` (in `src/fun_hardware`) maps each clip ID the scenes use to a file in
+`clipped_footage/`. List several files for a clip ID to have one picked at random each time.
+`pixi run deploy` plays the real files through the USB audio adapter.
+To hear them on a Mac while the Teensy is faked, install `mpv` and add `clips_sim:=false` to the
+launch command below.
 
 ## On a Mac (simulation, no hardware)
 

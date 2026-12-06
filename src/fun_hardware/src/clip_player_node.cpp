@@ -18,14 +18,15 @@
 //   socket, so the loop keeps its position. Volume 0 stops the loop.
 //
 // Clip ID -> file (example: config/clips_test.yaml):
-//   1. Parameter clips.<clip_id>: a path, absolute or relative to media_dir.
+//   1. Parameter clips.<clip_id>: a path, absolute or relative to media_dir. A list of paths
+//      means several takes: one is picked at random each time (never the same twice in a row).
 //   2. Otherwise <media_dir>/<clip_id><ext>, for the first ext in clip_extensions that exists.
 //
 // Parameters:
 //   use_sim          (bool, default true)       true = only log, false = play with mpv
 //   sim_clip_sec     (double, default 2.0)      how long each simulated clip "plays"
 //   media_dir        (string, default "")       folder with the media files (use an absolute path)
-//   clips.<clip_id>  (string)                   file for one clip ID, see above
+//   clips.<clip_id>  (string or string[])       file(s) for one clip ID, see above
 //   clip_extensions  (string[], default [".mp4", ".mp3", ".wav"])
 //   mpv_path         (string, default "mpv")
 //   mpv_args         (string[], default [])     extra mpv options for clips and loops,
@@ -81,17 +82,21 @@ public:
 
     // clips.<clip_id> parameters come from the YAML file / launch file. Their names are not
     // known in advance, so read them from the overrides and declare each one we find.
-    std::map<std::string, std::string> files;
+    std::map<std::string, std::vector<std::string>> files;
     const std::string prefix = "clips.";
     for (const auto & [name, value] : get_node_parameters_interface()->get_parameter_overrides()) {
       if (name.rfind(prefix, 0) != 0) {
         continue;
       }
-      if (value.get_type() != rclcpp::ParameterType::PARAMETER_STRING) {
-        RCLCPP_WARN(get_logger(), "Ignoring %s: it must be a file path (string)", name.c_str());
-        continue;
+      const auto type = value.get_type();
+      if (type == rclcpp::ParameterType::PARAMETER_STRING) {
+        files[name.substr(prefix.size())] = {declare_parameter<std::string>(name, "")};
+      } else if (type == rclcpp::ParameterType::PARAMETER_STRING_ARRAY) {
+        files[name.substr(prefix.size())] = declare_parameter<Strings>(name, Strings{});
+      } else {
+        RCLCPP_WARN(
+          get_logger(), "Ignoring %s: it must be a file path or a list of file paths", name.c_str());
       }
-      files[name.substr(prefix.size())] = declare_parameter<std::string>(name, "");
     }
     library_ = ClipLibrary(media_dir, files, extensions);
 

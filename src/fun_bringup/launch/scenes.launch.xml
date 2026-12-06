@@ -7,6 +7,9 @@
   <arg name="port" default="/dev/ttyACM0" description="Teensy serial port"/>
   <arg name="start_scene" default="sliders" description="first scene. Written so far: sliders"/>
   <arg name="sim_clip_sec" default="2.0" description="how long each simulated clip plays"/>
+  <arg name="clips_sim" default="$(var use_sim)" description="true = the clip player only logs. false = it plays the real files with mpv (needs mpv installed). Set it apart from use_sim to hear the clips on a Mac with the Teensy faked"/>
+  <arg name="media_dir" default="$(env PWD)/clipped_footage" description="folder with the video and audio files (absolute path). Default: clipped_footage in the folder you launch from"/>
+  <arg name="audio_device" default="auto" description="mpv audio device. On the Pi: alsa/plughw:CARD=Audio,DEV=0 (the USB adapter)"/>
   <arg name="matrix_hw" default="false" description="true = drive the real LED matrix (wiring confirmed: regular mapping)"/>
   <arg name="matrix_mapping" default="regular" description="how the LED matrix is wired to the Pi. Ours is regular (straight to the GPIO header)"/>
 
@@ -50,13 +53,16 @@
   </node>
 
   <!--
-    Simulated player (logs the clips) until the recordings are in a clip list. On the Pi, the real
-    player needs use_sim:=false and the mpv option audio-device=alsa/plughw:CARD=Audio,DEV=0
-    in mpv_args, written with its two leading dashes (the USB audio adapter; onboard audio is off).
-    XML comments may not contain two dashes in a row, so it is not spelled out here.
+    Clip player. clips_sim:=true (the default when use_sim is true) only logs the clips; false
+    plays the files listed in config/clips.yaml with mpv. On the Pi, audio_device sends the sound to
+    the USB audio adapter (onboard audio is off); the deploy script sets it.
   -->
   <node pkg="fun_hardware" exec="clip_player_node" name="clip_player" output="screen">
+    <param from="$(find-pkg-share fun_hardware)/config/clips.yaml"/>
+    <param name="use_sim" value="$(var clips_sim)"/>
     <param name="sim_clip_sec" value="$(var sim_clip_sec)"/>
+    <param name="media_dir" value="$(var media_dir)"/>
+    <param name="mpv_args" value="['--audio-device=$(var audio_device)']"/>
   </node>
 
   <!--
