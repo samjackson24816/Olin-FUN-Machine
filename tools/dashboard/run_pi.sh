@@ -5,7 +5,7 @@
 # Safe to run again at any time: it first stops any copy that is already running
 # (old dashboard, robot nodes, anything holding the Teensy), then starts fresh.
 #
-#   tools/dashboard/run_pi.sh             teensy_node + clip_player (only the page sends commands)
+#   tools/dashboard/run_pi.sh             teensy_node + clip_player + button LEDs (only the page sends commands)
 #   tools/dashboard/run_pi.sh --brain     the whole stack, brain included
 #   tools/dashboard/run_pi.sh --attach    only the dashboard (the stack is already running)
 #
@@ -175,6 +175,15 @@ case "$MODE" in
     start ros2 run fun_hardware teensy_node --ros-args -r __node:=teensy \
       -p use_sim:=false -p "port:=$TEENSY"
     start ros2 run fun_hardware clip_player_node --ros-args -r __node:=clip_player
+    # Button NeoPixels on GPIO21. Needs root: the sudoers rule from `pixi run setup-pi`
+    # allows exactly this path without a password.
+    LED_NODE="$REPO/install/fun_hardware/lib/fun_hardware/button_led_node"
+    if sudo -n -l "$LED_NODE" >/dev/null 2>&1; then
+      start sudo -n -E "$LED_NODE" --ros-args -r __node:=button_leds \
+        -p use_sim:=false -p num_leds:=4
+    else
+      echo "WARNING: button LEDs will NOT work: run 'pixi run setup-pi' once (sudo rule missing)." >&2
+    fi
     ;;
   brain)
     start ros2 launch fun_bringup scenes.launch.xml use_sim:=false "port:=$TEENSY"
