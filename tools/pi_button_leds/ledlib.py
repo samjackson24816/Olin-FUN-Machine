@@ -52,7 +52,7 @@ class SimPixels:
 
 
 class Strip:
-    def __init__(self, pin='D21', count=4, brightness=100, order='GRB', sim=False):
+    def __init__(self, pin='D21', count=4, brightness=255, order='GRB', sim=False):
         self.lock = threading.RLock()
         self.sim = sim
         self.pin, self.count, self.brightness, self.order = pin, count, brightness, order

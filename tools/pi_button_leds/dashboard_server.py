@@ -75,7 +75,7 @@ def main():
     ap.add_argument('--sim', action='store_true', help='no hardware: simulate the LEDs')
     ap.add_argument('--pin', default='D21')
     ap.add_argument('--count', type=int, default=4)
-    ap.add_argument('--brightness', type=int, default=100)
+    ap.add_argument('--brightness', type=int, default=255)
     ap.add_argument('--order', default='GRB', choices=['GRB', 'RGB'])
     args = ap.parse_args()
 

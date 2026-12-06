@@ -16,7 +16,7 @@
 //                                          "adafruit-hat-pwm", ... Our panel is wired straight to
 //   gpio_slowdown     (int, 2)            a Pi 4 usually needs 2..4; raise it if the panel flickers
 //                                          or shows garbage
-//   brightness        (int, 50)           percent, 1..100
+//   brightness        (int, 100)          percent, 1..100
 //   rgb_sequence      (string, "RGB")     change (e.g. "RBG") if the panel mixes up colours
 //   no_hardware_pulse (bool, false)       true only if the panel misbehaves with sound running
 //   default_color     (int[3], [255,0,0]) used when a command leaves r g b at 0 0 0
@@ -120,7 +120,7 @@ struct PanelSettings
   int cols = 32;
   std::string hardware_mapping = "regular";
   int gpio_slowdown = 2;
-  int brightness = 50;
+  int brightness = 100;
   std::string rgb_sequence = "RGB";
   bool no_hardware_pulse = false;
 };

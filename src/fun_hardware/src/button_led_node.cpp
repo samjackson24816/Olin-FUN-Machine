@@ -135,8 +135,8 @@ public:
     const int num_leds = declare_parameter<int>("num_leds", 4);
     const int gpio = declare_parameter<int>("gpio", 21);
 
-    // 0..255. Keep it low: the LEDs are bright and sit behind the buttons.
-    const int brightness = declare_parameter<int>("brightness", 50);
+    // 0..255. Full brightness by default.
+    const int brightness = declare_parameter<int>("brightness", 255);
 
     // "GRB" (most NeoPixels) or "RGB".
     const bool rgb_order = declare_parameter<std::string>("color_order", "GRB") == "RGB";

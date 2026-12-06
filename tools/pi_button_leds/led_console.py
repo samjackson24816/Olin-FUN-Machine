@@ -198,7 +198,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--pin', default='D21')
     ap.add_argument('--count', type=int, default=4)
-    ap.add_argument('--brightness', type=int, default=100, help='0..255 (default 100)')
+    ap.add_argument('--brightness', type=int, default=255, help='0..255 (default 255)')
     ap.add_argument('--order', default='GRB', choices=['GRB', 'RGB'])
     args = ap.parse_args()
 

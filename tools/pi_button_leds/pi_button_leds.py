@@ -133,7 +133,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument('--pin', default='D18', help='board pin name: D18 (PWM, default), D12, D10 (SPI), D21')
     ap.add_argument('--count', type=int, default=4, help='number of button LEDs (default 4)')
-    ap.add_argument('--brightness', type=int, default=50, help='0..255, Teensy used 50')
+    ap.add_argument('--brightness', type=int, default=255, help='0..255 (default 255)')
     ap.add_argument('--order', default='GRB', choices=['GRB', 'RGB', 'GRBW', 'RGBW'],
                     help='pixel colour order (default GRB)')
     ap.add_argument('--test', choices=['all'] + list(TESTS), default='all')

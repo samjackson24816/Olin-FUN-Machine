@@ -68,7 +68,7 @@ const uint8_t SOLENOID_PIN = 25;  // MOSFET gate
 // WS2812B strip.
 const uint8_t  STRIP_PIN = 33;
 const uint16_t STRIP_LEN = 212;
-const uint8_t  STRIP_BRIGHTNESS = 50;   // 0..255
+const uint8_t  STRIP_BRIGHTNESS = 255;  // 0..255
 const uint8_t  CHASE_GROUP   = 2;       // LEDs on, then the same number off
 const uint16_t CHASE_STEP_MS = 100;
 
