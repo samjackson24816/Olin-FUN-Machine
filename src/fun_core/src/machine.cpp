@@ -1,0 +1,361 @@
+#include "fun_core/machine.hpp"
+
+#include <algorithm>
+#include <utility>
+
+#include "rclcpp/logging.hpp"
+
+namespace fun_core
+{
+
+Machine::Machine(Hardware & hardware, MachineConfig config, unsigned seed)
+: hw_(hardware),
+  cfg_(std::move(config)),
+  rng_(seed),
+  buttons_(cfg_.num_buttons),
+  halls_(cfg_.num_halls),
+  sliders_(cfg_.num_sliders, -1)
+{
+}
+
+Machine::~Machine() = default;
+
+// BRAIN SIDE
+
+void Machine::add_scene(const std::string & name, SceneFactory make)
+{
+  factories_[name] = std::move(make);
+}
+
+bool Machine::has_scene(const std::string & name) const
+{
+  return factories_.count(name) > 0;
+}
+
+void Machine::tick()
+{
+  if (!pending_scene_.empty()) {
+    switch_scene();
+  }
+  run_ready();
+
+  if (countdown_running() && now() >= countdown_end_) {
+    countdown_end_ = -1.0;
+    countdown_frozen_ = 0.0;
+    RCLCPP_WARN(logger(), "Countdown reached 0");
+    if (has_scene(cfg_.fail_scene)) {
+      go_to(cfg_.fail_scene);
+    } else {
+      RCLCPP_WARN(logger(), "No \"%s\" scene yet, so the show carries on", cfg_.fail_scene.c_str());
+    }
+  }
+
+  if (!pending_scene_.empty()) {
+    switch_scene();
+  }
+  if (scene_) {
+    scene_->tick();
+  }
+}
+
+void Machine::switch_scene()
+{
+  std::string name;
+  name.swap(pending_scene_);
+  if (scene_) {
+    scene_->exit();
+  }
+  generation_++;  // callbacks of the old scene are ignored from now on
+  posted_.clear();
+  timers_.clear();
+  stop_motion();
+  scene_.reset();
+  pending_scene_.clear();  // exit() may not change scene
+
+  scene_name_ = name;
+  auto it = factories_.find(name);
+  if (it == factories_.end()) {
+    RCLCPP_WARN(logger(), "Scene \"%s\" is not written yet. The show stops here.", name.c_str());
+    return;
+  }
+  RCLCPP_INFO(logger(), "===== Scene: %s =====", name.c_str());
+  scene_ = it->second(*this);
+  scene_->enter();
+}
+
+void Machine::run_ready()
+{
+  std::vector<std::function<void()>> ready;
+  ready.swap(posted_);
+  for (auto & callback : ready) {
+    callback();
+    if (!pending_scene_.empty()) {
+      return;  // the rest belonged to the old scene
+    }
+  }
+
+  // Due timers, earliest first. Timers added while this runs wait for the next tick.
+  const double t = now();
+  const int newest = next_timer_id_ - 1;
+  while (pending_scene_.empty()) {
+    auto due = timers_.end();
+    for (auto it = timers_.begin(); it != timers_.end(); ++it) {
+      if (it->first <= newest && it->second.due <= t &&
+        (due == timers_.end() || it->second.due < due->second.due))
+      {
+        due = it;
+      }
+    }
+    if (due == timers_.end()) {
+      return;
+    }
+    auto fn = std::move(due->second.fn);
+    timers_.erase(due);
+    fn();
+  }
+}
+
+void Machine::button_input(int id, bool pressed)
+{
+  if (id < 0 || id >= cfg_.num_buttons) {
+    return;
+  }
+  buttons_[id] = pressed;
+  if (accepting()) {
+    scene_->on_button(id, pressed);
+  }
+}
+
+void Machine::slider_input(int id, int value)
+{
+  if (id < 0 || id >= cfg_.num_sliders) {
+    return;
+  }
+  sliders_[id] = value;
+  if (accepting()) {
+    scene_->on_slider(id, value);
+  }
+}
+
+void Machine::hall_input(int id, bool sees_magnet)
+{
+  if (id < 0 || id >= cfg_.num_halls) {
+    return;
+  }
+  halls_[id] = sees_magnet;
+  if (accepting()) {
+    scene_->on_hall(id, sees_magnet);
+  }
+}
+
+void Machine::key_input(char key, bool pressed)
+{
+  if (accepting()) {
+    scene_->on_key(key, pressed);
+  }
+}
+
+void Machine::presence_input(int level)
+{
+  presence_ = std::clamp(level, int{presence::NOBODY}, int{presence::AT_MACHINE});
+  if (accepting()) {
+    scene_->on_presence(presence_);
+  }
+}
+
+void Machine::run_done_input(const std::string & kind, int id)
+{
+  if (accepting()) {
+    scene_->on_run_done(kind, id);
+  }
+}
+
+// ================= Scene side =================
+
+void Machine::go_to(const std::string & scene)
+{
+  pending_scene_ = scene;
+}
+
+int Machine::after(double sec, std::function<void()> fn)
+{
+  const int id = next_timer_id_++;
+  timers_[id] = Timer{now() + sec, std::move(fn)};
+  return id;
+}
+
+void Machine::cancel(int timer_id)
+{
+  timers_.erase(timer_id);
+}
+
+void Machine::play(const std::string & clip_id, std::function<void()> on_done, bool loop)
+{
+  const int token = ++clip_token_;
+  line_playing_ = !loop;
+  RCLCPP_INFO(logger(), "Play clip: %s%s", clip_id.c_str(), loop ? " (loop)" : "");
+  hw_.play_clip(clip_id, loop, [this, token, generation = generation_, on_done = std::move(on_done)] {
+      if (token != clip_token_) {
+        return;  // replaced or stopped
+      }
+      line_playing_ = false;
+      if (generation != generation_ || !on_done) {
+        return;
+      }
+      posted_.push_back(on_done);  // runs from tick(), never inside another call
+    });
+}
+
+void Machine::stop_clip()
+{
+  ++clip_token_;
+  line_playing_ = false;
+  hw_.stop_clip();
+}
+
+void Machine::sound_loop(const std::string & clip_id, float volume)
+{
+  hw_.sound_loop(clip_id, std::clamp(volume, 0.0f, 1.0f));
+}
+
+void Machine::button_led(int button, int r, int g, int b)
+{
+  for (size_t i = 0; i < cfg_.button_leds.size(); i++) {
+    if (cfg_.button_leds[i] == button) {
+      hw_.button_led(static_cast<int>(i), r, g, b);
+      return;
+    }
+  }
+  RCLCPP_WARN(logger(), "Button %d has no LED (see the button_leds parameter)", button);
+}
+
+void Machine::button_leds_off()
+{
+  for (size_t i = 0; i < cfg_.button_leds.size(); i++) {
+    hw_.button_led(static_cast<int>(i), 0, 0, 0);
+  }
+}
+
+void Machine::lamp(int id, int value, int period_ms)
+{
+  hw_.lamp(id, value, period_ms);
+}
+
+void Machine::strip(int r, int g, int b, StripMode mode)
+{
+  hw_.strip(r, g, b, mode);
+}
+
+void Machine::matrix_text(const std::string & text, int r, int g, int b)
+{
+  RCLCPP_INFO(logger(), "LED matrix: %s", text.c_str());
+  hw_.matrix_text(text, r, g, b);
+}
+
+void Machine::matrix_off()
+{
+  hw_.matrix_off();
+}
+
+void Machine::countdown_start(double seconds)
+{
+  countdown_end_ = now() + std::max(0.0, seconds);
+  RCLCPP_INFO(logger(), "Countdown: %.0f s", seconds);
+  countdown_show();
+}
+
+void Machine::countdown_halve()
+{
+  if (!countdown_running()) {
+    RCLCPP_WARN(logger(), "countdown_halve: no countdown running");
+    return;
+  }
+  countdown_end_ = now() + countdown_remaining() / 2.0;
+  RCLCPP_INFO(logger(), "Countdown halved: %.0f s left", countdown_remaining());
+  countdown_show();
+}
+
+void Machine::countdown_show()
+{
+  if (!countdown_running()) {
+    RCLCPP_WARN(logger(), "countdown_show: no countdown running");
+    return;
+  }
+  hw_.matrix_countdown(countdown_remaining(), 0, 0, 0);
+}
+
+void Machine::countdown_stop()
+{
+  if (countdown_running()) {
+    countdown_frozen_ = countdown_remaining();
+    countdown_end_ = -1.0;
+    RCLCPP_INFO(logger(), "Countdown stopped with %.0f s left", countdown_frozen_);
+  }
+}
+
+void Machine::countdown_clear()
+{
+  countdown_end_ = -1.0;
+  countdown_frozen_ = 0.0;
+}
+
+double Machine::countdown_remaining()
+{
+  if (countdown_running()) {
+    return std::max(0.0, countdown_end_ - now());
+  }
+  return countdown_frozen_;
+}
+
+void Machine::magnet(bool on)
+{
+  RCLCPP_INFO(logger(), "Magnet %s", on ? "on" : "off");
+  hw_.magnet(on);
+}
+
+void Machine::motor(int id, int speed, int ms)
+{
+  hw_.motor(id, speed, ms);
+}
+
+void Machine::actuator(int id, int speed, int ms)
+{
+  hw_.actuator(id, speed, ms);
+}
+
+void Machine::solenoid(int ms)
+{
+  hw_.solenoid(ms);
+}
+
+void Machine::stop_motion()
+{
+  for (int i = 0; i < cfg_.num_motors; i++) {
+    hw_.motor(i, 0, 0);
+  }
+  for (int i = 0; i < cfg_.num_actuators; i++) {
+    hw_.actuator(i, 0, 0);
+  }
+}
+
+std::optional<bool> Machine::button(int id) const
+{
+  return (id >= 0 && id < cfg_.num_buttons) ? buttons_[id] : std::nullopt;
+}
+
+std::optional<bool> Machine::hall(int id) const
+{
+  return (id >= 0 && id < cfg_.num_halls) ? halls_[id] : std::nullopt;
+}
+
+int Machine::slider(int id) const
+{
+  return (id >= 0 && id < cfg_.num_sliders) ? sliders_[id] : -1;
+}
+
+void Machine::request_snapshot()
+{
+  hw_.request_snapshot();
+}
+
+}  // namespace fun_core

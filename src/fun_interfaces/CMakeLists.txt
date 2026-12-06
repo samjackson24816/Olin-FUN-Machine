@@ -14,6 +14,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/LampCommand.msg"
   "msg/LedCommand.msg"
   "msg/MatrixCommand.msg"
+  "msg/Presence.msg"
   "msg/RunDone.msg"
   "msg/SoundLoop.msg"
   "msg/StripCommand.msg"

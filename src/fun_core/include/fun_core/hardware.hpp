@@ -1,0 +1,47 @@
+#pragma once
+// Data definitions for hardware that the machine interacts with
+
+#include <functional>
+#include <string>
+
+#include "rclcpp/logger.hpp"
+
+namespace fun_core
+{
+
+enum class StripMode {SOLID, CHASE};
+
+class Hardware
+{
+public:
+  virtual ~Hardware() = default;
+
+  virtual double now_sec() = 0;
+  virtual rclcpp::Logger logger() = 0;
+
+  // Start a clip, replacing the one playing now. Call `ended`once when this clip
+  // stops for any reason finished, failed, canceled, replaced, or the player is missing
+  // It can be called from inside play_clip()
+
+  virtual void play_clip(const std::string & clip_id, bool loop, std::function<void()> ended) = 0;
+  virtual void stop_clip() = 0;
+  virtual void sound_loop(const std::string & clip_id, float volume) = 0;
+
+  virtual void button_led(int led, int r, int g, int b) = 0;  // LED index on button_led_node
+  virtual void lamp(int id, int value, int period_ms) = 0;
+  virtual void strip(int r, int g, int b, StripMode mode) = 0;
+
+  // r g b = 0 0 0: matrix_node's default colour.
+  virtual void matrix_text(const std::string & text, int r, int g, int b) = 0;
+  virtual void matrix_countdown(double seconds_left, int r, int g, int b) = 0;
+  virtual void matrix_off() = 0;
+
+  virtual void magnet(bool on) = 0;
+  virtual void motor(int id, int speed, int ms) = 0;     // speed -255..255, ms capped at 10000
+  virtual void actuator(int id, int speed, int ms) = 0;  // same
+  virtual void solenoid(int ms) = 0;                     // capped at 500
+
+  virtual void request_snapshot() = 0;  // Teensy reports every button, hall and slider once
+};
+
+}  // namespace fun_core
