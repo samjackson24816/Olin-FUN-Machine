@@ -66,7 +66,9 @@ def topic_table():
         '/teensy/solenoid': UInt32,
         '/teensy/snapshot': Empty,
         '/teensy/stop': Empty,
-        '/teensy/sim_line': String,   # only heard when teensy_node runs with use_sim:=true
+        '/teensy/sim_line': String,   # fake Teensy line, heard for components set to simulated
+        '/teensy/source': String,     # "hall_1 sim" / "hall_1 real" / "all sim"
+        '/teensy/sources': String,    # the simulated components, comma separated (1 per second)
         # The brain side.
         '/presence': Presence,   # stand-in for the camera node
         '/audio/loop': SoundLoop,

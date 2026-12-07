@@ -65,6 +65,9 @@ public:
   int load(const std::string & path, bool loop);
   void stop();
   void prime(const std::string & path);
+  // Show only this many video frames per second (mpv drops the rest). 0 = every frame. Stills
+  // (pictures) are left alone: the fps filter would leave them black.
+  void set_video_fps(int fps) {video_fps_ = fps;}
 
   std::vector<Event> poll();
 
@@ -74,9 +77,12 @@ public:
 private:
   MpvSession(std::unique_ptr<MediaProcess> process, bool hold_last_frame);
   void send_load(int token, const std::string & path);
+  void apply_fps(const std::string & path);
 
   std::unique_ptr<MediaProcess> process_;
   bool hold_last_frame_;
+  int video_fps_ = 0;
+  int applied_fps_ = -1;  // the frame rate last given to mpv (-1 = not yet)
   int next_token_ = 0;
   std::map<long, int> entry_token_;  // mpv's playlist entry -> our token
   long unresolved_start_ = -1;       // an entry that started before its reply told us its token

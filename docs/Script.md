@@ -25,7 +25,7 @@ If the person presses the button, go to the next section titled: Startup Sequenc
 
 # Startup Sequence:
 
-As soon as the person presses the big red glowing button, turn off the LED in the button. Start playing a loud alarm sound. Flash all the lights in the machine. Release a few marbles from the marble run (this is probably done with a solenoid). Power on the LED matrix and begin a 5 OR 10 minute countdown on the display, in bright red. If the countdown ever reaches 0, go to the section titled: Fail. The odds should be random on which time is chosen. Stop flashing the lights and alarm after a few seconds. Turn on the lights in the machine but don't turn on the lights in the button. Power on the screen and play one of the following voice lines and associated video: “Oh hooray\! You actually did it?\!\!” or “Thank you so much\!” or “You really– thanks a million\!”
+As soon as the person presses the big red glowing button, turn off the LED in the button. Start playing a loud alarm sound. Flash all the lights in the machine. Release a few marbles from the marble run (this is probably done with a solenoid). Power on the LED matrix and begin a 10 minute countdown on the display, in bright red. If the countdown ever reaches 0, go to the section titled: Fail. Stop flashing the lights and alarm after a few seconds. Turn on the lights in the machine but don't turn on the lights in the button. Power on the screen and play one of the following voice lines and associated video: “Oh hooray\! You actually did it?\!\!” or “Thank you so much\!” or “You really– thanks a million\!”
 
 After this move to the next sequence: A Big Problem
 
@@ -33,7 +33,7 @@ After this move to the next sequence: A Big Problem
 
 Play the following voice line and video: “Now I don’t mean to alarm you but the button may have started a self destruct sequence”
 
-If the countdown was set to 10 minutes play the following voice line and video: “Uh let me try fixing it”. Then halve the value of the timer. Immediately jump to the next voiceline.
+Play the following voice line and video: “Uh let me try fixing it”. Then halve the value of the timer. Immediately jump to the next voiceline.
 
 Play the following voice line and video: “AH\! Uhh try pulling that small lever on the left\!”
 

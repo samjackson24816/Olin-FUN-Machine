@@ -2,7 +2,7 @@
 // FROM THE SCRIPT (Startup Sequence)
 //   1. The big red button was pressed: its light goes off. A loud alarm plays, every light in
 //      the machine flashes, a few marbles are released (solenoid).
-//   2. The LED matrix turns on with a bright red countdown of 5 or 10 minutes (random). If it
+//   2. The LED matrix turns on with a bright red countdown of 10 minutes. If it
 //      reaches 0 the show goes to "fail" (the Machine does that).
 //   3. After a few seconds the alarm and the flashing stop; the machine's lights stay on (the
 //      button's light does not).
@@ -23,8 +23,7 @@ struct StartupConfig
   int marble_pulses = 3;           // solenoid pulses that release the marbles
   int marble_pulse_ms = 150;       // one pulse (the firmware caps a pulse at 500 ms)
   double marble_gap_sec = 0.5;     // between the starts of two pulses (longer than a pulse)
-  double countdown_short_sec = 300.0;   // 5 minutes
-  double countdown_long_sec = 600.0;    // 10 minutes
+  double countdown_sec = 600.0;    // the countdown (10 minutes)
   int lights_r = 180;              // the machine's lights once the alarm is over
   int lights_g = 180;
   int lights_b = 180;

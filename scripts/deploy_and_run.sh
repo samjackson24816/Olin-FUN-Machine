@@ -17,11 +17,6 @@ FQBN="teensy:avr:teensy41"
 SKETCH="firmware/teensy"
 BUILD_DIR="$PWD/build/teensy_firmware"
 
-# The USB audio adapter, through PipeWire, which mixes several sounds at once (a loop under a
-# voice line). An ALSA plughw device lets only one mpv play at a time, so a second one fails.
-# Look up another adapter's name with: mpv --audio-device=help
-AUDIO_DEVICE="pulse/alsa_output.usb-Generic_AB13X_USB_Audio_20210726905926-00.analog-stereo"
-
 UPLOAD=1
 LAUNCH_ARGS=()
 for arg in "$@"; do
@@ -71,8 +66,5 @@ fi
 
 pause "Clear moving parts and turn 12 V on if needed."
 
-# ROS setup does not work with 'set -u', so use a new shell.
-exec pixi run --frozen bash -c \
-  'source install/setup.bash && exec ros2 launch fun_bringup scenes.launch.xml "$@"' \
-  launch use_sim:=false "port:=$PORT" "media_dir:=$PWD/clipped_footage" \
-  "audio_device:=$AUDIO_DEVICE" "${LAUNCH_ARGS[@]}"
+# The launch command is shared with tools/dashboard/run_pi.sh --brain.
+exec scripts/run_show.sh "$PORT" "${LAUNCH_ARGS[@]}"

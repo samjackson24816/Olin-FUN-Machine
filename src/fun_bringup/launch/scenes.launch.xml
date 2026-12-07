@@ -5,9 +5,12 @@
 <launch>
   <arg name="use_sim" default="true" description="true = no Teensy, fake its lines on /teensy/sim_line"/>
   <arg name="port" default="/dev/ttyACM0" description="Teensy serial port"/>
-  <arg name="start_scene" default="sliders" description="first scene. Written so far: press_button, startup, sliders"/>
+  <arg name="start_scene" default="press_button" description="first scene. Written so far: press_button, startup, big_problem, aughhh, dollar_eater, sliders"/>
   <arg name="startup_next_scene" default="big_problem" description="scene after the Startup Sequence. Set it to sliders to demo without the scenes in between"/>
+  <arg name="dollar_eater_next_scene" default="sliders" description="scene after Dollar Eater (both answers). Armed Button is not written yet, so the show goes to sliders"/>
   <arg name="arrival_button" default="3" description="button ID that stands in for presence detection: press = someone arrived, press again = they left. -1 = off"/>
+  <arg name="sim_components" default="" description="with use_sim:=false: components to simulate anyway (comma list, e.g. hall_1,btn_5). Also switchable on the dashboard"/>
+  <arg name="clip_fps" default="10" description="video frames per second on the screen (stop-motion look). 0 = each file's own rate"/>
   <arg name="sim_clip_sec" default="2.0" description="how long each simulated clip plays"/>
   <arg name="clips_sim" default="$(var use_sim)" description="true = the clip player only logs. false = it plays the real files with mpv (needs mpv installed). Set it apart from use_sim to hear the clips on a Mac with the Teensy faked"/>
   <arg name="media_dir" default="$(env PWD)/clipped_footage" description="folder with the video and audio files (absolute path). Default: clipped_footage in the folder you launch from"/>
@@ -19,6 +22,7 @@
   <node pkg="fun_hardware" exec="teensy_node" name="teensy" output="screen">
     <param name="use_sim" value="$(var use_sim)"/>
     <param name="port" value="$(var port)"/>
+    <param name="sim_components" value="$(var sim_components)"/>
     <param name="num_buttons" value="8"/>
     <param name="num_sliders" value="3"/>
   </node>
@@ -37,6 +41,7 @@
         unless="$(var use_sim)" launch-prefix="sudo -n -E">
     <param name="use_sim" value="false"/>
     <param name="num_leds" value="4"/>
+    <param name="color_order" value="RGB"/>  <!-- checked on the machine: these pixels are RGB, not GRB -->
   </node>
 
   <!--
@@ -64,6 +69,7 @@
     <param from="$(find-pkg-share fun_hardware)/config/clips.yaml"/>
     <param name="use_sim" value="$(var clips_sim)"/>
     <param name="sim_clip_sec" value="$(var sim_clip_sec)"/>
+    <param name="clip_fps" value="$(var clip_fps)"/>
     <param name="media_dir" value="$(var media_dir)"/>
     <param name="mpv_args" value="['--audio-device=$(var audio_device)']"/>
   </node>
@@ -78,13 +84,16 @@
     <param name="start_delay_sec" value="$(var start_delay_sec)"/>
     <param name="arrival_button" value="$(var arrival_button)"/>
     <param name="startup.next_scene" value="$(var startup_next_scene)"/>
+    <param name="dollar_eater.next_scene" value="$(var dollar_eater_next_scene)"/>
     <param name="num_buttons" value="8"/>
     <param name="num_sliders" value="3"/>
     <param name="num_halls" value="2"/>
     <param name="num_lamps" value="2"/>
     <param name="num_actuators" value="2"/>
-    <!-- The button each LED on button_led_node sits in (LED 0, 1, 2, 3). Default: yes, no,
-         blue, spare. CHECK on the machine and fix here; the length must match num_leds. -->
-    <param name="button_leds" value="[0, 1, 2, 3]"/>
+    <!-- The button each LED on button_led_node sits in (LED 0, 1, 2, 3): yes, blue, no, spare.
+         Checked on the machine (with color_order RGB above): LED 0 = Yes, LED 1 = Blue, LED 2 = No,
+         LED 3 = Spare. The length must match num_leds. The dashboard has the same list
+         (BUTTON_LEDS in tools/dashboard/index.html). -->
+    <param name="button_leds" value="[0, 2, 1, 3]"/>
   </node>
 </launch>

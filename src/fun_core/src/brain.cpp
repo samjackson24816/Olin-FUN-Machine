@@ -18,12 +18,12 @@
 //   start_scene      (string, "sliders") the scene to start with
 //   start_delay_sec  (double, 1.0)      wait for the other nodes to connect before starting
 //   num_buttons, num_sliders, num_halls, num_lamps, num_actuators: must match teensy_node
-//   button_leds      (int[], [0,1,2,3]) button_leds[i] = the button (ID) that LED i sits in;
+//   button_leds      (int[], [0,2,1,3]) button_leds[i] = the button (ID) that LED i sits in;
 //                                       its length must match button_led_node's num_leds
 //   arrival_button   (int, 3)           until the camera works: pressing this button toggles
 //                                       presence between AT_MACHINE ("I arrived") and NOBODY
 //                                       ("I left"). -1 = off. A /presence message still works.
-//   press_button.*, startup.*, sliders.*: see PressButtonConfig, StartupConfig, SlidersConfig
+//   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, sliders.*: see the scene Config structs
 
 #include <algorithm>
 #include <chrono>
@@ -36,6 +36,9 @@
 
 #include "fun_core/hardware.hpp"
 #include "fun_core/machine.hpp"
+#include "fun_core/scenes/aughhh_scene.hpp"
+#include "fun_core/scenes/big_problem_scene.hpp"
+#include "fun_core/scenes/dollar_eater_scene.hpp"
 #include "fun_core/scenes/press_button_scene.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
 #include "fun_core/scenes/startup_scene.hpp"
@@ -337,20 +340,58 @@ private:
       declare_parameter<int>("startup.marble_pulse_ms", startup.marble_pulse_ms);
     startup.marble_gap_sec =
       declare_parameter<double>("startup.marble_gap_sec", startup.marble_gap_sec);
-    startup.countdown_short_sec =
-      declare_parameter<double>("startup.countdown_short_sec", startup.countdown_short_sec);
-    startup.countdown_long_sec =
-      declare_parameter<double>("startup.countdown_long_sec", startup.countdown_long_sec);
+    startup.countdown_sec =
+      declare_parameter<double>("startup.countdown_sec", startup.countdown_sec);
     startup.lights_r = declare_parameter<int>("startup.lights_r", startup.lights_r);
     startup.lights_g = declare_parameter<int>("startup.lights_g", startup.lights_g);
     startup.lights_b = declare_parameter<int>("startup.lights_b", startup.lights_b);
     startup.next_scene = declare_parameter<std::string>("startup.next_scene", startup.next_scene);
+
+    fun_core::BigProblemConfig big;
+    big.line_gap_sec = declare_parameter<double>("big_problem.line_gap_sec", big.line_gap_sec);
+    big.nudge_min_sec = declare_parameter<double>("big_problem.nudge_min_sec", big.nudge_min_sec);
+    big.nudge_max_sec = declare_parameter<double>("big_problem.nudge_max_sec", big.nudge_max_sec);
+    big.release_delay_sec =
+      declare_parameter<double>("big_problem.release_delay_sec", big.release_delay_sec);
+    big.next_scene = declare_parameter<std::string>("big_problem.next_scene", big.next_scene);
+
+    fun_core::AughhhConfig aughhh;
+    aughhh.nudge_min_sec = declare_parameter<double>("aughhh.nudge_min_sec", aughhh.nudge_min_sec);
+    aughhh.nudge_max_sec = declare_parameter<double>("aughhh.nudge_max_sec", aughhh.nudge_max_sec);
+    aughhh.give_up_min_sec =
+      declare_parameter<double>("aughhh.give_up_min_sec", aughhh.give_up_min_sec);
+    aughhh.give_up_max_sec =
+      declare_parameter<double>("aughhh.give_up_max_sec", aughhh.give_up_max_sec);
+    aughhh.next_scene = declare_parameter<std::string>("aughhh.next_scene", aughhh.next_scene);
+
+    fun_core::DollarEaterConfig dollar;
+    dollar.line_gap_sec = declare_parameter<double>("dollar_eater.line_gap_sec", dollar.line_gap_sec);
+    dollar.nudge_min_sec =
+      declare_parameter<double>("dollar_eater.nudge_min_sec", dollar.nudge_min_sec);
+    dollar.nudge_max_sec =
+      declare_parameter<double>("dollar_eater.nudge_max_sec", dollar.nudge_max_sec);
+    dollar.motor_speed = declare_parameter<int>("dollar_eater.motor_speed", dollar.motor_speed);
+    dollar.motor_ms = declare_parameter<int>("dollar_eater.motor_ms", dollar.motor_ms);
+    dollar.bill_timeout_sec =
+      declare_parameter<double>("dollar_eater.bill_timeout_sec", dollar.bill_timeout_sec);
+    dollar.eat_sec = declare_parameter<double>("dollar_eater.eat_sec", dollar.eat_sec);
+    dollar.reject_sec = declare_parameter<double>("dollar_eater.reject_sec", dollar.reject_sec);
+    dollar.next_scene = declare_parameter<std::string>("dollar_eater.next_scene", dollar.next_scene);
 
     machine_->add_scene("press_button", [press](fun_core::Machine & m) {
         return std::make_unique<fun_core::PressButtonScene>(m, press);
       });
     machine_->add_scene("startup", [startup](fun_core::Machine & m) {
         return std::make_unique<fun_core::StartupScene>(m, startup);
+      });
+    machine_->add_scene("big_problem", [big](fun_core::Machine & m) {
+        return std::make_unique<fun_core::BigProblemScene>(m, big);
+      });
+    machine_->add_scene("aughhh", [aughhh](fun_core::Machine & m) {
+        return std::make_unique<fun_core::AughhhScene>(m, aughhh);
+      });
+    machine_->add_scene("dollar_eater", [dollar](fun_core::Machine & m) {
+        return std::make_unique<fun_core::DollarEaterScene>(m, dollar);
       });
     machine_->add_scene("sliders", [sliders](fun_core::Machine & m) {
         return std::make_unique<fun_core::SlidersScene>(m, sliders);

@@ -40,6 +40,8 @@
 //   mpv_args         (string[], default [])     extra mpv options for every mpv,
 //                                               e.g. ["--audio-device=pulse/<sink name>"]
 //   clip_args        (string[], default ["--fs", "--panscan=1.0"])  extra mpv options for the screen window only
+//   clip_fps         (int, default 10)          the screen shows this many video frames per second
+//                                               (mpv drops the rest, for a stop-motion look). 0 = the file's own rate
 //   loop_args        (string[], default [])     extra mpv options for /audio/loop only
 //   ipc_dir          (string, default "/tmp")   where the mpv IPC sockets go
 
@@ -92,6 +94,7 @@ public:
     mpv_args_ = declare_parameter<Strings>("mpv_args", Strings{});
     clip_args_ = declare_parameter<Strings>("clip_args", Strings{"--fs", "--panscan=1.0"});
     loop_args_ = declare_parameter<Strings>("loop_args", Strings{});
+    clip_fps_ = declare_parameter<int>("clip_fps", 10);
     ipc_dir_ = declare_parameter<std::string>("ipc_dir", "/tmp");
 
     // clips.<clip_id> parameters come from the YAML file / launch file. Their names are not
@@ -228,6 +231,9 @@ private:
     cmd.insert(cmd.end(), clip_args_.begin(), clip_args_.end());
     std::string error;
     screen_ = MpvSession::start(cmd, socket, true, error);
+    if (screen_) {
+      screen_->set_video_fps(clip_fps_);  // videos only; pictures stay as they are
+    }
     if (!screen_) {
       RCLCPP_ERROR(get_logger(), "[mpv] cannot start the screen player: %s", error.c_str());
     }
@@ -663,6 +669,7 @@ private:
   double sim_clip_sec_;
   std::string mpv_path_;
   Strings mpv_args_, clip_args_, loop_args_;
+  int clip_fps_ = 10;
   std::string ipc_dir_;
   ClipLibrary library_;
 

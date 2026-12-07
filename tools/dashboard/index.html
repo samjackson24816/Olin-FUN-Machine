@@ -42,6 +42,26 @@
          font:12px/1.5 ui-monospace, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
   #log .send { color:var(--accent); } #log .warn { color:var(--warn); }
   #log .error { color:var(--bad); } #log .msg { color:var(--dim); } #log .reply { color:var(--on); }
+
+  .cards { display:grid; gap:10px; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); }
+  .cards.wide { grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); }
+  .card { border:2px solid var(--line); border-radius:8px; padding:8px 10px; background:#191d23; min-width:0; }
+  .card.real { border-color:#2f7d4f; } .card.sim { border-color:#3d6fd1; }
+  .card.unknown { border-style:dashed; }
+  .card-head { display:flex; align-items:flex-start; gap:8px; }
+  .card-title { font-weight:600; } .card-where { color:var(--dim); font-size:12px; }
+  .simbox { margin-left:auto; flex:none; font-size:12px; color:var(--dim); white-space:nowrap; cursor:pointer; }
+  .card.sim .simbox { color:#8db3ff; font-weight:600; }
+  .state { margin:6px 0; padding:4px 8px; border-radius:6px; background:#2a303a; color:var(--dim); text-align:center; }
+  .state.on { background:var(--on); color:#08130c; font-weight:600; }
+  .state.off { color:var(--text); }
+  .modehint { font-size:11px; color:var(--dim); margin-top:4px; }
+  button:disabled, input:disabled { opacity:.35; cursor:not-allowed; }
+  .keys { display:grid; grid-template-columns:repeat(4, 42px); gap:5px; }
+  .keys button { padding:6px 0; }
+  .keys button.active { background:var(--on); color:#08130c; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; color:var(--dim); font-size:12px; margin:0 0 8px; }
+  .legend b.r { color:#5fd08a; } .legend b.s { color:#8db3ff; }
 </style>
 </head>
 <body>
@@ -51,47 +71,39 @@
   <span id="node-teensy" class="pill">teensy</span>
   <span id="node-brain" class="pill">brain</span>
   <span id="node-clip_player" class="pill">clip_player</span>
+  <button id="all-sim" title="Simulate every component">All simulated</button>
+  <button id="all-real" title="Every component real (outputs go to the machine)">All real</button>
   <button id="snapshot">Snapshot</button>
   <button id="stop" title="Everything off, INCLUDING the magnet (releases the lever)">STOP</button>
 </header>
 
 <main>
-  <section>
-    <h2>Inputs (from teensy_node)</h2>
-    <p class="note">Dashed = nothing received yet. Press Snapshot to read buttons, halls and sliders.</p>
-    <h3>Buttons</h3><div class="grid" id="buttons"></div>
-    <h3>Hall sensors</h3><div class="grid" id="halls"></div>
-    <h3>Sliders</h3><div id="sliders"></div>
-    <h3>Keypad</h3>
-    <div class="row" style="align-items:flex-start; gap:20px">
-      <div class="grid" id="keypad"></div>
-      <div><div class="note">Keys typed</div><div id="typed" style="font:18px ui-monospace,monospace"></div>
-        <button id="clear-typed">Clear</button></div>
-    </div>
-    <h3>Last timed run finished (DONE)</h3><div id="done" class="note">none yet</div>
+  <section class="wide">
+    <h2>Inputs: what the person touches</h2>
+    <div class="legend"><span><b class="r">Green border = REAL</b>: the reading comes from the Teensy</span>
+      <span><b class="s">Blue border = SIMULATED</b>: tick "Simulate" and use the controls on the card; the Teensy's own reading of it is ignored</span></div>
+    <h3>Buttons</h3><div class="cards" id="in-buttons"></div>
+    <h3>Levers (hall sensors)</h3><div class="cards" id="in-halls"></div>
+    <h3>Sliders</h3><div class="cards" id="in-sliders"></div>
+    <h3>Keypad</h3><div class="cards wide" id="in-keypad"></div>
+  </section>
+
+  <section class="wide">
+    <h2>Outputs: what the machine does</h2>
+    <p class="note" style="color:var(--warn)">A REAL output moves or lights the actual machine. A SIMULATED one is only written to the log
+      ("would send"). Switching an output back to real sends it its last setting again. STOP turns everything off, including the magnet.</p>
+    <h3>Lights</h3><div class="cards wide" id="out-lights"></div>
+    <h3>Moving parts and power</h3><div class="cards wide" id="out-motion"></div>
   </section>
 
   <section>
-    <h2>Lights</h2>
-    <p class="note">Grey text under a row = the last message on that topic, from anyone (this page, the brain or a terminal).</p>
-    <div id="lights"></div>
-  </section>
-
-  <section>
-    <h2>Moving parts and power</h2>
-    <p class="note" style="color:var(--warn)">On real hardware these move things. Clear the mechanism first.
-      STOP above turns everything off, but does not stop the brain from sending new commands.</p>
-    <div id="motion"></div>
-  </section>
-
-  <section>
-    <h2>Fake inputs</h2>
-    <h3>Fake Teensy line <span class="note">(only works when teensy_node is in SIM mode)</span></h3>
+    <h2>The show</h2>
+    <h3>Presence <span class="note">(camera stand-in, goes straight to the brain on /presence)</span></h3>
+    <div class="row" id="presence"></div>
+    <h3>Raw Teensy line <span class="note">(for simulated components; e.g. BTN 4 1)</span></h3>
     <div class="row"><input id="sim-line" value="BTN 5 1" style="flex:1">
       <button id="sim-send">Send</button></div>
     <div class="row" id="sim-quick"></div>
-    <h3>Presence <span class="note">(camera stand-in, goes straight to the brain on /presence)</span></h3>
-    <div class="row" id="presence"></div>
   </section>
 
   <section>
@@ -177,70 +189,174 @@ const int = input => {
   return input.value !== '' && Number.isInteger(value) ? value : input.value;  // server rejects non-integers
 };
 
-// ---------- inputs (names from docs/pi-teensy-protocol.md) ----------
-const BUTTONS = ['Yes', 'No', 'Blue', 'Spare', 'Big red', 'Start', 'Green', 'Dollar switch'];
-BUTTONS.forEach((name, i) => $('buttons').append(
-  el('div', { className: 'tile unknown', id: `tile-/teensy/btn_${i}`, textContent: `${i} ${name}` })));
-[0, 1].forEach(i => $('halls').append(
-  el('div', { className: 'tile unknown', id: `tile-/teensy/hall_${i}`, textContent: [`Lever 1 (punch)`, `Lever 2 (falls off)`][i] })));
-[0, 1, 2].forEach(i => $('sliders').append(row(`Slider ${i + 1}`,
-  el('div', { className: 'bar' }, el('div', { id: `bar-/teensy/slider_${i}` })),
-  el('span', { id: `num-/teensy/slider_${i}`, textContent: '?', style: 'width:40px' }))));
-[...'123a456b789c0fed'].forEach(key => $('keypad').append(
-  el('div', { className: 'tile', id: 'key-' + key, textContent: key })));
-$('clear-typed').onclick = () => { $('typed').textContent = ''; };
+// ---------- real or simulated, per component ----------
+const comps = {};   // component -> { root, box, fakes: [elements only usable while simulated] }
+let simSet = null;  // null until teensy_node has said which are simulated
+const sendLine = line => publish('/teensy/sim_line', { data: line });
 
-// ---------- lights ----------
-['Yes', 'No', 'Blue', 'Spare'].forEach((name, i) => {
-  const topic = `/button_leds/led_${i}`;
-  const color = el('input', { type: 'color', value: '#00ff00' });
-  $('lights').append(row(`LED ${name}`, color,
-    button('Set', () => publish(topic, rgb(color.value))),
-    button('Off', () => publish(topic, { r: 0, g: 0, b: 0 })), seen(topic)));
+function card(comp, title, where, parent, { switchable = true } = {}) {
+  const box = el('input', { type: 'checkbox' });
+  const root = el('div', { className: 'card unknown' },
+    el('div', { className: 'card-head' },
+      el('div', {}, el('div', { className: 'card-title', textContent: title }),
+        el('div', { className: 'card-where', textContent: where })),
+      switchable ? el('label', { className: 'simbox', title: 'Checked: simulated. Unchecked: the real hardware' }, box, ' Simulate') : ''));
+  const info = { root, box, fakes: [], body: root };
+  if (switchable) {
+    comps[comp] = info;
+    box.onchange = () => { box.disabled = true;
+      publish('/teensy/source', { data: `${comp} ${box.checked ? 'sim' : 'real'}` }); };
+  }
+  parent.append(root);
+  return info;
+}
+// A control that only works while its component is simulated.
+function fake(info, node) { info.fakes.push(node); node.disabled = true; return node; }
+function state(id, text = 'no reading yet') { return el('div', { className: 'state', id, textContent: text }); }
+
+function applyModes() {
+  for (const [comp, info] of Object.entries(comps)) {
+    const sim = simSet !== null && simSet.has(comp);
+    info.root.classList.toggle('unknown', simSet === null);
+    info.root.classList.toggle('sim', simSet !== null && sim);
+    info.root.classList.toggle('real', simSet !== null && !sim);
+    info.box.checked = sim; info.box.disabled = simSet === null;
+    info.fakes.forEach(node => { node.disabled = !sim; });
+    info.hint && (info.hint.textContent = simSet === null ? 'waiting for teensy_node...' :
+      sim ? 'SIMULATED: ' + info.simText : 'REAL: ' + info.realText);
+  }
+}
+function hint(info, simText, realText) {
+  info.simText = simText; info.realText = realText;
+  info.hint = el('div', { className: 'modehint' }); info.body.append(info.hint);
+}
+const setAll = mode => publish('/teensy/source', { data: 'all ' + mode });
+$('all-sim').onclick = () => setAll('sim');
+$('all-real').onclick = () => setAll('real');
+
+// ---------- inputs (names from docs/pi-teensy-protocol.md) ----------
+const BUTTONS = [['Yes', 'front panel'], ['No', 'front panel'], ['Blue', 'moves the hand (Armed Button)'],
+  ['Spare', 'also the "I arrived" stand-in'], ['Big red', 'the glowing button'], ['Start', 'Reconciliation'],
+  ['Green', 'inside the machine, pressed by the hand'], ['Dollar switch', 'detects the bill']];
+BUTTONS.forEach(([name, where], i) => {
+  const info = card(`btn_${i}`, name, `Button ${i}: ${where}`, $('in-buttons'));
+  info.body.append(state(`st-/teensy/btn_${i}`));
+  const press = fake(info, el('button', { textContent: 'Press (hold)' }));
+  press.onpointerdown = () => sendLine(`BTN ${i} 1`);
+  press.onpointerup = press.onpointerleave = () => { if (press.dataset.down) sendLine(`BTN ${i} 0`); delete press.dataset.down; };
+  press.addEventListener('pointerdown', () => { press.dataset.down = 1; });
+  info.body.append(press);
+  hint(info, 'press the button here', 'press the real button');
 });
+[['Lever 1', 'big right lever (with the punch)'], ['Lever 2', 'small left lever that falls off, held by the magnet']].forEach(([name, where], i) => {
+  const info = card(`hall_${i}`, name, `Hall sensor ${i}: ${where}`, $('in-halls'));
+  info.body.append(state(`st-/teensy/hall_${i}`));
+  info.body.append(el('div', { className: 'row' },
+    fake(info, button('Seat the lever', () => sendLine(`HALL ${i} 1`))),
+    fake(info, button('Pull the lever', () => sendLine(`HALL ${i} 0`)))));
+  hint(info, 'use the two buttons', 'move the real lever');
+});
+[0, 1, 2].forEach(i => {
+  const info = card(`slider_${i}`, `Slider ${i + 1}`, `Slider ${i}: 0 to 1023`, $('in-sliders'));
+  info.body.append(el('div', { className: 'row' },
+    el('div', { className: 'bar' }, el('div', { id: `bar-/teensy/slider_${i}` })),
+    el('span', { id: `num-/teensy/slider_${i}`, textContent: '?', style: 'width:40px' })));
+  const range = fake(info, el('input', { type: 'range', min: 0, max: 1023, value: 512, style: 'width:100%' }));
+  let last = 0;
+  range.oninput = () => { const t = Date.now(); if (t - last > 60) { last = t; sendLine(`SLIDER ${i} ${range.value}`); } };
+  range.onchange = () => sendLine(`SLIDER ${i} ${range.value}`);
+  info.body.append(range);
+  hint(info, 'drag the bar above', 'move the real slider');
+});
+{
+  const info = card('key', 'Keypad', 'Hex keypad: 0-9 and a-f', $('in-keypad'));
+  const keys = el('div', { className: 'keys' });
+  [...'123a456b789c0fed'].forEach(key => {
+    const k = fake(info, el('button', { id: 'key-' + key, textContent: key }));
+    k.onpointerdown = () => { k.dataset.down = 1; sendLine(`KEY ${key} 1`); };
+    k.onpointerup = k.onpointerleave = () => { if (k.dataset.down) sendLine(`KEY ${key} 0`); delete k.dataset.down; };
+    keys.append(k);
+  });
+  info.body.append(el('div', { className: 'row', style: 'align-items:flex-start; gap:20px' }, keys,
+    el('div', {}, el('div', { className: 'note', textContent: 'Keys typed' }),
+      el('div', { id: 'typed', style: 'font:18px ui-monospace,monospace; min-height:24px' }),
+      button('Clear', () => { $('typed').textContent = ''; }))));
+  hint(info, 'click the keys', 'type on the real keypad');
+}
+
+// ---------- outputs ----------
+function output(comp, title, where, parent, topic, controls, finish) {
+  const info = card(comp, title, where, parent);
+  const row = el('div', { className: 'row' });
+  controls(row);
+  info.body.append(row);
+  if (finish) {
+    info.body.append(el('div', { className: 'row' }, fake(info, button('Finish run (fake DONE)', () => sendLine(finish)))));
+  }
+  info.body.append(seen(topic));
+  hint(info, 'commands are only logged', 'commands go to the machine');
+  return info;
+}
+const small = (parent, ...children) => parent.append(...children);
 ['Big red', 'Start'].forEach((name, i) => {
   const topic = `/teensy/lamp_${i}`;
   const value = number(150, 0, 255), period = number(2000, 100, 60000);
-  $('lights').append(row(`Lamp ${name}`, 'brightness', value, 'period ms', period,
-    button('Steady', () => publish(topic, { value: int(value), period_ms: 0 })),
-    button('Pulse', () => publish(topic, { value: int(value), period_ms: int(period) })),
-    button('Off', () => publish(topic, { value: 0, period_ms: 0 })), seen(topic)));
+  output(`lamp_${i}`, `${name} lamp`, `Lamp ${i}: brightness 0-255, steady or pulsing`, $('out-lights'), topic, row => {
+    small(row, 'brightness', value, 'pulse ms', period,
+      button('Steady', () => publish(topic, { value: int(value), period_ms: 0 })),
+      button('Pulse', () => publish(topic, { value: int(value), period_ms: int(period) })),
+      button('Off', () => publish(topic, { value: 0, period_ms: 0 })));
+  });
 });
 {
   const color = el('input', { type: 'color', value: '#00ff00' });
   const strip = (mode, c) => publish('/teensy/strip', { mode, ...c });
-  $('lights').append(row('Strip', color,
-    button('Solid', () => strip(0, rgb(color.value))),
-    button('Chase', () => strip(1, rgb(color.value))),
-    button('Off', () => strip(0, { r: 0, g: 0, b: 0 })), seen('/teensy/strip')));
-}
-
-// ---------- moving parts ----------
-[['Dollar motor', '/teensy/motor_0'], ['Punch act.', '/teensy/act_0'], ['Hand act.', '/teensy/act_1']]
-  .forEach(([name, topic]) => {
-    const speed = number(100, -255, 255), ms = number(200, 0, 10000);
-    $('motion').append(row(name, 'speed', speed, 'ms', ms,
-      button('Run', () => publish(topic, { speed: int(speed), duration_ms: int(ms) })),
-      button('Stop', () => publish(topic, { speed: 0, duration_ms: 0 })), seen(topic)));
+  output('strip', 'LED strip', 'The machine lights', $('out-lights'), '/teensy/strip', row => {
+    small(row, color, button('Solid', () => strip(0, rgb(color.value))),
+      button('Chase', () => strip(1, rgb(color.value))), button('Off', () => strip(0, { r: 0, g: 0, b: 0 })));
   });
-{
-  const ms = number(100, 0, 500);
-  $('motion').append(row('Solenoid', 'ms', ms,
-    button('Fire', () => publish('/teensy/solenoid', { data: int(ms) })),
-    button('Off', () => publish('/teensy/solenoid', { data: 0 })), seen('/teensy/solenoid')));
-  $('motion').append(row('Magnet',
-    button('Hold (on)', () => publish('/teensy/magnet', { data: true })),
-    button('Release (off)', () => publish('/teensy/magnet', { data: false })), seen('/teensy/magnet')));
 }
+// The button each light (chain position) sits in; the same list as button_leds in scenes.launch.xml.
+const BUTTON_LEDS = [0, 2, 1, 3];   // light 0 is in Yes, 1 in Blue, 2 in No, 3 in Spare
+['Yes', 'No', 'Blue', 'Spare'].forEach((name, buttonId) => {
+  const i = BUTTON_LEDS.indexOf(buttonId);   // this button's light
+  const topic = `/button_leds/led_${i}`;
+  const color = el('input', { type: 'color', value: '#00ff00' });
+  const info = card(`led_${i}`, `${name} button light`, `Button LED ${i}: its own node (button_leds), simulated by that node's use_sim`, $('out-lights'), { switchable: false });
+  info.root.classList.remove('unknown');
+  info.body.append(el('div', { className: 'row' }, color,
+    button('Set', () => publish(topic, rgb(color.value))), button('Off', () => publish(topic, { r: 0, g: 0, b: 0 }))), seen(topic));
+});
+{
+  output('magnet', 'Lever magnet', 'Holds the small lever on. Off = the lever falls off', $('out-motion'), '/teensy/magnet', row => {
+    small(row, button('Hold (on)', () => publish('/teensy/magnet', { data: true })),
+      button('Release (off)', () => publish('/teensy/magnet', { data: false })));
+  });
+  const ms = number(100, 0, 500);
+  output('solenoid', 'Marble solenoid', 'Releases the marbles; one pulse is at most 500 ms', $('out-motion'), '/teensy/solenoid', row => {
+    small(row, 'ms', ms, button('Fire', () => publish('/teensy/solenoid', { data: int(ms) })),
+      button('Off', () => publish('/teensy/solenoid', { data: 0 })));
+  }, 'DONE SOLENOID 0');
+}
+[['motor_0', 'Dollar motor', 'Pulls the bill in', '/teensy/motor_0', 'DONE MOTOR 0'],
+ ['act_0', 'Punch actuator', 'Actuator 0: The Punch', '/teensy/act_0', 'DONE ACT 0'],
+ ['act_1', 'Hand actuator', 'Actuator 1: the hand that presses the green button', '/teensy/act_1', 'DONE ACT 1']]
+  .forEach(([comp, name, where, topic, done]) => {
+    const speed = number(100, -255, 255), ms = number(200, 0, 10000);
+    output(comp, name, where, $('out-motion'), topic, row => {
+      small(row, 'speed', speed, 'ms', ms,
+        button('Run', () => publish(topic, { speed: int(speed), duration_ms: int(ms) })),
+        button('Stop', () => publish(topic, { speed: 0, duration_ms: 0 })));
+    }, done);
+  });
+$('motion-done')?.remove();
 
 // ---------- other controls ----------
 $('stop').onclick = () => publish('/teensy/stop');
 $('snapshot').onclick = () => publish('/teensy/snapshot');
-const sendLine = line => publish('/teensy/sim_line', { data: line });
 $('sim-send').onclick = () => sendLine($('sim-line').value);
 $('sim-line').onkeydown = event => { if (event.key === 'Enter') sendLine($('sim-line').value); };
-['BTN 4 1', 'BTN 4 0', 'HALL 0 1', 'HALL 0 0', 'KEY 7 1', 'KEY 7 0', 'SLIDER 0 512',
- 'DONE MOTOR 0', 'READY 4'].forEach(line => $('sim-quick').append(button(line, () => sendLine(line))));
+['READY 4', 'DONE MOTOR 0'].forEach(line => $('sim-quick').append(button(line, () => sendLine(line))));
 [['Nobody', 0], ['Nearby', 1], ['At the machine', 2]].forEach(([label, level]) =>
   $('presence').append(button(label, () => publish('/presence', { level }))));
 $('clip-play').onclick = () => {
@@ -256,10 +372,19 @@ $('clear-log').onclick = () => $('log').replaceChildren();
 
 // ---------- receiving ----------
 function onMessage({ topic, data, time, replay }) {
-  const tile = $('tile-' + topic), bar = $('bar-' + topic), last = $('seen-' + topic);
+  const tile = $('st-' + topic), bar = $('bar-' + topic), last = $('seen-' + topic);
+  if (topic === '/teensy/sources') {
+    simSet = new Set(data.data ? data.data.split(',') : []);
+    applyModes();
+    return;
+  }
   if (tile) {
-    tile.classList.remove('unknown');
-    tile.classList.toggle('active', data.pressed);
+    const hall = topic.includes('hall_');
+    tile.classList.toggle('on', data.pressed && !hall);
+    tile.classList.toggle('off', !data.pressed || hall);
+    tile.textContent = hall ? (data.pressed ? 'magnet seen: lever in place' : 'magnet gone: lever off')
+                            : (data.pressed ? 'PRESSED' : 'released');
+    tile.classList.toggle('on', data.pressed);
   }
   if (bar) {
     bar.style.width = (100 * data.value / 1023) + '%';
@@ -269,7 +394,7 @@ function onMessage({ topic, data, time, replay }) {
     $('key-' + data.key)?.classList.toggle('active', data.pressed);
     if (data.pressed) $('typed').textContent = ($('typed').textContent + data.key).slice(-24);
   }
-  if (topic === '/teensy/done') $('done').textContent = `${data.kind} ${data.id}`;
+  if (topic === '/teensy/done') log('msg', `finished: ${data.kind} ${data.id}`, time);
   if (last) last.textContent = 'last: ' + JSON.stringify(data);
   const noisy = topic.includes('slider_') || topic === '/audio/loop';
   if (!replay && $('show-msg').checked && (!noisy || $('show-slider').checked)) {

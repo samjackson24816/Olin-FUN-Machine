@@ -1,7 +1,5 @@
 #include "fun_core/scenes/startup_scene.hpp"
 
-#include <random>
-
 #include "rclcpp/logging.hpp"
 
 namespace fun_core
@@ -32,10 +30,8 @@ void StartupScene::enter()
     m_.after(i * cfg_.marble_gap_sec, [this] {m_.solenoid(cfg_.marble_pulse_ms);});
   }
 
-  std::bernoulli_distribution coin(0.5);
-  const double seconds = coin(m_.rng()) ? cfg_.countdown_long_sec : cfg_.countdown_short_sec;
   m_.countdown_clear();
-  m_.countdown_start(seconds);  // also puts it on the LED matrix
+  m_.countdown_start(cfg_.countdown_sec);  // also puts it on the LED matrix
 
   m_.after(cfg_.alarm_sec, [this] {end_alarm();});
 }

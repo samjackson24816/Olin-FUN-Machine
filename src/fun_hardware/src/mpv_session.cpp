@@ -1,5 +1,6 @@
 #include "fun_hardware/mpv_session.hpp"
 
+#include <cctype>
 #include <cstdlib>
 #include <utility>
 
@@ -113,8 +114,36 @@ std::unique_ptr<MpvSession> MpvSession::start(
   return std::unique_ptr<MpvSession>(new MpvSession(std::move(process), hold_last_frame));
 }
 
+// True for a picture file (by its extension).
+static bool is_picture(const std::string & path)
+{
+  const auto dot = path.rfind('.');
+  if (dot == std::string::npos) {
+    return false;
+  }
+  std::string ext = path.substr(dot + 1);
+  for (char & c : ext) {
+    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  }
+  return ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "webp";
+}
+
+// The frame-rate filter goes on for videos and off for pictures, only when that changes.
+void MpvSession::apply_fps(const std::string & path)
+{
+  const int want = is_picture(path) ? 0 : video_fps_;
+  if (want == applied_fps_) {
+    return;
+  }
+  applied_fps_ = want;
+  const std::string filter = want > 0 ? "fps=" + std::to_string(want) : "";
+  process_->send_line(
+    R"({"command":["set_property","vf",)" + json_quote(filter) + "]}");
+}
+
 void MpvSession::send_load(int token, const std::string & path)
 {
+  apply_fps(path);
   // request_id is the token: mpv's reply to loadfile names the playlist entry it made.
   process_->send_line(
     R"({"command":["loadfile",)" + json_quote(path) + R"(,"replace"],"request_id":)" +
@@ -199,6 +228,9 @@ std::vector<MpvSession::Event> MpvSession::poll()
           process_->send_line(R"({"command":["stop"]})");
           process_->send_line(R"({"command":["set_property","pause",false]})");
         } else {
+          // mpv's keep-open pauses it at the end of a file, and now and then it keeps that pause
+          // after the next file loads (about half the time, right after a clip has ended). Play.
+          process_->send_line(R"({"command":["set_property","pause",false]})");
           events.push_back({Event::Type::PLAYING, current_token_, ""});
         }
       }

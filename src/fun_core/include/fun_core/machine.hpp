@@ -29,7 +29,7 @@ struct MachineConfig
 
   // button_leds[i] = the button that LED i (on button_led_node) sits in.
   // Scenes address LEDs by button
-  std::vector<int> button_leds = {btn::YES, btn::NO, btn::BLUE, btn::SPARE};
+  std::vector<int> button_leds = {btn::YES, btn::BLUE, btn::NO, btn::SPARE};  // as wired (checked)
   std::string fail_scene = "fail";  // where the show goes when the countdown reaches 0
 };
 

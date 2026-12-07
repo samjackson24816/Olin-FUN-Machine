@@ -59,3 +59,60 @@ clip_player:
         - startup_sequence/hooray_you_actually_did_it_2.mp4
         - startup_sequence/thanks_1.mp4
         - startup_sequence/thanks_2.mp4
+      bp_alarm_you:
+        - a_big_problem/I_dont_mean_to_alarm_you_1.mp4
+        - a_big_problem/I_dont_mean_to_alarm_you_2.mp4
+        - a_big_problem/I_dont_mean_to_alarm_you_3.mp4
+      bp_fixing: a_big_problem/let_me_try_fixing_it.mp4
+      bp_try_lever:
+        - a_big_problem/ahh_try_the_lever_1.mp4
+        - a_big_problem/ahh_try_the_lever_2.mp4
+      bp_idle: a_big_problem/idle_waiting_lever.mp4
+      bp_nudge_ahem:
+        - a_big_problem/ahem_lever_1.mp4
+        - a_big_problem/ahem_lever_2.mp4
+        - a_big_problem/ahem_lever_3.mp4
+      bp_nudge_bop: a_big_problem/you_ever_use_a_bop_it.mp4
+
+      # --- AUGHHH ---
+      ah_put_it_back:
+        - aughhh/put_it_back_1.mp4
+        - aughhh/put_it_back_2.mp4
+      ah_idle: aughhh/pain_idle.mov                  # loops
+      ah_nudge_why:
+        - aughhh/Why_did_you_do_that_1.mp4
+        - aughhh/Why_did_you_do_that_2.mp4
+      ah_nudge_put_back_on:
+        - aughhh/put_it_back_on_1.mp4
+        - aughhh/put_it_back_on_2.mp4
+        - aughhh/put_it_back_on_3.mp4
+        - aughhh/put_it_back_on_4.mp4
+      ah_thanks: aughhh/thanks.mp4
+      ah_forget:
+        - aughhh/forget_about_the_lever_1.mp4
+        - aughhh/forget_about_the_lever_2.mp4
+
+      # --- Dollar Eater ---
+      de_ask:
+        - dollar_eater/do_you_have_a_dollar_1.mp4
+        - dollar_eater/do_you_have_a_dollar_2.mp4
+        - dollar_eater/do_you_have_a_dollar_3.mp4
+      de_nudge_broke_lever:
+        - dollar_eater/I_mean_you_did_break_the_lever_1.mp4
+        - dollar_eater/I_mean_you_did_break_the_lever_2.mp4
+      de_no_weak:
+        - dollar_eater/no_weak_1.mp4
+        - dollar_eater/no_weak_2.mp4
+      de_yes_saved:
+        - dollar_eater/thank_goodness_1.mp4
+        - dollar_eater/thank_goodness_2.mp4
+      de_put_in_slot: dollar_eater/can_you_put_dollar_into_slot.mp4
+      de_idle: dollar_eater/idle_animation_dollar.mp4   # loops
+      de_nudge_fives_tens:
+        - dollar_eater/I_also_take_tens_1.mp4
+        - dollar_eater/I_also_take_tens_2.mp4
+      de_shame:
+        - dollar_eater/huh_shame_left.mp4
+        - dollar_eater/huh_shame_right_1.mp4
+        - dollar_eater/huh_shame_right_2.mp4
+      # sfx_processing and sfx_rejected: no sound files yet (add them here when recorded)
