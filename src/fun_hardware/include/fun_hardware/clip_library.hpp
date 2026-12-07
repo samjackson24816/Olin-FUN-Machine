@@ -36,6 +36,9 @@ public:
 
   size_t mapped_count() const {return files_.size();}
 
+  // Every file the clips map names (all takes), as full paths. Only files that exist.
+  std::vector<std::string> all_files() const;
+
 private:
   std::string media_dir_;
   std::map<std::string, std::vector<std::string>> files_;

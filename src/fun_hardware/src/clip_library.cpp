@@ -69,4 +69,22 @@ ClipFile ClipLibrary::find(const std::string & clip_id)
   return {"", "not in the clips map, and no file found (tried " + tried + ")"};
 }
 
+std::vector<std::string> ClipLibrary::all_files() const
+{
+  std::vector<std::string> out;
+  std::error_code ec;
+  for (const auto & [id, takes] : files_) {
+    for (const auto & take : takes) {
+      fs::path path = take;
+      if (path.is_relative() && !media_dir_.empty()) {
+        path = fs::path(media_dir_) / path;
+      }
+      if (fs::is_regular_file(path, ec)) {
+        out.push_back(path.string());
+      }
+    }
+  }
+  return out;
+}
+
 }  // namespace fun_hardware

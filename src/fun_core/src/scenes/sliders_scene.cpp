@@ -13,6 +13,7 @@ namespace fun_core
 namespace
 {
 // Clip IDs
+const char * BACKGROUND = "sliders_background";         // picture behind the whole scene
 const char * INTRO_LINE = "sliders_intro";              // "You know you haven't really been..."
 const char * DRONE_NO = "sliders_nooo";                 // looping droning "noooo"
 const char * DRONE_YES = "sliders_yesss";               // looping droning "yeeessss"
@@ -37,6 +38,7 @@ SlidersScene::SlidersScene(Machine & machine, const SlidersConfig & config)
 void SlidersScene::enter()
 {
   m_.request_snapshot();  // fresh positions while the intro line plays
+  m_.play(BACKGROUND, nullptr, true);  // stays up until the sad idle animation takes over
   m_.play(INTRO_LINE, [this] {start_game();});
 }
 

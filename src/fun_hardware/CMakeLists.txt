@@ -134,14 +134,18 @@ install(TARGETS matrix_node DESTINATION lib/${PROJECT_NAME})
 add_library(clip_library STATIC src/clip_library.cpp)
 target_include_directories(clip_library PUBLIC include)
 
+# mpv processes and the long-lived mpv that clips are loaded into.
+add_library(mpv_media STATIC src/media_process.cpp src/mpv_session.cpp)
+target_include_directories(mpv_media PUBLIC include)
+
 # Clip player: plays voice lines / videos / sounds (simulated, or real with mpv)
 add_executable(clip_player_node
   src/clip_player_node.cpp
-  src/media_process.cpp
 )
 target_include_directories(clip_player_node PRIVATE include)
 target_link_libraries(clip_player_node PRIVATE
   clip_library
+  mpv_media
   rclcpp::rclcpp
   rclcpp_action::rclcpp_action
   ${fun_interfaces_TARGETS}

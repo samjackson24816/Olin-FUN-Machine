@@ -10,6 +10,7 @@ clip_player:
   ros__parameters:
     clips:
       # --- Sliders ---
+      sliders_background: "sliders/static background.png"   # stays up behind the whole scene
       sliders_intro:
         - sliders/you_havent_been_helpful_1.mp4
         - sliders/you_havent_been_helpful_2.mp4

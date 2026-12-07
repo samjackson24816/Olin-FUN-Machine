@@ -148,7 +148,7 @@ std::optional<MediaProcess::Exit> MediaProcess::poll()
   if (stopping_ && std::chrono::steady_clock::now() - stop_time_ > KILL_AFTER) {
     kill(-pid_, SIGKILL);
   }
-  send_volume();
+  pump_ipc();
   return std::nullopt;
 }
 
@@ -166,57 +166,125 @@ void MediaProcess::stop()
 void MediaProcess::set_volume(double percent)
 {
   wanted_volume_ = percent;
-  send_volume();
+  pump_ipc();
 }
 
-void MediaProcess::send_volume()
+void MediaProcess::send_line(const std::string & line)
 {
-  if (ipc_socket_.empty() || exit_ || stopping_ || !wanted_volume_ || wanted_volume_ == sent_volume_) {
+  out_buf_ += line;
+  out_buf_ += '\n';
+  pump_ipc();
+}
+
+bool MediaProcess::next_line(std::string & line)
+{
+  if (inbox_.empty()) {
+    return false;
+  }
+  line = std::move(inbox_.front());
+  inbox_.pop_front();
+  return true;
+}
+
+// Connect (once mpv has made the socket), take in what mpv wrote, send what is waiting.
+void MediaProcess::pump_ipc()
+{
+  if (ipc_socket_.empty() || exit_ || stopping_) {
     return;
   }
-  if (ipc_fd_ < 0) {
-    // mpv creates the socket a moment after it starts; until then this just fails and
-    // poll() tries again on the next tick.
-    sockaddr_un addr{};
-    addr.sun_family = AF_UNIX;
-    if (ipc_socket_.size() >= sizeof(addr.sun_path)) {
-      return;
-    }
-    std::memcpy(addr.sun_path, ipc_socket_.c_str(), ipc_socket_.size() + 1);
-    const int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0) {
-      return;
-    }
-    set_cloexec(fd);
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
-#ifdef SO_NOSIGPIPE
-    const int one = 1;
-    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-#endif
-    if (connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0) {
-      close(fd);
-      return;
-    }
-    ipc_fd_ = fd;
+  if (!connect_ipc()) {
+    return;
   }
-
-  // mpv answers every command; read and drop the answers so its buffer never fills.
-  char discard[512];
-  while (recv(ipc_fd_, discard, sizeof(discard), 0) > 0) {
-  }
-
-  const std::string line =
-    R"({"command":["set_property","volume",)" + format_volume(*wanted_volume_) + "]}\n";
-#ifdef MSG_NOSIGNAL
-  const int flags = MSG_NOSIGNAL;  // a closed socket must not kill the node with SIGPIPE
-#else
-  const int flags = 0;
-#endif
-  const ssize_t sent = send(ipc_fd_, line.data(), line.size(), flags);
-  if (sent == static_cast<ssize_t>(line.size())) {
+  read_ipc();
+  if (wanted_volume_ && wanted_volume_ != sent_volume_) {
+    out_buf_ += R"({"command":["set_property","volume",)" + format_volume(*wanted_volume_) + "]}\n";
     sent_volume_ = wanted_volume_;
-  } else if (!(sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))) {
-    close_ipc();  // reconnect and resend next time
+  }
+  flush_ipc();
+}
+
+bool MediaProcess::connect_ipc()
+{
+  if (ipc_fd_ >= 0) {
+    return true;
+  }
+  // mpv creates the socket a moment after it starts; until then this just fails and
+  // poll() tries again on the next tick.
+  sockaddr_un addr{};
+  addr.sun_family = AF_UNIX;
+  if (ipc_socket_.empty() || exit_ || ipc_socket_.size() >= sizeof(addr.sun_path)) {
+    return false;
+  }
+  std::memcpy(addr.sun_path, ipc_socket_.c_str(), ipc_socket_.size() + 1);
+  const int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (fd < 0) {
+    return false;
+  }
+  set_cloexec(fd);
+  fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+#ifdef SO_NOSIGPIPE
+  const int one = 1;
+  setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+  if (connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0) {
+    close(fd);
+    return false;
+  }
+  ipc_fd_ = fd;
+  return true;
+}
+
+// mpv answers every command and reports events; read them so its buffer never fills. They
+// are kept (as whole lines) only for a process whose events somebody asked for.
+void MediaProcess::read_ipc()
+{
+  char buf[1024];
+  ssize_t n;
+  while ((n = recv(ipc_fd_, buf, sizeof(buf), 0)) > 0) {
+    if (!events_enabled_) {
+      continue;
+    }
+    rx_.append(buf, static_cast<size_t>(n));
+    size_t newline;
+    while ((newline = rx_.find('\n')) != std::string::npos) {
+      if (newline > 0 && inbox_.size() < 4096) {
+        inbox_.push_back(rx_.substr(0, newline));
+      }
+      rx_.erase(0, newline + 1);
+    }
+    if (rx_.size() > 65536) {
+      rx_.clear();  // a line that never ends: give up on it
+    }
+  }
+}
+
+void MediaProcess::flush_ipc()
+{
+  while (!out_buf_.empty()) {
+#ifdef MSG_NOSIGNAL
+    const int flags = MSG_NOSIGNAL;  // a closed socket must not kill the node with SIGPIPE
+#else
+    const int flags = 0;
+#endif
+    const ssize_t sent = send(ipc_fd_, out_buf_.data(), out_buf_.size(), flags);
+    if (sent > 0) {
+      mid_line_ = out_buf_[static_cast<size_t>(sent) - 1] != '\n';
+      out_buf_.erase(0, static_cast<size_t>(sent));
+    } else if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+      return;
+    } else {
+      // Keep the commands that are still waiting, so they go out after reconnecting. Only a
+      // line that was half sent is dropped: its start is lost, so its rest must not be glued
+      // to the next line.
+      if (mid_line_) {
+        const size_t end = out_buf_.find('\n');
+        out_buf_.erase(0, end == std::string::npos ? out_buf_.size() : end + 1);
+        mid_line_ = false;
+      }
+      sent_volume_.reset();  // the volume is sent again after reconnecting
+      close_ipc();           // reconnect next time
+      return;
+    }
   }
 }
 
@@ -226,6 +294,7 @@ void MediaProcess::close_ipc()
     close(ipc_fd_);
     ipc_fd_ = -1;
   }
+  rx_.clear();
   if (!ipc_socket_.empty() && exit_) {
     unlink(ipc_socket_.c_str());
   }
