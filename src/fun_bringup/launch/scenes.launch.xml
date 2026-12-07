@@ -5,7 +5,9 @@
 <launch>
   <arg name="use_sim" default="true" description="true = no Teensy, fake its lines on /teensy/sim_line"/>
   <arg name="port" default="/dev/ttyACM0" description="Teensy serial port"/>
-  <arg name="start_scene" default="sliders" description="first scene. Written so far: sliders"/>
+  <arg name="start_scene" default="sliders" description="first scene. Written so far: press_button, startup, sliders"/>
+  <arg name="startup_next_scene" default="big_problem" description="scene after the Startup Sequence. Set it to sliders to demo without the scenes in between"/>
+  <arg name="arrival_button" default="3" description="button ID that stands in for presence detection: press = someone arrived, press again = they left. -1 = off"/>
   <arg name="sim_clip_sec" default="2.0" description="how long each simulated clip plays"/>
   <arg name="clips_sim" default="$(var use_sim)" description="true = the clip player only logs. false = it plays the real files with mpv (needs mpv installed). Set it apart from use_sim to hear the clips on a Mac with the Teensy faked"/>
   <arg name="media_dir" default="$(env PWD)/clipped_footage" description="folder with the video and audio files (absolute path). Default: clipped_footage in the folder you launch from"/>
@@ -74,6 +76,8 @@
   <node pkg="fun_core" exec="brain" name="brain" output="screen">
     <param name="start_scene" value="$(var start_scene)"/>
     <param name="start_delay_sec" value="$(var start_delay_sec)"/>
+    <param name="arrival_button" value="$(var arrival_button)"/>
+    <param name="startup.next_scene" value="$(var startup_next_scene)"/>
     <param name="num_buttons" value="8"/>
     <param name="num_sliders" value="3"/>
     <param name="num_halls" value="2"/>

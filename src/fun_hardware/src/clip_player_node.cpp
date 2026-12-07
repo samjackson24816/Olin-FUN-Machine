@@ -239,7 +239,9 @@ private:
     Strings cmd = base_command();
     cmd.insert(
       cmd.end(), {"--idle=yes", "--no-video", "--force-window=no", "--keep-open=no",
-        "--input-ipc-server=" + socket});
+        // Silence while idle keeps the USB adapter awake. Asleep, it needs 1-2 s to wake up
+        // and the start of the next sound is lost.
+        "--audio-stream-silence=yes", "--input-ipc-server=" + socket});
     cmd.insert(cmd.end(), mpv_args_.begin(), mpv_args_.end());
     std::string error;
     voice_ = MpvSession::start(cmd, socket, false, error);

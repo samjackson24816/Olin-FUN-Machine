@@ -23,3 +23,39 @@ clip_player:
         - sliders/I_think_I_figured_out_2.mp4
         - sliders/I_think_I_figured_out_3.mp4
       sliders_sad_idle: sliders/idle_sad.mp4
+      # --- Press the Button (audio only) ---
+      pb_help_power:
+        - press_the_button/can-you-help-power_1.m4a
+        - press_the_button/can-you-help-power_2.m4a
+      pb_press_red:
+        - press_the_button/press_red_button_1.m4a
+        - press_the_button/press_red_button_2.m4a
+      pb_do_not_press:
+        - press_the_button/it_may_say_do_not_press_1.m4a
+        - press_the_button/it_may_say_do_not_press_2_2026-12-03_20_54_34.m4a
+        - press_the_button/it_may_say_do_not_press_3.m4a
+      pb_dont_leave:
+        - press_the_button/dont_leave_1.m4a
+        - press_the_button/dont_leave_2.m4a
+      pb_nudge_just_click:
+        - press_the_button/just_click_it_1.m4a
+        - press_the_button/just_click_it_2.m4a
+      pb_nudge_right_there:
+        - press_the_button/its_right_there_1.m4a
+        - press_the_button/its_right_there_2.m4a
+      pb_nudge_click_click:
+        - press_the_button/click_click_1.m4a
+        - press_the_button/click_click_2.m4a
+      pb_nudge_calling_name: press_the_button/button_calling_your_name.m4a
+      pb_nudge_cant_miss: press_the_button/big_button_cant_miss_it.m4a
+
+      # --- Startup Sequence ---
+      startup_alarm:                       # loops until the thank-you line replaces it
+        - startup_sequence/alarm_sound_DEMO_1.mp3
+        - startup_sequence/alarm_sound_DEMO_2.mp3
+        - startup_sequence/alarm_sound_DEMO_3.mp3
+      startup_thanks:
+        - startup_sequence/hooray_you_actually_did_it_1.mp4
+        - startup_sequence/hooray_you_actually_did_it_2.mp4
+        - startup_sequence/thanks_1.mp4
+        - startup_sequence/thanks_2.mp4

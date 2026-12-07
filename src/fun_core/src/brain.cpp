@@ -20,7 +20,10 @@
 //   num_buttons, num_sliders, num_halls, num_lamps, num_actuators: must match teensy_node
 //   button_leds      (int[], [0,1,2,3]) button_leds[i] = the button (ID) that LED i sits in;
 //                                       its length must match button_led_node's num_leds
-//   sliders.*: see SlidersConfig
+//   arrival_button   (int, 3)           until the camera works: pressing this button toggles
+//                                       presence between AT_MACHINE ("I arrived") and NOBODY
+//                                       ("I left"). -1 = off. A /presence message still works.
+//   press_button.*, startup.*, sliders.*: see PressButtonConfig, StartupConfig, SlidersConfig
 
 #include <algorithm>
 #include <chrono>
@@ -33,7 +36,9 @@
 
 #include "fun_core/hardware.hpp"
 #include "fun_core/machine.hpp"
+#include "fun_core/scenes/press_button_scene.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
+#include "fun_core/scenes/startup_scene.hpp"
 #include "fun_interfaces/action/play_clip.hpp"
 #include "fun_interfaces/msg/analog_reading.hpp"
 #include "fun_interfaces/msg/button_event.hpp"
@@ -74,6 +79,7 @@ public:
   {
     const std::string start_scene = declare_parameter<std::string>("start_scene", "sliders");
     const double start_delay = declare_parameter<double>("start_delay_sec", 1.0);
+    arrival_button_ = declare_parameter<int>("arrival_button", fun_core::btn::SPARE);
 
     fun_core::MachineConfig cfg;
     cfg.num_buttons = declare_parameter<int>("num_buttons", cfg.num_buttons);
@@ -115,7 +121,17 @@ public:
     for (int i = 0; i < cfg.num_buttons; i++) {
       subs_.push_back(create_subscription<ButtonEvent>(
         "/teensy/btn_" + std::to_string(i), 10,
-        [this, i](const ButtonEvent & msg) {machine_->button_input(i, msg.pressed);}));
+        [this, i](const ButtonEvent & msg) {
+          machine_->button_input(i, msg.pressed);
+          if (i == arrival_button_ && msg.pressed) {
+            // The stand-in for presence detection: each press is "arrived" or "left".
+            const bool here = machine_->presence() == fun_core::presence::AT_MACHINE;
+            RCLCPP_INFO(
+              get_logger(), "Arrival button: %s", here ? "the person left" : "the person arrived");
+            machine_->presence_input(
+              here ? fun_core::presence::NOBODY : fun_core::presence::AT_MACHINE);
+          }
+        }));
     }
     for (int i = 0; i < cfg.num_sliders; i++) {
       subs_.push_back(create_subscription<AnalogReading>(
@@ -295,11 +311,47 @@ private:
     sliders.min_target_distance =
       declare_parameter<int>("sliders.min_target_distance", sliders.min_target_distance);
     sliders.edge_margin = declare_parameter<int>("sliders.edge_margin", sliders.edge_margin);
-    sliders.move_threshold = declare_parameter<int>("sliders.move_threshold", sliders.move_threshold);
+    sliders.move_threshold =
+      declare_parameter<int>("sliders.move_threshold", sliders.move_threshold);
     sliders.target_margin = declare_parameter<int>("sliders.target_margin", sliders.target_margin);
     sliders.hold_sec = declare_parameter<double>("sliders.hold_sec", sliders.hold_sec);
     sliders.fade_in_sec = declare_parameter<double>("sliders.fade_in_sec", sliders.fade_in_sec);
 
+    fun_core::PressButtonConfig press;
+    press.lamp_level = declare_parameter<int>("press_button.lamp_level", press.lamp_level);
+    press.lamp_period_ms =
+      declare_parameter<int>("press_button.lamp_period_ms", press.lamp_period_ms);
+    press.line_gap_sec = declare_parameter<double>("press_button.line_gap_sec", press.line_gap_sec);
+    press.nudge_min_sec =
+      declare_parameter<double>("press_button.nudge_min_sec", press.nudge_min_sec);
+    press.nudge_max_sec =
+      declare_parameter<double>("press_button.nudge_max_sec", press.nudge_max_sec);
+    press.next_scene = declare_parameter<std::string>("press_button.next_scene", press.next_scene);
+
+    fun_core::StartupConfig startup;
+    startup.alarm_sec = declare_parameter<double>("startup.alarm_sec", startup.alarm_sec);
+    startup.flash_period_sec =
+      declare_parameter<double>("startup.flash_period_sec", startup.flash_period_sec);
+    startup.marble_pulses = declare_parameter<int>("startup.marble_pulses", startup.marble_pulses);
+    startup.marble_pulse_ms =
+      declare_parameter<int>("startup.marble_pulse_ms", startup.marble_pulse_ms);
+    startup.marble_gap_sec =
+      declare_parameter<double>("startup.marble_gap_sec", startup.marble_gap_sec);
+    startup.countdown_short_sec =
+      declare_parameter<double>("startup.countdown_short_sec", startup.countdown_short_sec);
+    startup.countdown_long_sec =
+      declare_parameter<double>("startup.countdown_long_sec", startup.countdown_long_sec);
+    startup.lights_r = declare_parameter<int>("startup.lights_r", startup.lights_r);
+    startup.lights_g = declare_parameter<int>("startup.lights_g", startup.lights_g);
+    startup.lights_b = declare_parameter<int>("startup.lights_b", startup.lights_b);
+    startup.next_scene = declare_parameter<std::string>("startup.next_scene", startup.next_scene);
+
+    machine_->add_scene("press_button", [press](fun_core::Machine & m) {
+        return std::make_unique<fun_core::PressButtonScene>(m, press);
+      });
+    machine_->add_scene("startup", [startup](fun_core::Machine & m) {
+        return std::make_unique<fun_core::StartupScene>(m, startup);
+      });
     machine_->add_scene("sliders", [sliders](fun_core::Machine & m) {
         return std::make_unique<fun_core::SlidersScene>(m, sliders);
       });
@@ -339,6 +391,7 @@ private:
 
   std::unique_ptr<fun_core::Machine> machine_;
   std::string start_scene_;
+  int arrival_button_ = -1;
   double start_at_ = 0.0;
 
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subs_;

@@ -19,7 +19,9 @@ add_executable(brain
   src/brain.cpp
   src/machine.cpp
   src/steps.cpp
+  src/scenes/press_button_scene.cpp
   src/scenes/sliders_scene.cpp
+  src/scenes/startup_scene.cpp
 )
 target_include_directories(brain PRIVATE include)
 target_link_libraries(brain PRIVATE
