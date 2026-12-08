@@ -130,8 +130,9 @@
     <div class="seen" id="seen-/audio/loop" style="margin-left:0"></div>
     <h3>LED matrix (/matrix/command)</h3>
     <div class="row"><input id="matrix-text" value="STATUS GOOD" style="flex:1">
+      <select id="matrix-layout"><option value="0">scroll</option><option value="1">fit all at once</option><option value="2">typing (end)</option></select>
       <button id="matrix-send">Show text</button><button id="matrix-off">Off</button></div>
-    <p class="note">matrix_node shows it (simulated unless launched with matrix_hw:=true). Long text scrolls.</p>
+    <p class="note">matrix_node shows it (simulated unless launched with matrix_hw:=true). Long text scrolls, is shrunk to fit, or shows only its end, by layout.</p>
     <div class="seen" id="seen-/matrix/command" style="margin-left:0"></div>
   </section>
 
@@ -388,7 +389,7 @@ $('clip-play').onclick = () => {
 $('clip-cancel').onclick = () => post('/api/clip', { cancel: true });
 $('loop-send').onclick = () =>
   publish('/audio/loop', { clip_id: $('loop-id').value, volume: Number($('loop-volume').value) });
-$('matrix-send').onclick = () => publish('/matrix/command', { mode: 2, text: $('matrix-text').value });
+$('matrix-send').onclick = () => publish('/matrix/command', { mode: 2, layout: Number($('matrix-layout').value), text: $('matrix-text').value });
 $('matrix-off').onclick = () => publish('/matrix/command', { mode: 0 });
 $('clear-log').onclick = () => $('log').replaceChildren();
 

@@ -116,6 +116,16 @@ clip_player:
       sfx_rejected: dollar_eater/dollar_reject_sound.mp3
       # sfx_processing: no sound file yet (add it here when recorded)
 
+      # --- Lil' Jokes ---
+      lj_bonus_content:  # "We made strides... bonus content" (he walks off screen)
+        - lil_jokes/we_made_strides_bonus_content_1.mp4
+        - lil_jokes/we_made_strides_bonus_content_2.mp4
+      lj_background: "sliders/static background.png"  # empty screen while he is away
+      lj_no_more:  # he comes back: "no more content"
+        - lil_jokes/no_more_content_1.mp4
+        - lil_jokes/no_more_content_2.mp4
+      # lil_jokes/idle_waiting.mp4 is spare: the screen goes black after "no more content"
+
       # --- Reconciliation (docs/Keypad scene favorite number — behavior spec.md.pdf) ---
       rc_start_sound: reconciliation/start_sound.mp3
       rc_intro:  # "Ah, you're right. Let's start over. What's your favorite number?"

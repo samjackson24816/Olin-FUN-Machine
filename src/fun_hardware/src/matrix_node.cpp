@@ -2,7 +2,9 @@
 //
 // Topic   /matrix/command  (fun_interfaces/MatrixCommand)   what to show: off, text or countdown
 //
-// Text wider than the panel scrolls. The countdown ticks by itself: the brain sends the time
+// Text wider than the panel is shown by the command's layout: it scrolls (LAYOUT_SCROLL, the
+// default), is wrapped and shrunk to fit all at once (LAYOUT_FIT), or shows only its end, for
+// typing (LAYOUT_TAIL). See MatrixCommand.msg. The countdown ticks by itself: the brain sends the time
 // it ends once, and this node redraws it every frame. To halve the timer or to show it again
 // after "REJECTED", the brain sends a new MODE_COUNTDOWN with the end time it wants.
 // When the countdown reaches zero it stays at "0:00".
@@ -32,6 +34,7 @@
 #include <algorithm>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -255,15 +258,36 @@ private:
   void on_command(const MatrixCommand & cmd)
   {
     mode_ = cmd.mode;
+    layout_ = cmd.layout;
     text_ = cmd.text;
+    block_.reset();
     countdown_end_ = rclcpp::Time(cmd.countdown_end, get_clock()->get_clock_type());
     color_ = (cmd.r == 0 && cmd.g == 0 && cmd.b == 0) ? default_color_ : Rgb{cmd.r, cmd.g, cmd.b};
     shown_since_ = std::chrono::steady_clock::now();
     new_command_ = true;
 
     if (mode_ == MatrixCommand::MODE_TEXT) {
+      if (layout_ != MatrixCommand::LAYOUT_SCROLL && layout_ != MatrixCommand::LAYOUT_FIT &&
+        layout_ != MatrixCommand::LAYOUT_TAIL)
+      {
+        RCLCPP_WARN(get_logger(), "Unknown layout %d, scrolling instead", layout_);
+        layout_ = MatrixCommand::LAYOUT_SCROLL;
+      }
+      if (layout_ == MatrixCommand::LAYOUT_FIT) {
+        // Laid out once here, not every frame.
+        block_ = fun_hardware::fit_text(text_, frame_.width(), frame_.height());
+        if (!block_) {
+          RCLCPP_WARN(get_logger(), "Text \"%s\" is too long to show at once: scrolling it",
+            text_.c_str());
+          layout_ = MatrixCommand::LAYOUT_SCROLL;
+        }
+      }
+      if (layout_ != MatrixCommand::LAYOUT_FIT) {
+        // One line only: a line break is just a space.
+        std::replace(text_.begin(), text_.end(), '\n', ' ');
+      }
       RCLCPP_INFO(get_logger(), "Text \"%s\" (%d,%d,%d)%s", text_.c_str(), color_.r, color_.g,
-        color_.b, fun_hardware::text_width(text_) > frame_.width() ? ", scrolling" : "");
+        color_.b, layout_note().c_str());
     } else if (mode_ == MatrixCommand::MODE_COUNTDOWN) {
       RCLCPP_INFO(get_logger(), "Countdown, %s left (%d,%d,%d)",
         fun_hardware::countdown_text(seconds_left()).c_str(), color_.r, color_.g, color_.b);
@@ -274,6 +298,22 @@ private:
       }
       RCLCPP_INFO(get_logger(), "Off");
     }
+  }
+
+  // How the current text is laid out, for the log.
+  std::string layout_note() const
+  {
+    if (layout_ == MatrixCommand::LAYOUT_FIT && block_) {
+      const char * size = block_->font == fun_hardware::Font::LARGE ?
+        (block_->scale_y > 1 ? "large" : "medium") :
+        (block_->scale_y > 1 ? "small, tall" : "small");
+      return ", fitted: " + std::to_string(block_->lines.size()) + " line(s), " + size + " font";
+    }
+    if (layout_ == MatrixCommand::LAYOUT_TAIL) {
+      const std::string tail = fun_hardware::text_tail(text_, frame_.width());
+      return tail.size() < text_.size() ? ", showing the end \"" + tail + "\"" : "";
+    }
+    return fun_hardware::text_width(text_) > frame_.width() ? ", scrolling" : "";
   }
 
   // Scroll speed in pixels per second. With scroll_period set, one pass (the text enters at
@@ -298,7 +338,13 @@ private:
       std::chrono::steady_clock::now() - shown_since_).count();
 
     if (mode_ == MatrixCommand::MODE_TEXT) {
-      fun_hardware::render_text(frame_, text_, color_, elapsed, speed_for(text_));
+      if (layout_ == MatrixCommand::LAYOUT_FIT && block_) {
+        fun_hardware::render_block(frame_, *block_, color_);
+      } else if (layout_ == MatrixCommand::LAYOUT_TAIL) {
+        fun_hardware::render_tail(frame_, text_, color_);
+      } else {
+        fun_hardware::render_text(frame_, text_, color_, elapsed, speed_for(text_));
+      }
     } else if (mode_ == MatrixCommand::MODE_COUNTDOWN) {
       const std::string text = fun_hardware::countdown_text(seconds_left());
       fun_hardware::render_text(frame_, text, color_, elapsed, speed_for(text));
@@ -317,7 +363,9 @@ private:
 
   // The current command.
   uint8_t mode_ = MatrixCommand::MODE_OFF;
+  uint8_t layout_ = MatrixCommand::LAYOUT_SCROLL;
   std::string text_;
+  std::optional<fun_hardware::TextBlock> block_;  // LAYOUT_FIT: the text laid out
   rclcpp::Time countdown_end_;
   Rgb color_;
   std::chrono::steady_clock::time_point shown_since_ = std::chrono::steady_clock::now();

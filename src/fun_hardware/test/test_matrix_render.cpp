@@ -4,11 +4,17 @@
 
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "fun_hardware/matrix_render.hpp"
 
 using fun_hardware::countdown_text;
+using fun_hardware::fit_text;
+using fun_hardware::Font;
 using fun_hardware::Frame;
+using fun_hardware::render_block;
+using fun_hardware::render_tail;
+using fun_hardware::text_tail;
 using fun_hardware::render_text;
 using fun_hardware::Rgb;
 using fun_hardware::text_width;
@@ -36,6 +42,32 @@ TEST(Font, EveryCharacterHasAWidth)
 {
   for (char c : fun_hardware::font_characters()) {
     EXPECT_GT(text_width(std::string(1, c)), 0) << "character '" << c << "'";
+  }
+}
+
+TEST(Font, BothFontsHaveTheSameCharacters)
+{
+  EXPECT_EQ(fun_hardware::font_characters(Font::LARGE), fun_hardware::font_characters(Font::SMALL));
+}
+
+TEST(Font, EveryGlyphRowHasTheSameWidth)
+{
+  // A ragged glyph would draw garbage, so check every row is as wide as the first.
+  for (Font font : {Font::LARGE, Font::SMALL}) {
+    for (char c : fun_hardware::font_characters(font)) {
+      Frame f(16, 8);
+      fun_hardware::draw_text(f, std::string(1, c), 0, 0, 1, kRed, font);
+      for (int y = fun_hardware::font_height(font); y < 8; y++) {
+        for (int x = 0; x < 16; x++) {
+          EXPECT_EQ(f.get(x, y), Rgb{}) << "'" << c << "' draws below its font height";
+        }
+      }
+      for (int x = text_width(std::string(1, c), font); x < 16; x++) {
+        for (int y = 0; y < 8; y++) {
+          EXPECT_EQ(f.get(x, y), Rgb{}) << "'" << c << "' draws past its width";
+        }
+      }
+    }
   }
 }
 
@@ -120,6 +152,102 @@ TEST(Render, EmptyTextIsBlank)
   Frame f(32, 16);
   render_text(f, "", kRed, 0, 20);
   EXPECT_EQ(lit_pixels(f), 0);
+}
+
+TEST(Fit, ShortTextIsBigOnOneLine)
+{
+  const auto b = fit_text("OK", 32, 16);
+  ASSERT_TRUE(b);
+  EXPECT_EQ(b->font, Font::LARGE);
+  EXPECT_EQ(b->scale_y, 2);
+  EXPECT_EQ(b->lines, (std::vector<std::string>{"OK"}));
+
+  // Looks the same as the scrolling layout when it fits.
+  Frame fitted(32, 16), scrolled(32, 16);
+  render_block(fitted, *b, kRed);
+  render_text(scrolled, "OK", kRed, 0, 20);
+  EXPECT_EQ(fitted, scrolled);
+}
+
+TEST(Fit, LongTextWrapsAndShrinks)
+{
+  const auto b = fit_text("FAVORITE NUMBER?", 32, 16);
+  ASSERT_TRUE(b);
+  EXPECT_EQ(b->lines, (std::vector<std::string>{"FAVORITE", "NUMBER?"}));
+  for (const auto & line : b->lines) {
+    EXPECT_LE(text_width(line, b->font), 32) << line;
+  }
+}
+
+TEST(Fit, PrefersTheBiggestFontThatFits)
+{
+  // "HELLO" and "WORLD" are each 29 px in the large font: two large lines, unstretched.
+  const auto b = fit_text("HELLO WORLD", 32, 16);
+  ASSERT_TRUE(b);
+  EXPECT_EQ(b->font, Font::LARGE);
+  EXPECT_EQ(b->scale_y, 1);
+  EXPECT_EQ(b->lines.size(), 2u);
+}
+
+TEST(Fit, LineBreakStartsANewLine)
+{
+  const auto b = fit_text("A\nB", 32, 16);
+  ASSERT_TRUE(b);
+  EXPECT_EQ(b->lines, (std::vector<std::string>{"A", "B"}));
+}
+
+TEST(Fit, BreaksAWordTooLongForALine)
+{
+  const auto b = fit_text("ABCDEFGHIJKL", 32, 16);  // 12 letters: too wide for any one line
+  ASSERT_TRUE(b);
+  EXPECT_EQ(b->font, Font::SMALL);
+  EXPECT_EQ(b->lines.size(), 2u);
+  EXPECT_EQ(b->lines[0] + b->lines[1], "ABCDEFGHIJKL");
+}
+
+TEST(Fit, TextTooLongForThePanelDoesNotFit)
+{
+  EXPECT_FALSE(fit_text("THIS SENTENCE IS FAR TOO LONG FOR THE PANEL", 32, 16));
+}
+
+TEST(Fit, DrawsInsideThePanel)
+{
+  const auto b = fit_text("STATUS GOOD", 32, 16);
+  ASSERT_TRUE(b);
+  Frame f(32, 16);
+  render_block(f, *b, kRed);
+  EXPECT_GT(lit_pixels(f), 0);
+  // Nothing was cut off: drawing on a bigger frame lights the same number of pixels.
+  Frame big(64, 32);
+  render_block(big, *b, kRed);
+  EXPECT_EQ(lit_pixels(f), lit_pixels(big));
+}
+
+TEST(Tail, ShortTextIsUnchanged)
+{
+  EXPECT_EQ(text_tail("123", 32), "123");
+  Frame tail(32, 16), scrolled(32, 16);
+  render_tail(tail, "123", kRed);
+  render_text(scrolled, "123", kRed, 0, 20);
+  EXPECT_EQ(tail, scrolled);
+}
+
+TEST(Tail, LongTextKeepsItsEndAndNeverScrolls)
+{
+  // Digits are 5 px + 1 spacing: 5 of them (29 px) fit in 32.
+  EXPECT_EQ(text_tail("1234567", 32), "34567");
+  EXPECT_EQ(text_tail("12345678", 32), "45678");
+
+  // Typing one more digit moves the digits one place (6 px) to the left: "4567" was drawn
+  // from x = 7 and is now drawn from x = 1, and the new "8" takes the last place.
+  Frame before(32, 16), after(32, 16);
+  render_tail(before, "1234567", kRed);
+  render_tail(after, "12345678", kRed);
+  for (int y = 0; y < 16; y++) {
+    for (int x = 0; x < 1 + 4 * 6; x++) {
+      EXPECT_EQ(after.get(x, y), before.get(x + 6, y)) << x << "," << y;
+    }
+  }
 }
 
 TEST(Frame, IgnoresPixelsOutside)

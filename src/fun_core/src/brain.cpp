@@ -42,6 +42,7 @@
 #include "fun_core/scenes/aughhh_scene.hpp"
 #include "fun_core/scenes/big_problem_scene.hpp"
 #include "fun_core/scenes/dollar_eater_scene.hpp"
+#include "fun_core/scenes/lil_jokes_scene.hpp"
 #include "fun_core/scenes/loop_scene.hpp"
 #include "fun_core/scenes/press_button_scene.hpp"
 #include "fun_core/scenes/slider_demo_scene.hpp"
@@ -250,10 +251,15 @@ public:
   }
 
 
-  void matrix_text(const std::string & text, int r, int g, int b) override
+  void matrix_text(const std::string & text, int r, int g, int b, fun_core::MatrixLayout layout) override
   {
     MatrixCommand msg;
     msg.mode = MatrixCommand::MODE_TEXT;
+    switch (layout) {
+      case fun_core::MatrixLayout::FIT: msg.layout = MatrixCommand::LAYOUT_FIT; break;
+      case fun_core::MatrixLayout::TAIL: msg.layout = MatrixCommand::LAYOUT_TAIL; break;
+      case fun_core::MatrixLayout::SCROLL: msg.layout = MatrixCommand::LAYOUT_SCROLL; break;
+    }
     msg.text = text;
     msg.r = byte(r);
     msg.g = byte(g);
@@ -334,6 +340,13 @@ private:
     rec.next_scene = declare_parameter<std::string>("reconciliation.next_scene", rec.next_scene);
     machine_->add_scene("reconciliation", [rec](fun_core::Machine & m) {
         return std::make_unique<fun_core::ReconciliationScene>(m, rec);
+      });
+
+    fun_core::LilJokesConfig jokes;
+    jokes.away_sec = declare_parameter<double>("lil_jokes.away_sec", jokes.away_sec);
+    jokes.next_scene = declare_parameter<std::string>("lil_jokes.next_scene", jokes.next_scene);
+    machine_->add_scene("lil_jokes", [jokes](fun_core::Machine & m) {
+        return std::make_unique<fun_core::LilJokesScene>(m, jokes);
       });
 
     fun_core::SlidersConfig sliders;

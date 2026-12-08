@@ -92,7 +92,12 @@ public:
   void strip(int r, int g, int b, StripMode mode = StripMode::SOLID);
 
   // LED MATRIX
+  // Text wider than the panel: matrix_text scrolls it; matrix_text_fit shows it all at once
+  // (wrapped onto two lines and in a smaller font as needed; "\n" forces a new line);
+  // matrix_text_typing shows only the end, so each new character pushes the others along.
   void matrix_text(const std::string & text, int r = 0, int g = 0, int b = 0);  // 0 0 0 = red
+  void matrix_text_fit(const std::string & text, int r = 0, int g = 0, int b = 0);
+  void matrix_text_typing(const std::string & text, int r = 0, int g = 0, int b = 0);
   void matrix_off();
 
   // GLOBAL COUNTDOWN

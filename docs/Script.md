@@ -126,4 +126,4 @@ Between shows, and after Fail. Wait until the falling-off lever (Lever 2) is rea
 
 # Display notes
 
-Text that does not fit on the LED matrix scrolls, about 5 seconds per full pass.
+Text that does not fit on the LED matrix scrolls, about 5 seconds per full pass, unless the scene asks for it to be shown all at once (wrapped and in a smaller font) or, while typing, only its end.

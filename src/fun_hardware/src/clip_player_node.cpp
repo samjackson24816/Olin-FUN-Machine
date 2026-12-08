@@ -95,6 +95,11 @@ public:
     clip_args_ = declare_parameter<Strings>("clip_args", Strings{"--fs", "--panscan=1.0"});
     loop_args_ = declare_parameter<Strings>("loop_args", Strings{});
     clip_fps_ = declare_parameter<int>("clip_fps", 10);
+    // mpv says a file ended once it has read it all, while its last bit of sound is still in
+    // the PipeWire buffer on the way to the speaker. Loading the next clip right then throws that
+    // sound away (short clips like the number words lost their last syllable). So a clip that
+    // ends naturally is reported finished this much later.
+    audio_tail_sec_ = declare_parameter<double>("audio_tail_sec", 0.15);
     ipc_dir_ = declare_parameter<std::string>("ipc_dir", "/tmp");
 
     // clips.<clip_id> parameters come from the YAML file / launch file. Their names are not
@@ -200,6 +205,7 @@ private:
     double last_feedback_sec = 0.0;
     bool failed = false;   // could not start: report from update()
     bool ended = false;    // mpv says it finished (or failed): report from update()
+    rclcpp::Time ended_at;  // when mpv said so (a natural end is reported audio_tail_sec later)
     uint8_t end_status = PlayClip::Result::STATUS_COMPLETED;
     bool reported_up = false;
   };
@@ -447,6 +453,7 @@ private:
         }
       } else {
         clip.ended = true;
+        clip.ended_at = now();
         if (event.reason == "eof") {
           clip.end_status = PlayClip::Result::STATUS_COMPLETED;
         } else {
@@ -486,6 +493,11 @@ private:
       return;
     }
     if (clip.ended) {
+      if (clip.end_status == PlayClip::Result::STATUS_COMPLETED &&
+        (now() - clip.ended_at).seconds() < audio_tail_sec_)
+      {
+        return;  // its last sound is still on the way to the speaker
+      }
       if (clip.end_status == PlayClip::Result::STATUS_COMPLETED) {
         RCLCPP_INFO(get_logger(), "[mpv] finished: %s", clip.id.c_str());
         clip.goal->succeed(result(PlayClip::Result::STATUS_COMPLETED));
@@ -671,6 +683,7 @@ private:
   std::string mpv_path_;
   Strings mpv_args_, clip_args_, loop_args_;
   int clip_fps_ = 10;
+  double audio_tail_sec_ = 0.15;
   std::string ipc_dir_;
   ClipLibrary library_;
 

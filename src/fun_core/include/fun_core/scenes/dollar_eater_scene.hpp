@@ -29,8 +29,8 @@ namespace fun_core
 struct DollarEaterConfig
 {
   double line_gap_sec = 0.5;     // pause between the lines
-  double nudge_min_sec = 6.0;    // an idle line comes this long after the last line ended...
-  double nudge_max_sec = 10.0;   // ...or up to this long
+  double nudge_min_sec = 2.5;    // an idle line comes this long after the last line ended...
+  double nudge_max_sec = 3.5;    // ...or up to this long
 
   int motor_speed = 200;         // -255..255. TO CALIBRATE: the sign that pulls the bill in
   int motor_ms = 3000;           // how long the motor runs (the firmware caps it at 10000)
@@ -48,7 +48,7 @@ struct DollarEaterConfig
   int lights_g = 180;
   int lights_b = 180;
 
-  std::string next_scene = "armed_button";  // the launch file sets it to "slider_demo" for now
+  std::string next_scene = "armed_button";  // the launch file sets it to "sliders" for now
 };
 
 class DollarEaterScene : public Scene

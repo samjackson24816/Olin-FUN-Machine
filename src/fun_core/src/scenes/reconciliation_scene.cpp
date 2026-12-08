@@ -69,8 +69,7 @@ void ReconciliationScene::on_button(int id, bool pressed)
   RCLCPP_INFO(m_.logger(), "Reconciliation: start button pressed");
   m_.lamp(lamp::START, 0);
   state_ = State::INTRO;
-  entry_.clear();
-  show_entry();
+  entry_.clear();  // the matrix keeps "STATUS :(" until the idle animation starts (or a key)
   steps_.run({play(START_SOUND), play(INTRO)}, [this] {intro_done();});
 }
 
@@ -225,14 +224,17 @@ void ReconciliationScene::answered()
 void ReconciliationScene::show_entry()
 {
   if (entry_.empty()) {
-    m_.matrix_text("FAVORITE NUMBER?");
+    if (state_ == State::INTRO) {
+      return;  // "FAVORITE NUMBER?" only once the idle animation is on screen
+    }
+    m_.matrix_text_fit("FAVORITE NUMBER?");
     return;
   }
   std::string text = entry_;
   std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
       return static_cast<char>(std::toupper(c));
     });
-  m_.matrix_text(text);
+  m_.matrix_text_typing(text);
 }
 
 void ReconciliationScene::idle()

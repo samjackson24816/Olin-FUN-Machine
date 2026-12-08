@@ -6,12 +6,13 @@
 //   3. He answers 2 s after the last key, or at once on the 16th: "No way! My favorite number
 //      is also..." and then the number, one short word clip after another (choppy on purpose).
 //      How a number is read: read_number() in number_words.hpp. 0 and 64 have their own lines.
-//   4. Waiting with nothing typed: every 9 s a hint ("Keypad."), in a fixed cycle of five.
+//   4. Waiting with nothing typed: every 3 s a hint ("Keypad."), in a fixed cycle of five.
 //      Typing for 10 s: "Are you still typing? No, no, it's fine. Start over." (keeps the entry).
-//   5. After the answer, 0.9 s on the idle loop, then the next scene ("lil_jokes"). Until that
-//      scene is written, the entry clears and he waits for a new number, as in the spec's demo.
+//   5. After the answer, 0.9 s on the idle loop, then the next scene ("lil_jokes"). If that
+//      scene is missing, the entry clears and he waits for a new number, as in the spec's demo.
 //
-// The LED matrix shows "FAVORITE NUMBER?" while the entry is empty, then the keys as typed.
+// The LED matrix shows "FAVORITE NUMBER?" while the entry is empty, from when the idle animation
+// starts after the intro line (before that it keeps "STATUS :("), then the keys as typed.
 // The silent idle loop is on screen whenever no line is playing.
 
 #include <string>
@@ -29,7 +30,7 @@ struct ReconciliationConfig
   int lamp_period_ms = 2000;  // one pulse, off -> on -> off; 0 = steady
   double answer_after_sec = 2.0;  // he answers this long after the last key
   int max_chars = 16;  // the key that fills the entry is answered at once
-  double hint_after_sec = 9.0;  // a hint after this long with nothing typed
+  double hint_after_sec = 3.0;  // a hint after this long with nothing typed
   double still_typing_after_sec = 10.0;  // "Are you still typing?" this long after the first key
   double after_answer_sec = 0.9;  // on the idle loop after the answer, before going on
   std::string next_scene = "lil_jokes";

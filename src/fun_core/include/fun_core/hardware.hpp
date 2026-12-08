@@ -11,6 +11,11 @@ namespace fun_core
 
 enum class StripMode {SOLID, CHASE};
 
+// What the LED matrix does with text wider than the panel (MatrixCommand.msg has the details).
+//   SCROLL: scrolls it.  FIT: wraps and shrinks it to show it all at once.
+//   TAIL:   for typing; shows the end, so each new character pushes the others along.
+enum class MatrixLayout {SCROLL, FIT, TAIL};
+
 class Hardware
 {
 public:
@@ -32,7 +37,7 @@ public:
   virtual void strip(int r, int g, int b, StripMode mode) = 0;
 
   // r g b = 0 0 0: matrix_node's default colour.
-  virtual void matrix_text(const std::string & text, int r, int g, int b) = 0;
+  virtual void matrix_text(const std::string & text, int r, int g, int b, MatrixLayout layout) = 0;
   virtual void matrix_countdown(double seconds_left, int r, int g, int b) = 0;
   virtual void matrix_off() = 0;
 

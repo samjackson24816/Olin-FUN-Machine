@@ -20,8 +20,8 @@ namespace fun_core
 struct BigProblemConfig
 {
   double line_gap_sec = 0.5;       // pause between the lines
-  double nudge_min_sec = 6.0;      // an idle line comes this long after the last line ended...
-  double nudge_max_sec = 10.0;     // ...or up to this long
+  double nudge_min_sec = 2.5;      // an idle line comes this long after the last line ended...
+  double nudge_max_sec = 3.5;      // ...or up to this long
   double release_delay_sec = 0.3;  // lever pulled -> the next scene starts this much later
   std::string next_scene = "aughhh";
 };

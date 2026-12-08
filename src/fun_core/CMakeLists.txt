@@ -22,6 +22,7 @@ add_executable(brain
   src/scenes/aughhh_scene.cpp
   src/scenes/big_problem_scene.cpp
   src/scenes/dollar_eater_scene.cpp
+  src/scenes/lil_jokes_scene.cpp
   src/scenes/loop_scene.cpp
   src/scenes/press_button_scene.cpp
   src/scenes/slider_demo_scene.cpp
