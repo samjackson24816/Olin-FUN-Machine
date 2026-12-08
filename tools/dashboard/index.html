@@ -62,6 +62,16 @@
   .keys button.active { background:var(--on); color:#08130c; }
   .legend { display:flex; gap:14px; flex-wrap:wrap; color:var(--dim); font-size:12px; margin:0 0 8px; }
   .legend b.r { color:#5fd08a; } .legend b.s { color:#8db3ff; }
+  #show-list { max-height:360px; overflow:auto; background:#0e1014; border-radius:6px; padding:6px; }
+  #show-list .scene { color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin:8px 0 2px; }
+  #show-list .clip { display:flex; gap:8px; padding:2px 6px; border-radius:4px; cursor:pointer;
+                     font:12px/1.6 ui-monospace, monospace; }
+  #show-list .clip:hover { background:#2a303a; }
+  #show-list .clip .end { margin-left:auto; color:var(--dim); }
+  #show-list .clip.now { background:var(--accent); color:#fff; }
+  #show-list .clip.now .end { color:#fff; }
+  #show-list .clip.done { color:var(--dim); }
+  #show-list .clip.bad { color:var(--bad); }
 </style>
 </head>
 <body>
@@ -123,6 +133,17 @@
       <button id="matrix-send">Show text</button><button id="matrix-off">Off</button></div>
     <p class="note">matrix_node shows it (simulated unless launched with matrix_hw:=true). Long text scrolls.</p>
     <div class="seen" id="seen-/matrix/command" style="margin-left:0"></div>
+  </section>
+
+  <section>
+    <h2>Whole show: every clip in order</h2>
+    <p class="note">Plays each clip in clips.yaml once, scene by scene, in show order: only the screen and
+      the speaker, no lights or motors. A clip with several takes plays a random one. Click a clip to start there.
+      Playing or canceling a clip by hand stops the run.</p>
+    <div class="row"><button id="show-play">Play all</button><button id="show-stop">Stop</button>
+      <label>gap <input type="number" id="show-gap" value="1" min="0" max="30" step="0.5"> s</label></div>
+    <div id="show-status" class="note">not started</div>
+    <div id="show-list"></div>
   </section>
 
   <section class="wide">
@@ -370,6 +391,62 @@ $('matrix-send').onclick = () => publish('/matrix/command', { mode: 2, text: $('
 $('matrix-off').onclick = () => publish('/matrix/command', { mode: 0 });
 $('clear-log').onclick = () => $('log').replaceChildren();
 
+// ---------- the whole show, clip by clip ----------
+let show = [];
+const showRow = index => $('show-clip-' + index);
+async function startShow(start) {
+  const gap = Number($('show-gap').value);
+  log('send', `play the whole show from #${start + 1} ${show[start].id}, gap ${gap} s`);
+  document.querySelectorAll('#show-list .clip').forEach((row, i) => {
+    row.classList.remove('now', 'done', 'bad');
+    if (i >= start) row.querySelector('.end').textContent = '';
+  });
+  const result = await post('/api/show', { start, gap_sec: gap });
+  if (result && result.warning) log('warn', result.warning);
+}
+async function loadShow() {
+  const response = await fetch('/api/show');
+  if (!response.ok) return;
+  show = await response.json();
+  const list = $('show-list');
+  list.replaceChildren();
+  let scene = null;
+  show.forEach((clip, index) => {
+    if (clip.scene !== scene) {
+      scene = clip.scene;
+      list.append(el('div', { className: 'scene', textContent: scene }));
+    }
+    const kind = clip.image ? 'picture' : clip.takes > 1 ? `${clip.takes} takes` : '';
+    list.append(el('div', { className: 'clip', id: 'show-clip-' + index, title: 'Play from here',
+      onclick: () => startShow(index) },
+      el('span', { textContent: `${index + 1}.` }), el('span', { textContent: clip.id }),
+      el('span', { className: 'note', textContent: kind }), el('span', { className: 'end' })));
+  });
+  $('show-status').textContent = show.length ? `${show.length} clips` : 'no clips: clips.yaml was not read';
+}
+function onShow({ index, state }) {
+  if (index === null) {
+    $('show-status').textContent = state === 'finished' ? 'finished: every clip played' : 'stopped';
+    document.querySelectorAll('#show-list .clip.now').forEach(row => row.classList.remove('now'));
+    return;
+  }
+  const row = showRow(index);
+  if (!row) return;
+  row.querySelector('.end').textContent = state;
+  if (state === 'playing') {
+    document.querySelectorAll('#show-list .clip.now').forEach(r => r.classList.remove('now'));
+    row.classList.add('now');
+    row.scrollIntoView({ block: 'nearest' });
+    $('show-status').textContent = `playing ${index + 1} of ${show.length}: ${show[index].scene} / ${show[index].id}`;
+  } else {
+    row.classList.remove('now');
+    row.classList.add(['completed', 'shown'].includes(state) ? 'done' : 'bad');
+  }
+}
+$('show-play').onclick = () => { if (show.length) startShow(0); };
+$('show-stop').onclick = () => post('/api/show', { stop: true });
+loadShow();
+
 // ---------- receiving ----------
 function onMessage({ topic, data, time, replay }) {
   const tile = $('st-' + topic), bar = $('bar-' + topic), last = $('seen-' + topic);
@@ -409,6 +486,7 @@ function onStatus({ nodes, clip_server }) {
     $('node-' + name).textContent = `${name} ${up ? 'running' : 'not found'}`;
   }
   $('clip-play').disabled = !clip_server;
+  $('show-play').disabled = !clip_server;
 }
 
 function onLog({ node, level, text, time }) {
@@ -431,6 +509,7 @@ events.onmessage = ({ data }) => {
   if (event.type === 'msg') onMessage(event);
   else if (event.type === 'status') onStatus(event);
   else if (event.type === 'log') onLog(event);
+  else if (event.type === 'show') onShow(event);
   else if (event.type === 'clip') { $('clip-status').textContent = event.text; log('msg', 'clip ' + event.text, event.time); }
 };
 </script>
