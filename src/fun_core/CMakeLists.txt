@@ -27,6 +27,8 @@ add_executable(brain
   src/scenes/slider_demo_scene.cpp
   src/scenes/sliders_scene.cpp
   src/scenes/startup_scene.cpp
+  src/number_words.cpp
+  src/scenes/reconciliation_scene.cpp
 )
 target_include_directories(brain PRIVATE include)
 target_link_libraries(brain PRIVATE
@@ -53,6 +55,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_scene_logic test/test_scene_logic.cpp)
   target_include_directories(test_scene_logic PRIVATE include)
+  ament_add_gtest(test_number_words test/test_number_words.cpp src/number_words.cpp)
+  target_include_directories(test_number_words PRIVATE include)
 
 endif()
 

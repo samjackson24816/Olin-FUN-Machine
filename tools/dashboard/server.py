@@ -10,6 +10,8 @@ only talks to the rest of the machine through ROS. See README.md in this folder.
   GET  /api/events    a live stream (Server-Sent Events) of ROS messages and node logs
   POST /api/publish   {"topic": "/teensy/lamp_0", "data": {"value": 30, "period_ms": 0}}
   POST /api/clip      {"clip_id": "sfx_ding", "loop": false}  or  {"cancel": true}
+  GET  /api/show      every clip in clips.yaml, in the order of the show
+  POST /api/show      {"start": 0, "gap_sec": 1.0}  or  {"stop": true}: play them one after another
 
 SAFETY: this page can move real hardware. By default it only accepts connections from
 the same computer. To use it on the Pi from a laptop, use an SSH tunnel (see README.md).
@@ -29,6 +31,7 @@ from pathlib import Path
 os.environ['ROS_PYTHON_CHECK_FIELDS'] = '1'
 
 import rclpy
+import yaml
 from rclpy.action import ActionClient
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -44,6 +47,40 @@ from fun_interfaces.msg import (AnalogReading, ButtonEvent, KeyEvent, LampComman
 
 PAGE = Path(__file__).with_name('index.html')
 MAX_BODY = 4096
+
+# ---------- the whole show's clips ----------
+CLIPS_YAML = Path(__file__).resolve().parents[2] / 'src' / 'fun_hardware' / 'config' / 'clips.yaml'
+# Scenes in the order the show runs them, and the start of their clip IDs. Within a scene the
+# clips keep their order in clips.yaml. Clip IDs that match no scene come last, under "Other".
+SHOW_ORDER = [
+    ('Press the Button', ('pb_',)),
+    ('Startup Sequence', ('startup_',)),
+    ('A Big Problem', ('bp_',)),
+    ('AUGHHH', ('ah_',)),
+    ('Dollar Eater', ('de_',)),
+    ('Sliders', ('sliders_', 'sfx_')),
+]
+IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.bmp', '.webp')
+IMAGE_SEC = 3.0  # a picture stays up until something replaces it: show it this long, then go on
+CLIP_TIMEOUT_SEC = 120.0  # a clip that has not ended by then is stopped, and the next one plays
+CLIP_STATUS = {0: 'completed', 1: 'canceled / replaced', 2: 'failed'}
+
+
+def load_show(path):
+    """Every clip in clips.yaml, in show order: [{"scene", "id", "takes", "image"}]."""
+    with open(path, encoding='utf-8') as file:
+        clips = yaml.safe_load(file)['clip_player']['ros__parameters']['clips']
+    show = []
+    used = set()
+    for scene, prefixes in SHOW_ORDER + [('Other', ('',))]:
+        for clip_id, files in clips.items():
+            if clip_id in used or not clip_id.startswith(prefixes):
+                continue
+            files = files if isinstance(files, list) else [files]
+            used.add(clip_id)
+            show.append({'scene': scene, 'id': clip_id, 'takes': len(files),
+                         'image': all(f.lower().endswith(IMAGE_EXTENSIONS) for f in files)})
+    return show
 
 
 def topic_table():
@@ -133,9 +170,13 @@ class Hub:
 
 
 class DashboardNode(Node):
-    def __init__(self, hub):
+    def __init__(self, hub, show):
         super().__init__('test_dashboard')
         self.hub = hub
+        self.show = show
+        self.show_lock = threading.Lock()
+        self.show_stop = None  # set it to stop the run in progress
+        self.show_handles = []  # goals of that run still open (the current clip, pictures)
         self.topics = topic_table()
         self.pubs = {}
         for name, kind in self.topics.items():
@@ -228,6 +269,93 @@ class DashboardNode(Node):
         handle.cancel_goal_async()
         self.clip_event(number, clip_id, 'cancel requested')
 
+    # ---------- the whole show: every clip, one after another ----------
+
+    def show_event(self, index, state):
+        self.hub.send({'type': 'show', 'index': index, 'state': state})
+
+    def start_show(self, first, gap_sec):
+        """Play the clips from show[first] to the end in a background thread."""
+        if not self.clip.server_is_ready():
+            raise ValueError('nothing is serving /play_clip (is clip_player running?)')
+        if not 0 <= first < len(self.show):
+            raise ValueError(f'"start" must be 0 to {len(self.show) - 1}')
+        self.stop_show()
+        stop = threading.Event()
+        with self.show_lock:
+            self.show_stop = stop
+        threading.Thread(target=self.run_show, args=(first, gap_sec, stop), daemon=True).start()
+        if 'brain' in self.get_node_names():
+            return {'warning': 'the brain is running and plays its own clips; they will interrupt'}
+        return {}
+
+    def stop_show(self):
+        """Stop the run in progress. Returns whether there was one."""
+        with self.show_lock:
+            stop, handles = self.show_stop, self.show_handles
+            self.show_stop, self.show_handles = None, []
+        if stop is not None:
+            stop.set()
+        for handle in handles:
+            handle.cancel_goal_async()
+        return stop is not None
+
+    def run_show(self, first, gap_sec, stop):
+        for index in range(first, len(self.show)):
+            if stop.is_set():
+                break
+            self.show_event(index, 'playing')
+            self.show_event(index, self.play_and_wait(self.show[index], stop))
+            if stop.wait(gap_sec):
+                break
+        with self.show_lock:
+            handles = self.show_handles if self.show_stop is stop else []
+            if self.show_stop is stop:
+                self.show_stop, self.show_handles = None, []
+        for handle in handles:
+            handle.cancel_goal_async()  # a picture left on the screen
+        self.show_event(None, 'stopped' if stop.is_set() else 'finished')
+
+    def play_and_wait(self, clip, stop):
+        """Play one clip and wait until it ends. Returns how it ended."""
+        done = threading.Event()
+        outcome = {}
+
+        def on_result(future):
+            outcome['state'] = CLIP_STATUS.get(future.result().result.status, 'ended')
+            done.set()
+
+        def on_goal(future):
+            handle = future.result()
+            if not handle.accepted:
+                outcome['state'] = 'refused'
+                done.set()
+                return
+            outcome['handle'] = handle
+            with self.show_lock:
+                if self.show_stop is stop:
+                    self.show_handles.append(handle)
+                else:
+                    handle.cancel_goal_async()  # stopped while the goal was on its way
+            handle.get_result_async().add_done_callback(on_result)
+
+        goal = PlayClip.Goal(clip_id=clip['id'], loop=False)
+        self.clip.send_goal_async(goal).add_done_callback(on_goal)
+        limit = time.monotonic() + (IMAGE_SEC if clip['image'] else CLIP_TIMEOUT_SEC)
+        while not done.wait(0.1):
+            if stop.is_set():
+                return 'stopped'
+            if time.monotonic() > limit:
+                if clip['image']:
+                    return 'shown'  # it stays behind the next clips, as in the show
+                if 'handle' in outcome:
+                    outcome['handle'].cancel_goal_async()
+                return 'timed out'
+        with self.show_lock:
+            if outcome.get('handle') in self.show_handles:
+                self.show_handles.remove(outcome['handle'])
+        return outcome['state']
+
 
 def make_handler(node, hub, allowed_hosts):
     class Handler(BaseHTTPRequestHandler):
@@ -259,6 +387,8 @@ def make_handler(node, hub, allowed_hosts):
                 self.reply(200, PAGE.read_bytes(), 'text/html; charset=utf-8')
             elif self.path == '/api/events':
                 self.stream()
+            elif self.path == '/api/show':
+                self.reply(200, node.show)
             else:
                 self.reply(404, {'error': 'not found'})
 
@@ -303,14 +433,27 @@ def make_handler(node, hub, allowed_hosts):
                         raise ValueError('"data" must be an object')
                     self.reply(200, node.publish(request.get('topic'), data))
                 elif self.path == '/api/clip':
+                    show_stopped = node.stop_show()  # a clip sent by hand ends the whole-show run
                     if request.get('cancel'):
-                        node.cancel_clip()
+                        if node.clip_goal is not None or not show_stopped:
+                            node.cancel_clip()
                     else:
                         clip_id = request.get('clip_id')
                         if not isinstance(clip_id, str) or not clip_id:
                             raise ValueError('"clip_id" is required')
                         node.play_clip(clip_id, bool(request.get('loop', False)))
                     self.reply(200, {})
+                elif self.path == '/api/show':
+                    if request.get('stop'):
+                        node.stop_show()
+                        self.reply(200, {})
+                        return
+                    first, gap = request.get('start', 0), request.get('gap_sec', 1.0)
+                    if type(first) is not int:
+                        raise ValueError('"start" must be a whole number')
+                    if type(gap) not in (int, float) or not 0 <= gap <= 30:
+                        raise ValueError('"gap_sec" must be 0 to 30')
+                    self.reply(200, node.start_show(first, float(gap)))
                 else:
                     self.reply(404, {'error': 'not found'})
             except ValueError as error:
@@ -326,7 +469,14 @@ def main():
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--in-container', action='store_true',
                         help='listen inside Docker; publish the port to 127.0.0.1 only')
+    parser.add_argument('--clips', type=Path, default=CLIPS_YAML,
+                        help='clips.yaml for the whole-show list (default: the one in src/)')
     args = parser.parse_args()
+    try:
+        show = load_show(args.clips)
+    except (OSError, KeyError, TypeError, yaml.YAMLError) as error:
+        print(f'WARNING: no whole-show list, could not read {args.clips}: {error}')
+        show = []
 
     local = {'localhost', '127.0.0.1', '[::1]'}
     if args.in_container:
@@ -339,7 +489,7 @@ def main():
 
     rclpy.init()
     hub = Hub()
-    node = DashboardNode(hub)
+    node = DashboardNode(hub, show)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(node, hub, allowed))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
