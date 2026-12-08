@@ -115,3 +115,70 @@ clip_player:
         - dollar_eater/huh_shame_right_2.mp4
       sfx_rejected: dollar_eater/dollar_reject_sound.mp3
       # sfx_processing: no sound file yet (add it here when recorded)
+
+      # --- Reconciliation (docs/Keypad scene favorite number — behavior spec.md.pdf) ---
+      rc_start_sound: reconciliation/start_sound.mp3
+      rc_intro:  # "Ah, you're right. Let's start over. What's your favorite number?"
+        - reconciliation/your_right_lets_start_over_1.mp4
+        - reconciliation/your_right_lets_start_over_2.mp4
+      rc_idle: reconciliation/idle_waiting_keypad.mp4  # silent, loops
+      rc_opener:  # "No way! My favorite number is also..."
+        - reconciliation/no_way_my_favorite_number_1.mp4
+        - reconciliation/no_way_my_favorite_number_2.mp4
+      rc_hint_keypad:  # "Keypad."
+        - reconciliation/keypad_hint_1.mp4
+        - reconciliation/keypad_hint_3.mp4
+      rc_hint_type_it: reconciliation/keypad_hint_2.mp4  # "Keypad. Type it in the keypad." (the longest take)
+      rc_hint_loud: reconciliation/keypad_hint_loud.mp4
+      rc_not_subtle: reconciliation/not_subtle_sorry.mp4
+      rc_still_typing: reconciliation/still_typing.mp4
+      rc_not_zero: reconciliation/letters_symbols_special_cases/NOT_zero.mp4  # "Zero. My favorite number is not zero."
+      rc_sixty_four:  # "Sixty-four!" (shouted)
+        - reconciliation/letters_symbols_special_cases/sixty_four_1.mp4
+        - reconciliation/letters_symbols_special_cases/sixty_four_2.mp4
+      # Number words: rc_ + a word from read_number() (src/fun_core/src/number_words.cpp)
+      rc_zero: reconciliation/numbers/zero.mp4
+      rc_one: reconciliation/numbers/one.mp4
+      rc_two: reconciliation/numbers/two.mp4
+      rc_three: reconciliation/numbers/three.mp4
+      rc_four:
+        - reconciliation/numbers/four_1.mp4
+        - reconciliation/numbers/four_2.mp4
+      rc_five: reconciliation/numbers/five.mp4
+      rc_six: reconciliation/numbers/six.mp4
+      rc_seven: reconciliation/numbers/seven.mp4
+      rc_eight: reconciliation/numbers/eight.mp4
+      rc_nine: reconciliation/numbers/nine.mp4
+      rc_ten: reconciliation/numbers/ten.mp4
+      rc_eleven: reconciliation/numbers/eleven.mp4
+      rc_twelve: reconciliation/numbers/twelve.mp4
+      rc_thirteen: reconciliation/numbers/thirteen.mp4
+      rc_fourteen: reconciliation/numbers/fourteen.mp4
+      rc_fifteen: reconciliation/numbers/fifteen.mp4
+      rc_sixteen: reconciliation/numbers/sixteen.mp4
+      rc_seventeen: reconciliation/numbers/seventeen.mp4
+      rc_eighteen: reconciliation/numbers/eighteen.mp4
+      rc_nineteen: reconciliation/numbers/nineteen.mp4
+      rc_twenty: reconciliation/numbers/twenty.mp4
+      rc_thirty: reconciliation/numbers/thirty.mp4
+      rc_forty: reconciliation/numbers/forty.mp4
+      rc_fifty: reconciliation/numbers/fifty.mp4
+      rc_sixty: reconciliation/numbers/sixty.mp4
+      rc_seventy: reconciliation/numbers/seventy.mp4
+      rc_eighty: reconciliation/numbers/eighty.mp4
+      rc_ninety: reconciliation/numbers/ninety.mp4
+      rc_hundred: reconciliation/numbers/hundred.mp4
+      rc_thousand: reconciliation/numbers/thousand.mp4
+      rc_million:
+        - reconciliation/numbers/million_1.mp4
+        - reconciliation/numbers/million_2.mp4
+      rc_billion: reconciliation/numbers/billion.mp4
+      rc_trillion: reconciliation/numbers/trillion.mp4
+      rc_quadrillion: reconciliation/numbers/quadrillion.mp4
+      rc_quintillion: reconciliation/numbers/quintillion.mp4
+      rc_a: reconciliation/letters_symbols_special_cases/a.mp4
+      rc_b: reconciliation/letters_symbols_special_cases/b.mp4
+      rc_c: reconciliation/letters_symbols_special_cases/c.mp4
+      rc_d: reconciliation/letters_symbols_special_cases/d.mp4
+      rc_e: reconciliation/letters_symbols_special_cases/e.mp4
+      rc_f: reconciliation/letters_symbols_special_cases/f.mp4

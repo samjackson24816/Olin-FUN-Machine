@@ -47,6 +47,7 @@
 #include "fun_core/scenes/slider_demo_scene.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
 #include "fun_core/scenes/startup_scene.hpp"
+#include "fun_core/scenes/reconciliation_scene.hpp"
 #include "fun_interfaces/action/play_clip.hpp"
 #include "fun_interfaces/msg/analog_reading.hpp"
 #include "fun_interfaces/msg/button_event.hpp"
@@ -317,6 +318,24 @@ private:
   // Every written scene, by name. A new scene is added here.
   void add_scenes()
   {
+    fun_core::ReconciliationConfig rec;
+    rec.lamp_level = declare_parameter<int>("reconciliation.lamp_level", rec.lamp_level);
+    rec.lamp_period_ms =
+      declare_parameter<int>("reconciliation.lamp_period_ms", rec.lamp_period_ms);
+    rec.answer_after_sec =
+      declare_parameter<double>("reconciliation.answer_after_sec", rec.answer_after_sec);
+    rec.max_chars = declare_parameter<int>("reconciliation.max_chars", rec.max_chars);
+    rec.hint_after_sec =
+      declare_parameter<double>("reconciliation.hint_after_sec", rec.hint_after_sec);
+    rec.still_typing_after_sec = declare_parameter<double>(
+      "reconciliation.still_typing_after_sec", rec.still_typing_after_sec);
+    rec.after_answer_sec =
+      declare_parameter<double>("reconciliation.after_answer_sec", rec.after_answer_sec);
+    rec.next_scene = declare_parameter<std::string>("reconciliation.next_scene", rec.next_scene);
+    machine_->add_scene("reconciliation", [rec](fun_core::Machine & m) {
+        return std::make_unique<fun_core::ReconciliationScene>(m, rec);
+      });
+
     fun_core::SlidersConfig sliders;
     sliders.min_target_distance =
       declare_parameter<int>("sliders.min_target_distance", sliders.min_target_distance);
