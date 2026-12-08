@@ -78,7 +78,9 @@ What name does the USB audio adapter have in `aplay -l` on the Pi? The player's 
 
 **Answer:** The USB adapter is `card 2: Audio [AB13X USB Audio]`. Use the name, not the number, because card numbers can change between boots: `CARD=Audio`, ALSA device `plughw:CARD=Audio,DEV=0`. Cards 0 and 1 are the two HDMI outputs (`vc4hdmi0`, `vc4hdmi1`); sound must not go there.
 
-**Update (2026-12-06):** `plughw:CARD=Audio,DEV=0` lets only one mpv play at a time (a second one fails with "Device or resource busy"), which breaks loops under voice lines. The deploy script now uses the USB adapter's PipeWire sink 
+**Update (2026-12-06):** `plughw:CARD=Audio,DEV=0` lets only one mpv play at a time (a second one fails with "Device or resource busy"), which breaks loops under voice lines. The deploy script now uses the USB adapter's PipeWire sink.
+
+**Update (2026-12-07):** The adapter is now an Apple USB-C to 3.5 mm adapter (`card 2: A`); `scripts/run_show.sh` names its PipeWire sink. Through PipeWire the start of every clip was cut off: WirePlumber suspends an output 5 s after its last stream closes, and mpv's `--audio-stream-silence` keeps no stream open through PipeWire. `scripts/wireplumber/51-usb-audio-no-suspend.conf` turns suspend off for USB outputs; `run_show.sh` installs it.
 
 Full `aplay -l` output:
 
@@ -120,7 +122,7 @@ Is Lever 1 the small left lever (falls off, held by the electromagnet) and Lever
 
 Which MOSFETs are used, and do they switch fully on with a 3.3 V gate? Do the electromagnet and the solenoid have flyback diodes?
 
-**Answer:**
+**Answer:** Electromagnet: IRLB8721 MOSFET (logic level, fully on at 3.3 V for the magnet's current) with a 1N4004 flyback diode (2026-12-07). The magnet's PWM runs at 20 kHz (`MAGNET_PWM_HZ`) so it is silent. The 1N4004 recovers slowly, which heats the MOSFET at that frequency: if it runs hot, use a UF4004 or a Schottky diode, or lower the frequency. Solenoid: not confirmed yet.
 
 ### How script actions map to hardware
 

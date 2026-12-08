@@ -15,7 +15,7 @@
 //   action client /play_clip (PlayClip)                           clip_player
 //
 // Parameters:
-//   start_scene      (string, "sliders") the scene to start with
+//   start_scene      (string, "slider_demo") the scene to start with
 //   start_delay_sec  (double, 1.0)      wait for the other nodes to connect before starting
 //   num_buttons, num_sliders, num_halls, num_lamps, num_actuators: must match teensy_node
 //   button_leds      (int[], [0,2,1,3]) button_leds[i] = the button (ID) that LED i sits in;
@@ -23,6 +23,9 @@
 //   arrival_button   (int, 3)           until the camera works: pressing this button toggles
 //                                       presence between AT_MACHINE ("I arrived") and NOBODY
 //                                       ("I left"). -1 = off. A /presence message still works.
+//   magnet_hold_level (int, 102)        magnet hold level when a scene turns it on, 1..255.
+//                                       Read each time, so `ros2 param set` takes effect at the
+//                                       next magnet on
 //   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, sliders.*: see the scene Config structs
 
 #include <algorithm>
@@ -39,7 +42,9 @@
 #include "fun_core/scenes/aughhh_scene.hpp"
 #include "fun_core/scenes/big_problem_scene.hpp"
 #include "fun_core/scenes/dollar_eater_scene.hpp"
+#include "fun_core/scenes/loop_scene.hpp"
 #include "fun_core/scenes/press_button_scene.hpp"
+#include "fun_core/scenes/slider_demo_scene.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
 #include "fun_core/scenes/startup_scene.hpp"
 #include "fun_interfaces/action/play_clip.hpp"
@@ -56,9 +61,9 @@
 #include "fun_interfaces/msg/timed_run.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
-#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/empty.hpp"
 #include "std_msgs/msg/u_int32.hpp"
+#include "std_msgs/msg/u_int8.hpp"
 
 using namespace std::chrono_literals;
 using fun_interfaces::action::PlayClip;
@@ -80,9 +85,10 @@ public:
   Brain()
   : Node("brain")
   {
-    const std::string start_scene = declare_parameter<std::string>("start_scene", "sliders");
+    const std::string start_scene = declare_parameter<std::string>("start_scene", "slider_demo");
     const double start_delay = declare_parameter<double>("start_delay_sec", 1.0);
     arrival_button_ = declare_parameter<int>("arrival_button", fun_core::btn::SPARE);
+    declare_parameter<int>("magnet_hold_level", 102);
 
     fun_core::MachineConfig cfg;
     cfg.num_buttons = declare_parameter<int>("num_buttons", cfg.num_buttons);
@@ -108,7 +114,7 @@ public:
       act_pubs_.push_back(create_publisher<TimedRun>("/teensy/act_" + std::to_string(i), 10));
     }
     strip_pub_ = create_publisher<StripCommand>("/teensy/strip", 10);
-    magnet_pub_ = create_publisher<std_msgs::msg::Bool>("/teensy/magnet", 10);
+    magnet_pub_ = create_publisher<std_msgs::msg::UInt8>("/teensy/magnet", 10);
     solenoid_pub_ = create_publisher<std_msgs::msg::UInt32>("/teensy/solenoid", 10);
     snapshot_pub_ = create_publisher<std_msgs::msg::Empty>("/teensy/snapshot", 10);
     loop_pub_ = create_publisher<SoundLoop>("/audio/loop", 10);
@@ -275,8 +281,9 @@ public:
 
   void magnet(bool on) override
   {
-    std_msgs::msg::Bool msg;
-    msg.data = on;
+    std_msgs::msg::UInt8 msg;
+    const int64_t hold = get_parameter("magnet_hold_level").as_int();
+    msg.data = on ? static_cast<uint8_t>(std::clamp<int64_t>(hold, 1, 255)) : 0;
     magnet_pub_->publish(msg);
   }
 
@@ -396,6 +403,14 @@ private:
     machine_->add_scene("sliders", [sliders](fun_core::Machine & m) {
         return std::make_unique<fun_core::SlidersScene>(m, sliders);
       });
+    // Demo copy of sliders: ends after "Self Destruct Sequence Cancelled". The show points here for now.
+    machine_->add_scene("slider_demo", [sliders](fun_core::Machine & m) {
+        return std::make_unique<fun_core::SliderDemoScene>(m, sliders);
+      });
+    // "END" on the matrix; the spare button goes back to press_button.
+    machine_->add_scene("loop", [](fun_core::Machine & m) {
+        return std::make_unique<fun_core::LoopScene>(m);
+      });
   }
 
   void tick()
@@ -441,7 +456,7 @@ private:
   std::vector<rclcpp::Publisher<TimedRun>::SharedPtr> motor_pubs_;
   std::vector<rclcpp::Publisher<TimedRun>::SharedPtr> act_pubs_;
   rclcpp::Publisher<StripCommand>::SharedPtr strip_pub_;
-  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr magnet_pub_;
+  rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr magnet_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt32>::SharedPtr solenoid_pub_;
   rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr snapshot_pub_;
   rclcpp::Publisher<SoundLoop>::SharedPtr loop_pub_;

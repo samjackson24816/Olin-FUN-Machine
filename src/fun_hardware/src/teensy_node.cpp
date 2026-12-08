@@ -30,10 +30,10 @@
 #include "fun_interfaces/msg/strip_command.hpp"
 #include "fun_interfaces/msg/timed_run.hpp"
 #include "rclcpp/rclcpp.hpp"
-#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/empty.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "std_msgs/msg/u_int32.hpp"
+#include "std_msgs/msg/u_int8.hpp"
 
 using namespace std::chrono_literals;
 using fun_interfaces::msg::AnalogReading;
@@ -121,10 +121,11 @@ public:
         set_state("STRIP", "STRIP " + mode + rgb(cmd.r, cmd.g, cmd.b));
       });
 
-    // Lever electromagnet: true = on. Saved state, so it is resent after a reconnect.
-    magnet_sub_ = create_subscription<std_msgs::msg::Bool>(
-      "~/magnet", 10, [this](const std_msgs::msg::Bool & cmd) {
-        set_state("MAGNET", cmd.data ? "MAGNET 1" : "MAGNET 0");
+    // Lever electromagnet: hold level 0..255, 0 = off. Saved state, so it is resent after
+    // a reconnect.
+    magnet_sub_ = create_subscription<std_msgs::msg::UInt8>(
+      "~/magnet", 10, [this](const std_msgs::msg::UInt8 & cmd) {
+        set_state("MAGNET", "MAGNET " + std::to_string(cmd.data));
       });
 
     // One-time actions: sent right away and never saved, so a reconnect cannot repeat them.
@@ -472,7 +473,7 @@ private:
   }
 
   // Member variables (can be used by all functions)
-  static constexpr int PROTOCOL_VERSION = 4;
+  static constexpr int PROTOCOL_VERSION = 5;
 
   bool use_sim_;
   std::set<std::string> components_;  // every component
@@ -489,7 +490,7 @@ private:
   rclcpp::Publisher<RunDone>::SharedPtr done_pub_;
   std::vector<rclcpp::Subscription<LampCommand>::SharedPtr> lamp_subs_;
   rclcpp::Subscription<StripCommand>::SharedPtr strip_sub_;
-  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr magnet_sub_;
+  rclcpp::Subscription<std_msgs::msg::UInt8>::SharedPtr magnet_sub_;
   rclcpp::Subscription<TimedRun>::SharedPtr motor_sub_;
   std::vector<rclcpp::Subscription<TimedRun>::SharedPtr> act_subs_;
   rclcpp::Subscription<std_msgs::msg::UInt32>::SharedPtr solenoid_sub_;

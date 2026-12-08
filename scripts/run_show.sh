@@ -21,13 +21,26 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
   export WAYLAND_DISPLAY=wayland-0
 fi
 
-# The USB audio adapter, through PipeWire, which mixes several sounds at once (a loop under a
-# voice line). An ALSA plughw device lets only one mpv play at a time, so a second one fails.
-# Look up another adapter's name with: mpv --audio-device=help
-AUDIO_DEVICE="pulse/alsa_output.usb-Generic_AB13X_USB_Audio_20210726905926-00.analog-stereo"
+# The USB audio adapter (Apple USB-C to 3.5 mm), through PipeWire, which mixes several sounds at
+# once (a loop under a voice line). An ALSA plughw device lets only one mpv play at a time, so a
+# second one fails. Look up another adapter's name with: mpv --audio-device=help
+AUDIO_DEVICE="pulse/alsa_output.usb-Apple__Inc._USB-C_to_3.5mm_Headphone_Jack_Adapter_DWH621605GX2FN5AK-00.analog-stereo"
+
+# Keep USB audio outputs awake between clips. By default WirePlumber suspends an output 5 s after
+# its last sound; waking the adapter takes 1-2 s and cuts off the start of the next clip.
+# Installed for this user; WirePlumber restarts only when the file changed.
+WP_RULE=51-usb-audio-no-suspend.conf
+WP_DIR="$HOME/.config/wireplumber/wireplumber.conf.d"
+if ! cmp -s "scripts/wireplumber/$WP_RULE" "$WP_DIR/$WP_RULE"; then
+  echo "== Installing $WP_RULE (keeps USB audio awake) and restarting WirePlumber"
+  mkdir -p "$WP_DIR"
+  cp "scripts/wireplumber/$WP_RULE" "$WP_DIR/$WP_RULE"
+  systemctl --user restart wireplumber || echo "WARNING: could not restart WirePlumber" >&2
+  sleep 2
+fi
 
 # ROS setup does not work with 'set -u', so use a new shell.
 exec pixi run --frozen bash -c \
   'source install/setup.bash && exec ros2 launch fun_bringup scenes.launch.xml "$@"' \
-  launch use_sim:=false "port:=$PORT" "media_dir:=$PWD/clipped_footage" \
+  launch use_sim:=false matrix_hw:=true "port:=$PORT" "media_dir:=$PWD/clipped_footage" \
   "audio_device:=$AUDIO_DEVICE" "$@"

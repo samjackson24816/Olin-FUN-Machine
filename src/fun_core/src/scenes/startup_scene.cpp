@@ -8,7 +8,7 @@ namespace fun_core
 namespace
 {
 const char * ALARM = "startup_alarm";    // loud alarm, loops until the thank-you line replaces it
-// "Oh hooray!..." / "Thank you so much!" / "You really-- thanks a million!"
+// "Oh hooray! You actually did it?!" (two takes)
 const char * THANKS = "startup_thanks";
 }  // namespace
 

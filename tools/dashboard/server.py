@@ -35,7 +35,7 @@ from rclpy.node import Node
 from rcl_interfaces.msg import Log
 from rosidl_runtime_py.convert import message_to_ordereddict
 from rosidl_runtime_py.set_message import set_message_fields
-from std_msgs.msg import Bool, Empty, String, UInt32
+from std_msgs.msg import Empty, String, UInt8, UInt32
 
 from fun_interfaces.action import PlayClip
 from fun_interfaces.msg import (AnalogReading, ButtonEvent, KeyEvent, LampCommand, LedCommand,
@@ -61,7 +61,7 @@ def topic_table():
     table.update({f'/teensy/act_{i}': TimedRun for i in range(2)})
     table.update({
         '/teensy/strip': StripCommand,
-        '/teensy/magnet': Bool,
+        '/teensy/magnet': UInt8,
         '/teensy/motor_0': TimedRun,
         '/teensy/solenoid': UInt32,
         '/teensy/snapshot': Empty,

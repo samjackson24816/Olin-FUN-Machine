@@ -23,7 +23,7 @@ struct SlidersConfig
   int min_target_distance = 350;  // a target is at least this far from the slider's start (0..1023)
   int edge_margin = 80;           // targets stay this far from both ends
   int move_threshold = 20;        // a slider counts as moved after this much
-  int target_margin = 154;        // "on target" = within this much of the target: 154 each way is a zone 30% of the travel (0..1023) wide
+  int target_margin = 123;        // "on target" = within this much of the target: 123 each way is a zone 24% of the travel (0..1023) wide
   double hold_sec = 0.5;          // all sliders must stay on target this long
   double fade_in_sec = 1.5;       // how long the drone takes to fade in after the first move
 };

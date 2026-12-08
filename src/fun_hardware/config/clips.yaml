@@ -57,8 +57,6 @@ clip_player:
       startup_thanks:
         - startup_sequence/hooray_you_actually_did_it_1.mp4
         - startup_sequence/hooray_you_actually_did_it_2.mp4
-        - startup_sequence/thanks_1.mp4
-        - startup_sequence/thanks_2.mp4
       bp_alarm_you:
         - a_big_problem/I_dont_mean_to_alarm_you_1.mp4
         - a_big_problem/I_dont_mean_to_alarm_you_2.mp4

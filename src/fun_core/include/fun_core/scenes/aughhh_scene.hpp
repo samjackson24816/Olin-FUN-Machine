@@ -22,8 +22,8 @@ namespace fun_core
 
 struct AughhhConfig
 {
-  double nudge_min_sec = 6.0;     // an idle line comes this long after the last line ended...
-  double nudge_max_sec = 10.0;    // ...or up to this long
+  double nudge_min_sec = 2.5;     // an idle line comes this long after the last line ended...
+  double nudge_max_sec = 3.5;    // ...or up to this long
   double give_up_min_sec = 30.0;  // no lever by now (counted from the start of the scene)...
   double give_up_max_sec = 40.0;  // ...or by this: "Forget about the lever"
   std::string next_scene = "dollar_eater";

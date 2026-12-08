@@ -245,8 +245,9 @@ private:
     Strings cmd = base_command();
     cmd.insert(
       cmd.end(), {"--idle=yes", "--no-video", "--force-window=no", "--keep-open=no",
-        // Silence while idle keeps the USB adapter awake. Asleep, it needs 1-2 s to wake up
-        // and the start of the next sound is lost.
+        // Silence while idle keeps the USB adapter awake when mpv talks to ALSA directly.
+        // Through PipeWire it does nothing: mpv closes its stream when a clip ends. There,
+        // scripts/wireplumber/51-usb-audio-no-suspend.conf keeps the adapter awake instead.
         "--audio-stream-silence=yes", "--input-ipc-server=" + socket});
     cmd.insert(cmd.end(), mpv_args_.begin(), mpv_args_.end());
     std::string error;

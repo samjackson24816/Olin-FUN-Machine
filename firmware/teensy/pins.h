@@ -57,6 +57,24 @@ const uint8_t NUM_LAMPS   = sizeof(LAMP_PINS) / sizeof(LAMP_PINS[0]);
 const uint8_t MAGNET_PIN   = 24;  // MOSFET gate, Lever 2 magnet. On from boot until MAGNET 0 or STOP
 const uint8_t SOLENOID_PIN = 25;  // MOSFET gate
 
+// Magnet power. While on, the magnet runs at full power ("grab") when:
+//   - the lever is not detected (HALL MAGNET_HALL_ID = 0), except during MAGNET_PULL_GRACE_MS
+//     after the lever leaves (the pull / fall-off), and for at most MAGNET_ABSENT_MAX_MS at a time
+//   - for MAGNET_GRAB_MS after the lever is detected again, or after the magnet turns on from off
+//     with the lever in place, to pull it in all the way
+// Otherwise it runs at the hold level (MAGNET <level>), so the coil stays cool.
+// Coil heat goes roughly with the level squared.
+const uint8_t  MAGNET_BOOT_LEVEL     = 102;    // hold level at boot (0..255, 102 = 40%), until MAGNET <level>
+const uint16_t MAGNET_GRAB_MS        = 1000;
+const uint16_t MAGNET_PULL_GRACE_MS  = 3000;
+const uint32_t MAGNET_ABSENT_MAX_MS  = 60000;  // heat limit: back to the hold level after this
+const uint8_t  MAGNET_HALL_ID        = 1;      // HALL ID of the lever the magnet holds
+// 20 kHz is above hearing, so the coil does not whine. The flyback diode is a 1N4004 (slow
+// recovery): its reverse recovery heats the MOSFET on every PWM cycle, more at higher frequency.
+// If the MOSFET runs hot, swap in a fast diode (UF4004, or a Schottky such as 1N5819/SB540),
+// or lower this (1000 is gentle on the MOSFET but audible).
+const uint32_t MAGNET_PWM_HZ         = 20000;
+
 
 
 

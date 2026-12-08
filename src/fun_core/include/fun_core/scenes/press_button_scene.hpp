@@ -25,8 +25,8 @@ struct PressButtonConfig
   int lamp_level = 255;            // big red button brightness at the top of each pulse (0..255)
   int lamp_period_ms = 2000;       // one pulse, off -> on -> off
   double line_gap_sec = 0.5;       // pause between the opening lines
-  double nudge_min_sec = 6.0;      // a nudge comes this long after the last line ended...
-  double nudge_max_sec = 10.0;     // ...or up to this long
+  double nudge_min_sec = 2.5;      // a nudge comes this long after the last line ended...
+  double nudge_max_sec = 3.5;      // ...or up to this long
   std::string next_scene = "startup";
 };
 

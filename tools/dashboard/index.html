@@ -328,9 +328,10 @@ const BUTTON_LEDS = [0, 2, 1, 3];   // light 0 is in Yes, 1 in Blue, 2 in No, 3 
     button('Set', () => publish(topic, rgb(color.value))), button('Off', () => publish(topic, { r: 0, g: 0, b: 0 }))), seen(topic));
 });
 {
-  output('magnet', 'Lever magnet', 'Holds the small lever on. Off = the lever falls off', $('out-motion'), '/teensy/magnet', row => {
-    small(row, button('Hold (on)', () => publish('/teensy/magnet', { data: true })),
-      button('Release (off)', () => publish('/teensy/magnet', { data: false })));
+  const hold = number(102, 1, 255);
+  output('magnet', 'Lever magnet', 'Holds the small lever on at a hold level 0-255 (full power while the lever is missing, and for 1 s after it returns). Off = the lever falls off', $('out-motion'), '/teensy/magnet', row => {
+    small(row, 'hold 0-255', hold, button('Set', () => publish('/teensy/magnet', { data: int(hold) })),
+      button('Release (off)', () => publish('/teensy/magnet', { data: 0 })));
   });
   const ms = number(100, 0, 500);
   output('solenoid', 'Marble solenoid', 'Releases the marbles; one pulse is at most 500 ms', $('out-motion'), '/teensy/solenoid', row => {
@@ -356,7 +357,7 @@ $('stop').onclick = () => publish('/teensy/stop');
 $('snapshot').onclick = () => publish('/teensy/snapshot');
 $('sim-send').onclick = () => sendLine($('sim-line').value);
 $('sim-line').onkeydown = event => { if (event.key === 'Enter') sendLine($('sim-line').value); };
-['READY 4', 'DONE MOTOR 0'].forEach(line => $('sim-quick').append(button(line, () => sendLine(line))));
+['READY 5', 'DONE MOTOR 0'].forEach(line => $('sim-quick').append(button(line, () => sendLine(line))));
 [['Nobody', 0], ['Nearby', 1], ['At the machine', 2]].forEach(([label, level]) =>
   $('presence').append(button(label, () => publish('/presence', { level }))));
 $('clip-play').onclick = () => {
