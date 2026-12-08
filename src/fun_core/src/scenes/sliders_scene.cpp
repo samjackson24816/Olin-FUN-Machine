@@ -66,6 +66,7 @@ void SlidersScene::start_game()
     target_[i] = pick_target(start_[i], cfg_.min_target_distance, cfg_.edge_margin, m_.rng());
     RCLCPP_INFO(m_.logger(), "Sliders: slider %d is at %d, target %d", i, start_[i], target_[i]);
   }
+  fade_start_ = m_.now();  // the drone fades in right away, no need to move a slider first
   state_ = State::PLAYING;
 }
 
@@ -75,19 +76,7 @@ void SlidersScene::tick()
     return;
   }
 
-  if (!moved_) {
-    for (int i = 0; i < slider::COUNT; i++) {
-      if (std::abs(m_.slider(i) - start_[i]) > cfg_.move_threshold) {
-        moved_ = true;
-        fade_start_ = m_.now();
-        RCLCPP_INFO(m_.logger(), "Sliders: a slider moved, the drone fades in");
-        break;
-      }
-    }
-  }
-  if (moved_) {
-    update_drones();
-  }
+  update_drones();
 
   if (all_on_target()) {
     if (on_target_since_ < 0.0) {

@@ -39,6 +39,21 @@ if ! cmp -s "scripts/wireplumber/$WP_RULE" "$WP_DIR/$WP_RULE"; then
   sleep 2
 fi
 
+# EXPERIMENT: a near-silent noise bed (about -73 dBFS) under the whole show, so the USB adapter
+# never sees pure silence; it may mute itself then and clip the start of the next clip.
+# Turn off with KEEP_AUDIO_AWAKE=0. The watcher stops it when the show (this PID, after exec) ends;
+# Ctrl+C and the dashboard's stop reach it directly, since it is in the show's process group.
+if [ "${KEEP_AUDIO_AWAKE:-1}" != 0 ]; then
+  echo "== Starting the keep-awake noise bed (KEEP_AUDIO_AWAKE=0 turns it off)"
+  SHOW_PID=$$
+  (
+    scripts/keep_audio_awake.sh > /dev/null 2>&1 < /dev/null &
+    NOISE_PID=$!
+    while kill -0 "$SHOW_PID" 2>/dev/null && kill -0 "$NOISE_PID" 2>/dev/null; do sleep 1; done
+    kill "$NOISE_PID" 2>/dev/null || true
+  ) &
+fi
+
 # ROS setup does not work with 'set -u', so use a new shell.
 exec pixi run --frozen bash -c \
   'source install/setup.bash && exec ros2 launch fun_bringup scenes.launch.xml "$@"' \

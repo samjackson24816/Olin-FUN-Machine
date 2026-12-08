@@ -3,7 +3,7 @@
 // Same game, but it stops once every slider is on target:
 //   1. Voice line + video: "You know you haven't really been all that helpful..."
 //   2. Each of the 3 sliders gets a random target, somewhat far from where it is now.
-//   3. As soon as a slider moves, a droning "noooo" fades in and crossfades into "yeeessss"
+//   3. As soon as the targets are picked, a droning "noooo" fades in and crossfades into "yeeessss"
 //      as the sliders get closer to their targets.
 //   4. All 3 sliders on target: stop the countdown, ding, "Self Destruct Sequence Cancelled",
 //      LED matrix shows "STATUS GOOD" in green. No "I think I figured out how to disab- oh..."
@@ -42,7 +42,6 @@ private:
   State state_ = State::INTRO_LINE;
   std::vector<int> start_;      // position when the targets were chosen
   std::vector<int> target_;
-  bool moved_ = false;          // has any slider moved since the targets were chosen?
   double fade_start_ = 0.0;
   double on_target_since_ = -1.0;  // < 0 = not all on target right now
   double last_volume_time_ = -1.0;

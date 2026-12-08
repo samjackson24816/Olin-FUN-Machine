@@ -113,4 +113,5 @@ clip_player:
         - dollar_eater/huh_shame_left.mp4
         - dollar_eater/huh_shame_right_1.mp4
         - dollar_eater/huh_shame_right_2.mp4
-      # sfx_processing and sfx_rejected: no sound files yet (add them here when recorded)
+      sfx_rejected: dollar_eater/dollar_reject_sound.mp3
+      # sfx_processing: no sound file yet (add it here when recorded)

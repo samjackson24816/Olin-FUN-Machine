@@ -162,6 +162,7 @@ void DollarEaterScene::reject()
   m_.play(REJECTED);  // replaces the processing noises
   m_.strip(255, 0, 0);
   m_.matrix_text("REJECTED", 255, 0, 0);
+  rejected_shown_ = true;
   m_.after(cfg_.reject_sec, [this] {finish();});
 }
 
@@ -169,12 +170,32 @@ void DollarEaterScene::finish()
 {
   state_ = State::DONE;
   m_.strip(cfg_.lights_r, cfg_.lights_g, cfg_.lights_b);
-  m_.countdown_show();
   m_.play(SHAME, [this] {next();});
+  if (rejected_shown_ && cfg_.reject_hold_sec > 0.0) {
+    hold_timer_ = m_.after(cfg_.reject_hold_sec, [this] {show_countdown();});  // "REJECTED" stays a bit
+  } else {
+    show_countdown();
+  }
+}
+
+void DollarEaterScene::show_countdown()
+{
+  m_.cancel(hold_timer_);
+  if (rejected_shown_ || state_ == State::DONE) {
+    rejected_shown_ = false;
+    if (m_.countdown_running()) {
+      m_.countdown_show();
+    } else {
+      m_.matrix_off();  // no countdown (e.g. the show started at this scene): just clear "REJECTED"
+    }
+  }
 }
 
 void DollarEaterScene::next()
 {
+  if (rejected_shown_) {
+    show_countdown();  // "huh shame" ended before the hold did: timers end with the scene
+  }
   if (m_.has_scene(cfg_.next_scene)) {
     m_.go_to(cfg_.next_scene);
   } else {

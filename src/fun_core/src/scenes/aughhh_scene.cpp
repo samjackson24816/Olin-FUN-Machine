@@ -29,7 +29,9 @@ AughhhScene::AughhhScene(Machine & machine, const AughhhConfig & config)
 
 void AughhhScene::enter()
 {
-  m_.magnet(true);  // back on, so the lever can grab it
+  // Not right away: the lever needs time to fall clear, or the magnet grabs it back.
+  magnet_on_ = false;
+  m_.after(cfg_.magnet_delay_sec, [this] {magnet_on();});
   lever_away_ = !m_.hall(hall::DROP_LEVER).value_or(true);
 
   steps_.run({play(PUT_BACK)}, [this] {start_idle();});
@@ -80,8 +82,17 @@ void AughhhScene::play_nudge()
   m_.play(NUDGES[last_nudge_], [this] {start_idle();});
 }
 
+void AughhhScene::magnet_on()
+{
+  if (!magnet_on_) {
+    magnet_on_ = true;
+    m_.magnet(true);  // back on, so the lever can grab it
+  }
+}
+
 void AughhhScene::finish(const char * line)
 {
+  magnet_on();  // timers end with the scene, so make sure it is on before leaving
   finished_ = true;
   steps_.cancel();
   m_.cancel(nudge_timer_);

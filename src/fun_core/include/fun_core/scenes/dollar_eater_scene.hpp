@@ -12,7 +12,8 @@
 //      processing noises play and the machine lights run a loading animation.
 //   5. After a few seconds: a rejected noise, the lights turn red, "REJECTED" on the LED matrix.
 //      The bill stays inside (the motor is not reversed).
-//   6. The lights and the countdown go back to normal, "huh shame", then the next scene.
+//   6. The lights go back to normal and "huh shame" plays. "REJECTED" stays on the matrix for
+//      reject_hold_sec more, then the countdown comes back. Then the next scene.
 //
 // To calibrate on the machine: motor_speed (sign = direction that pulls the bill in) and motor_ms.
 
@@ -36,7 +37,9 @@ struct DollarEaterConfig
   double bill_timeout_sec = 90.0; // YES but no bill by now (counted from the end of the slot line):
                                  // "huh shame" and on. 0 = wait forever
   double eat_sec = 4.0;          // from the bill going in to the rejection
-  double reject_sec = 3.0;       // how long the red lights and "REJECTED" stay
+  double reject_sec = 3.0;       // how long the red lights and "REJECTED" stay before "huh shame"
+  double reject_hold_sec = 5.0;  // how long "REJECTED" stays on the matrix after "huh shame" starts
+                                 // (then the countdown comes back). 0 = it goes when the clip starts
 
   int load_r = 0;                // the loading animation on the machine's lights
   int load_g = 160;
@@ -70,6 +73,7 @@ private:
   void eat_bill();
   void reject();
   void finish();
+  void show_countdown();         // "REJECTED" goes, the countdown comes back (once)
   void next();
 
   DollarEaterConfig cfg_;
@@ -80,6 +84,8 @@ private:
   size_t last_nudge_ = 0;
   bool had_nudge_ = false;
   bool bill_ready_ = false;      // the slot line is over: the dollar switch counts now
+  bool rejected_shown_ = false;  // "REJECTED" is on the matrix, the countdown is not back yet
+  int hold_timer_ = -1;
 };
 
 }  // namespace fun_core

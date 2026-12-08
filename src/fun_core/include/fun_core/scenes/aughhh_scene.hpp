@@ -1,6 +1,7 @@
 #pragma once
 // FROM THE SCRIPT (AUGHHH)
-//   1. "AUGHHH Put it back! Put it back! Put it back!" The electromagnet goes back on.
+//   1. "AUGHHH Put it back! Put it back! Put it back!" The electromagnet goes back on after
+//      magnet_delay_sec, so the lever has time to fall clear (the firmware would grab it back).
 //   2. While the person hesitates, a looping pain animation plays, and now and then one of the
 //      lines "Ah why'd you do that?!" / "put it back on".
 //   3. The lever goes back on (its hall sensor sees the magnet again): "whew, thanks", then the
@@ -22,6 +23,7 @@ namespace fun_core
 
 struct AughhhConfig
 {
+  double magnet_delay_sec = 5.0;  // magnet back on this long after the scene starts
   double nudge_min_sec = 2.5;     // an idle line comes this long after the last line ended...
   double nudge_max_sec = 3.5;    // ...or up to this long
   double give_up_min_sec = 30.0;  // no lever by now (counted from the start of the scene)...
@@ -41,6 +43,7 @@ private:
   void start_idle();      // the looping animation, then an idle line after a pause
   void schedule_nudge();
   void play_nudge();
+  void magnet_on();      // once per scene
   void finish(const char * line);  // one last line, then the next scene
   void next();
 
@@ -48,6 +51,7 @@ private:
   Steps steps_;
   bool lever_away_ = false;  // the lever was seen away from the magnet
   bool finished_ = false;    // the last line is playing: the scene is ending
+  bool magnet_on_ = false;   // the magnet was turned back on in this scene
   int nudge_timer_ = -1;
   size_t last_nudge_ = 0;
   bool had_nudge_ = false;

@@ -321,8 +321,6 @@ private:
     sliders.min_target_distance =
       declare_parameter<int>("sliders.min_target_distance", sliders.min_target_distance);
     sliders.edge_margin = declare_parameter<int>("sliders.edge_margin", sliders.edge_margin);
-    sliders.move_threshold =
-      declare_parameter<int>("sliders.move_threshold", sliders.move_threshold);
     sliders.target_margin = declare_parameter<int>("sliders.target_margin", sliders.target_margin);
     sliders.hold_sec = declare_parameter<double>("sliders.hold_sec", sliders.hold_sec);
     sliders.fade_in_sec = declare_parameter<double>("sliders.fade_in_sec", sliders.fade_in_sec);
@@ -363,6 +361,8 @@ private:
     big.next_scene = declare_parameter<std::string>("big_problem.next_scene", big.next_scene);
 
     fun_core::AughhhConfig aughhh;
+    aughhh.magnet_delay_sec =
+      declare_parameter<double>("aughhh.magnet_delay_sec", aughhh.magnet_delay_sec);
     aughhh.nudge_min_sec = declare_parameter<double>("aughhh.nudge_min_sec", aughhh.nudge_min_sec);
     aughhh.nudge_max_sec = declare_parameter<double>("aughhh.nudge_max_sec", aughhh.nudge_max_sec);
     aughhh.give_up_min_sec =
@@ -383,6 +383,8 @@ private:
       declare_parameter<double>("dollar_eater.bill_timeout_sec", dollar.bill_timeout_sec);
     dollar.eat_sec = declare_parameter<double>("dollar_eater.eat_sec", dollar.eat_sec);
     dollar.reject_sec = declare_parameter<double>("dollar_eater.reject_sec", dollar.reject_sec);
+    dollar.reject_hold_sec =
+      declare_parameter<double>("dollar_eater.reject_hold_sec", dollar.reject_hold_sec);
     dollar.next_scene = declare_parameter<std::string>("dollar_eater.next_scene", dollar.next_scene);
 
     machine_->add_scene("press_button", [press](fun_core::Machine & m) {
