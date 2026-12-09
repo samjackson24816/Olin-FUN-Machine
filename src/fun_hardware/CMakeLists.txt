@@ -152,6 +152,11 @@ target_link_libraries(clip_player_node PRIVATE
 )
 install(TARGETS clip_player_node DESTINATION lib/${PROJECT_NAME})
 
+# Presence from the camera: detector output -> who is near the machine. No ROS, no OpenCV,
+# so the unit test can use it directly.
+add_library(presence_logic STATIC src/presence_logic.cpp)
+target_include_directories(presence_logic PUBLIC include)
+
 # Clip lists (clips_*.yaml): installed so the launch file can find them
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
@@ -172,6 +177,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_matrix_render matrix_render)
   ament_add_gtest(test_clip_library test/test_clip_library.cpp)
   target_link_libraries(test_clip_library clip_library)
+  ament_add_gtest(test_presence_logic test/test_presence_logic.cpp)
+  target_link_libraries(test_presence_logic presence_logic)
 endif()
 
 ament_package()
