@@ -95,19 +95,23 @@ float closeness(const PersonBox & box, int frame_width, int frame_height, int ed
   return std::clamp(std::max(w, h), 0.0f, 1.0f);
 }
 
+bool in_view(const PersonBox & box, int frame_width, const ViewConfig & view)
+{
+  if (box.score < view.min_score || frame_width <= 0) {
+    return false;
+  }
+  const float centre = (box.x1 + box.x2) / 2 / frame_width;
+  return centre >= view.roi_left && centre <= view.roi_right;
+}
+
 float nearest_closeness(
   const std::vector<PersonBox> & boxes, int frame_width, int frame_height, const ViewConfig & view)
 {
   float nearest = 0;
   for (const auto & box : boxes) {
-    if (box.score < view.min_score || frame_width <= 0) {
-      continue;
+    if (in_view(box, frame_width, view)) {
+      nearest = std::max(nearest, closeness(box, frame_width, frame_height, view.edge_px));
     }
-    const float centre = (box.x1 + box.x2) / 2 / frame_width;
-    if (centre < view.roi_left || centre > view.roi_right) {
-      continue;
-    }
-    nearest = std::max(nearest, closeness(box, frame_width, frame_height, view.edge_px));
   }
   return nearest;
 }

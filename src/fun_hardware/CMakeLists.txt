@@ -14,6 +14,8 @@ find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(rclcpp_action REQUIRED)
 find_package(fun_interfaces REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 
 # Teensy: bridge between ROS and the Teensy 4.1 (all of its inputs and outputs)
 add_executable(teensy_node
@@ -156,6 +158,28 @@ install(TARGETS clip_player_node DESTINATION lib/${PROJECT_NAME})
 # so the unit test can use it directly.
 add_library(presence_logic STATIC src/presence_logic.cpp)
 target_include_directories(presence_logic PUBLIC include)
+
+# Camera: runs the person detector (models/yolox_nano.onnx) on the USB camera's frames and
+# publishes /presence. Needs OpenCV, which pixi installs; the Docker sim has none, so there the
+# node is skipped and /presence comes from the dashboard.
+find_package(OpenCV QUIET COMPONENTS core imgproc imgcodecs videoio dnn)
+if(OpenCV_FOUND)
+  add_executable(camera_node src/camera_node.cpp)
+  target_include_directories(camera_node PRIVATE include ${OpenCV_INCLUDE_DIRS})
+  target_link_libraries(camera_node PRIVATE
+    presence_logic
+    ${OpenCV_LIBS}
+    rclcpp::rclcpp
+    ament_index_cpp::ament_index_cpp
+    ${std_msgs_TARGETS}
+    ${sensor_msgs_TARGETS}
+    ${fun_interfaces_TARGETS}
+  )
+  install(TARGETS camera_node DESTINATION lib/${PROJECT_NAME})
+else()
+  message(STATUS "camera_node: not built (no OpenCV)")
+endif()
+install(DIRECTORY models DESTINATION share/${PROJECT_NAME})
 
 # Clip lists (clips_*.yaml): installed so the launch file can find them
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})

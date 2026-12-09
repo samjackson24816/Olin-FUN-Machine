@@ -66,7 +66,10 @@ struct ViewConfig
   int edge_px = 4;
 };
 
-// Closeness of the nearest person whose box centre is inside the region; 0 if there is none.
+// True if the box counts: strong enough, and its centre is inside the region.
+bool in_view(const PersonBox & box, int frame_width, const ViewConfig & view);
+
+// Closeness of the nearest person that is in view (see in_view); 0 if there is none.
 float nearest_closeness(
   const std::vector<PersonBox> & boxes, int frame_width, int frame_height, const ViewConfig & view);
 
@@ -89,6 +92,9 @@ public:
   int update(float closeness, double now);
 
   int level() const {return level_;}
+
+  // New thresholds and times (e.g. from `ros2 param set`); the level and its history stay.
+  void set_config(const PresenceConfig & config) {cfg_ = config;}
 
 private:
   PresenceConfig cfg_;

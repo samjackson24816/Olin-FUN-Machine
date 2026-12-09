@@ -183,6 +183,14 @@ TEST(NearestCloseness, NearestPersonInTheMiddleCounts)
   EXPECT_FLOAT_EQ(fun_hardware::nearest_closeness(boxes, 640, 480, view), 0.8f);
 }
 
+TEST(InView, StrongBoxesInTheMiddleOnly)
+{
+  const ViewConfig view;  // min_score 0.4, middle 0.1..0.9
+  EXPECT_TRUE(fun_hardware::in_view(box(280, 0, 360, 100, 0.5f), 640, view));
+  EXPECT_FALSE(fun_hardware::in_view(box(280, 0, 360, 100, 0.3f), 640, view));
+  EXPECT_FALSE(fun_hardware::in_view(box(600, 0, 640, 100, 0.9f), 640, view));
+}
+
 TEST(NearestCloseness, NobodyIsZero)
 {
   EXPECT_FLOAT_EQ(fun_hardware::nearest_closeness({}, 640, 480, ViewConfig{}), 0.0f);
@@ -246,4 +254,16 @@ TEST(PresenceFilter, HysteresisKeepsALevelOnceEntered)
   EXPECT_EQ(f.level(), level::AT_MACHINE);
   EXPECT_EQ(feed(f, 0.57f, 11.1, 30.0), level::AT_MACHINE);  // above 0.6 - 0.05: kept
   EXPECT_EQ(feed(f, 0.5f, 30.1, 33.2), level::NEARBY);  // below 0.55 for over 3 s
+}
+
+TEST(PresenceFilter, NewConfigKeepsTheLevel)
+{
+  PresenceFilter f(PresenceConfig{});
+  feed(f, 0.5f, 0.0, 1.0);
+  EXPECT_EQ(f.level(), level::NEARBY);
+  PresenceConfig lower;
+  lower.at_machine = 0.45f;
+  f.set_config(lower);
+  EXPECT_EQ(f.level(), level::NEARBY);
+  EXPECT_EQ(feed(f, 0.5f, 1.1, 1.7), level::AT_MACHINE);  // 0.5 is now at the machine
 }
