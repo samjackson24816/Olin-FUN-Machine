@@ -9,6 +9,7 @@
 
 using fun_core::closeness;
 using fun_core::crossfade;
+using fun_core::mash_burst;
 using fun_core::pick_other;
 using fun_core::pick_target;
 
@@ -64,4 +65,33 @@ TEST(PickOther, NeverRepeatsTheLastOne)
     last = next;
   }
   EXPECT_EQ(pick_other(1, 0, rng), 0u);
+}
+
+TEST(MashBurst, InRangeAndForwardUntilTheChaos)
+{
+  std::mt19937 rng(3);
+  for (int n = 0; n < 200; n++) {
+    const auto b = mash_burst(80, 200, false, rng);
+    EXPECT_GE(b.ms, 80);
+    EXPECT_LE(b.ms, 200);
+    EXPECT_FALSE(b.backward);
+  }
+}
+
+TEST(MashBurst, ChaosGoesBothWays)
+{
+  std::mt19937 rng(5);
+  int backward = 0;
+  for (int n = 0; n < 200; n++) {
+    backward += mash_burst(80, 200, true, rng).backward ? 1 : 0;
+  }
+  EXPECT_GT(backward, 50);   // about half
+  EXPECT_LT(backward, 150);
+}
+
+TEST(MashBurst, SwappedLimitsStillWork)
+{
+  std::mt19937 rng(9);
+  const auto b = mash_burst(200, 80, false, rng);
+  EXPECT_EQ(b.ms, 200);  // min > max: the max is raised to the min
 }

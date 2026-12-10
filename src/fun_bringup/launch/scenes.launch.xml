@@ -5,9 +5,10 @@
 <launch>
   <arg name="use_sim" default="true" description="true = no Teensy, fake its lines on /teensy/sim_line"/>
   <arg name="port" default="/dev/ttyACM0" description="Teensy serial port"/>
-  <arg name="start_scene" default="press_button" description="first scene. Written so far: press_button, startup, big_problem, aughhh, dollar_eater, sliders, slider_demo, reconciliation, lil_jokes, loop"/>
+  <arg name="start_scene" default="press_button" description="first scene. Written so far: press_button, startup, big_problem, aughhh, dollar_eater, armed_button, sliders, slider_demo, reconciliation, lil_jokes, loop"/>
   <arg name="startup_next_scene" default="big_problem" description="scene after the Startup Sequence. Set it to slider_demo to demo without the scenes in between"/>
-  <arg name="dollar_eater_next_scene" default="sliders" description="scene after Dollar Eater (both answers). Armed Button and The Punch are not written yet, so the show goes straight to sliders, which ends with 'You don't need me', the sad idle, then reconciliation. slider_demo is the short version that stops at 'Self Destruct Sequence Cancelled'"/>
+  <arg name="dollar_eater_next_scene" default="armed_button" description="scene after Dollar Eater (both answers)"/>
+  <arg name="armed_button_next_scene" default="sliders" description="scene after Armed Button. The Punch is not written yet, so the show goes straight to sliders, which ends with 'You don't need me', the sad idle, then reconciliation. slider_demo is the short version that stops at 'Self Destruct Sequence Cancelled'"/>
   <arg name="arrival_button" default="3" description="button ID that stands in for presence detection: press = someone arrived, press again = they left. -1 = off. Always off with camera:=true"/>
   <arg name="camera" default="false" description="true = camera_node watches for people and publishes /presence (settings in fun_hardware/config/camera.yaml). Needs the camera and a build with OpenCV (pixi); the Docker sim has neither"/>
   <arg name="sim_components" default="" description="with use_sim:=false: components to simulate anyway (comma list, e.g. hall_1,btn_5). Also switchable on the dashboard"/>
@@ -92,6 +93,7 @@
            value="$(eval &quot;-1 if '$(var camera)' == 'true' else $(var arrival_button)&quot;)"/>
     <param name="startup.next_scene" value="$(var startup_next_scene)"/>
     <param name="dollar_eater.next_scene" value="$(var dollar_eater_next_scene)"/>
+    <param name="armed_button.next_scene" value="$(var armed_button_next_scene)"/>
     <param name="num_buttons" value="8"/>
     <param name="num_sliders" value="3"/>
     <param name="num_halls" value="2"/>

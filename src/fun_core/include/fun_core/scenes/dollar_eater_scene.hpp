@@ -50,7 +50,7 @@ struct DollarEaterConfig
   int lights_g = 180;
   int lights_b = 180;
 
-  std::string next_scene = "armed_button";  // the launch file sets it to "sliders" for now
+  std::string next_scene = "armed_button";
 };
 
 class DollarEaterScene : public Scene

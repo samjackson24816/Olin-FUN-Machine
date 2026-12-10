@@ -19,6 +19,7 @@ add_executable(brain
   src/brain.cpp
   src/machine.cpp
   src/steps.cpp
+  src/scenes/armed_button_scene.cpp
   src/scenes/aughhh_scene.cpp
   src/scenes/big_problem_scene.cpp
   src/scenes/dollar_eater_scene.cpp

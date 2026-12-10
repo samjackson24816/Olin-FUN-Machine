@@ -1,0 +1,167 @@
+#include "fun_core/scenes/armed_button_scene.hpp"
+
+#include "fun_core/scene_logic.hpp"
+#include "rclcpp/logging.hpp"
+
+namespace fun_core
+{
+
+namespace
+{
+// Clip IDs (several takes of one ID live in config/clips.yaml)
+const char * READ_MANUAL = "ab_read_manual";    // "hmmm 'To reset the something something green button...'"
+const char * OH_THERE = "ab_oh_there";          // looks around: "There! Oh ok I see what's going on here"
+const char * BLUE_HINT = "ab_blue_hint";        // "The blue button you have should move the hand"
+const char * IDLE = "ab_idle";                  // loops while waiting for a press
+const char * HERE_WE_GO = "ab_here_we_go";      // "ah here we go"            (press 1, while moving)
+const char * WHAT_HAPPENED = "ab_what_happened";  // "What happened? ... again"  (press 1, after)
+const char * AGAIN = "ab_back_on_track";        // "Back on track smooth- AGAIN?" (press 2, while moving)
+const char * YOU_KNOW = "ab_you_know";          // "you know what to do"       (press 2, after)
+const char * MOVING_LESS = "ab_moving_less";    // "...moving less now... mash that button" (press 3, after)
+const char * VICTORY = "sfx_victory";           // victory jingle
+const char * REREAD = "ab_reread_manual";       // "...press the green button inside... tsk tsk"
+
+constexpr int BLUE_R = 0;
+constexpr int BLUE_G = 0;
+constexpr int BLUE_B = 255;
+}  // namespace
+
+ArmedButtonScene::ArmedButtonScene(Machine & machine, const ArmedButtonConfig & config)
+: Scene(machine), cfg_(config), steps_(machine)
+{
+}
+
+void ArmedButtonScene::enter()
+{
+  steps_.run({
+    play(READ_MANUAL),
+    play(OH_THERE),
+    play(BLUE_HINT),
+  }, [this] {wait_for_press();});
+}
+
+void ArmedButtonScene::exit()
+{
+  m_.button_led(btn::BLUE, 0, 0, 0);
+}
+
+void ArmedButtonScene::wait_for_press()
+{
+  state_ = presses_ < 3 ? State::WAIT_PRESS : State::MASHING;
+  led_on_ = true;
+  m_.button_led(btn::BLUE, BLUE_R, BLUE_G, BLUE_B);
+  m_.play(IDLE, nullptr, true);
+}
+
+void ArmedButtonScene::on_button(int id, bool pressed)
+{
+  if (id == btn::GREEN) {
+    if (pressed && state_ == State::FINISHING) {
+      green_reached();
+    }
+    return;
+  }
+  if (id != btn::BLUE) {
+    return;
+  }
+  if (state_ == State::MASHING) {
+    mash(pressed);
+  } else if (state_ == State::WAIT_PRESS && pressed && led_on_) {
+    start_run();
+  }
+}
+
+void ArmedButtonScene::start_run()
+{
+  presses_++;
+  RCLCPP_INFO(m_.logger(), "Armed Button: blue press %d", presses_);
+  state_ = State::MOVING;
+  led_on_ = false;
+  m_.button_led(btn::BLUE, 0, 0, 0);
+  // TODO: button noise (see the header)
+
+  const int ms = presses_ == 1 ? cfg_.run1_ms : presses_ == 2 ? cfg_.run2_ms : cfg_.run3_ms;
+  m_.actuator(actuator::HAND, cfg_.hand_speed, ms);  // the Teensy stops it by itself: the abrupt stop
+  parts_left_ = 1;
+  m_.after(ms / 1000.0, [this] {part_done();});
+
+  const char * moving_line = presses_ == 1 ? HERE_WE_GO : presses_ == 2 ? AGAIN : nullptr;
+  if (moving_line) {
+    parts_left_++;
+    m_.play(moving_line, [this] {part_done();});
+  }  // press 3: no line, the idle animation keeps looping
+}
+
+void ArmedButtonScene::part_done()
+{
+  if (--parts_left_ == 0) {
+    after_run();
+  }
+}
+
+void ArmedButtonScene::after_run()
+{
+  const char * line = presses_ == 1 ? WHAT_HAPPENED : presses_ == 2 ? YOU_KNOW : MOVING_LESS;
+  m_.play(line, [this] {wait_for_press();});  // after press 3, wait_for_press() starts the mashing
+}
+
+void ArmedButtonScene::mash(bool pressed)
+{
+  // The LED is off only while the button is held down.
+  m_.button_led(btn::BLUE, pressed ? 0 : BLUE_R, pressed ? 0 : BLUE_G, pressed ? 0 : BLUE_B);
+  if (!pressed) {
+    return;
+  }
+  if (presses_ == 3) {
+    // The first mash press starts the clock. It runs out whether they keep mashing or not.
+    presses_++;
+    RCLCPP_INFO(m_.logger(), "Armed Button: mashing");
+    m_.after(cfg_.chaos_after_sec, [this] {chaos_ = true;});
+    m_.after(cfg_.finish_after_sec, [this] {finish();});
+  }
+  const MashBurst burst = mash_burst(cfg_.mash_min_ms, cfg_.mash_max_ms, chaos_, m_.rng());
+  m_.actuator(actuator::HAND, burst.backward ? -cfg_.hand_speed : cfg_.hand_speed, burst.ms);
+}
+
+void ArmedButtonScene::finish()
+{
+  RCLCPP_INFO(m_.logger(), "Armed Button: mashing over, moving to the green button");
+  state_ = State::FINISHING;
+  led_on_ = false;
+  m_.button_led(btn::BLUE, 0, 0, 0);
+  if (m_.button(btn::GREEN).value_or(false)) {
+    green_reached();  // already pressed
+    return;
+  }
+  m_.actuator(actuator::HAND, cfg_.hand_speed, cfg_.finish_max_ms);
+  if (cfg_.green_timeout_sec > 0.0) {
+    finish_timer_ = m_.after(cfg_.green_timeout_sec, [this] {
+          RCLCPP_WARN(m_.logger(), "Armed Button: the hand never pressed the green button, going on");
+          green_reached();
+        });
+  }
+}
+
+void ArmedButtonScene::green_reached()
+{
+  state_ = State::DONE;
+  m_.cancel(finish_timer_);
+  RCLCPP_INFO(m_.logger(), "Armed Button: green button pressed, the hand goes back in");
+  // Back in straight away. The next scene waits for this run too: a scene change stops it.
+  m_.actuator(actuator::HAND, -cfg_.retract_speed, cfg_.retract_ms);
+  end_parts_left_ = 2;
+  m_.after(cfg_.retract_ms / 1000.0, [this] {end_part_done();});
+  for (int i = 0; i < cfg_.marble_pulses; i++) {
+    m_.after(i * cfg_.marble_gap_sec, [this] {m_.solenoid(cfg_.marble_pulse_ms);});
+  }
+  steps_.run({play(VICTORY), play(REREAD)}, [this] {end_part_done();});
+}
+
+void ArmedButtonScene::end_part_done()
+{
+  if (--end_parts_left_ == 0) {
+    m_.go_to(cfg_.next_scene);
+  }
+}
+
+}  // namespace fun_core

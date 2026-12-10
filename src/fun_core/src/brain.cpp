@@ -26,7 +26,7 @@
 //   magnet_hold_level (int, 102)        magnet hold level when a scene turns it on, 1..255.
 //                                       Read each time, so `ros2 param set` takes effect at the
 //                                       next magnet on
-//   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, sliders.*,
+//   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, armed_button.*, sliders.*,
 //   reconciliation.*, lil_jokes.*: see the scene Config structs
 
 #include <algorithm>
@@ -40,6 +40,7 @@
 
 #include "fun_core/hardware.hpp"
 #include "fun_core/machine.hpp"
+#include "fun_core/scenes/armed_button_scene.hpp"
 #include "fun_core/scenes/aughhh_scene.hpp"
 #include "fun_core/scenes/big_problem_scene.hpp"
 #include "fun_core/scenes/dollar_eater_scene.hpp"
@@ -420,6 +421,29 @@ private:
       declare_parameter<double>("dollar_eater.reject_hold_sec", dollar.reject_hold_sec);
     dollar.next_scene = declare_parameter<std::string>("dollar_eater.next_scene", dollar.next_scene);
 
+    fun_core::ArmedButtonConfig armed;
+    armed.hand_speed = declare_parameter<int>("armed_button.hand_speed", armed.hand_speed);
+    armed.run1_ms = declare_parameter<int>("armed_button.run1_ms", armed.run1_ms);
+    armed.run2_ms = declare_parameter<int>("armed_button.run2_ms", armed.run2_ms);
+    armed.run3_ms = declare_parameter<int>("armed_button.run3_ms", armed.run3_ms);
+    armed.mash_min_ms = declare_parameter<int>("armed_button.mash_min_ms", armed.mash_min_ms);
+    armed.mash_max_ms = declare_parameter<int>("armed_button.mash_max_ms", armed.mash_max_ms);
+    armed.chaos_after_sec =
+      declare_parameter<double>("armed_button.chaos_after_sec", armed.chaos_after_sec);
+    armed.finish_after_sec =
+      declare_parameter<double>("armed_button.finish_after_sec", armed.finish_after_sec);
+    armed.finish_max_ms = declare_parameter<int>("armed_button.finish_max_ms", armed.finish_max_ms);
+    armed.green_timeout_sec =
+      declare_parameter<double>("armed_button.green_timeout_sec", armed.green_timeout_sec);
+    armed.retract_speed = declare_parameter<int>("armed_button.retract_speed", armed.retract_speed);
+    armed.retract_ms = declare_parameter<int>("armed_button.retract_ms", armed.retract_ms);
+    armed.marble_pulses = declare_parameter<int>("armed_button.marble_pulses", armed.marble_pulses);
+    armed.marble_pulse_ms =
+      declare_parameter<int>("armed_button.marble_pulse_ms", armed.marble_pulse_ms);
+    armed.marble_gap_sec =
+      declare_parameter<double>("armed_button.marble_gap_sec", armed.marble_gap_sec);
+    armed.next_scene = declare_parameter<std::string>("armed_button.next_scene", armed.next_scene);
+
     machine_->add_scene("press_button", [press](fun_core::Machine & m) {
         return std::make_unique<fun_core::PressButtonScene>(m, press);
       });
@@ -434,6 +458,9 @@ private:
       });
     machine_->add_scene("dollar_eater", [dollar](fun_core::Machine & m) {
         return std::make_unique<fun_core::DollarEaterScene>(m, dollar);
+      });
+    machine_->add_scene("armed_button", [armed](fun_core::Machine & m) {
+        return std::make_unique<fun_core::ArmedButtonScene>(m, armed);
       });
     machine_->add_scene("sliders", [sliders](fun_core::Machine & m) {
         return std::make_unique<fun_core::SlidersScene>(m, sliders);

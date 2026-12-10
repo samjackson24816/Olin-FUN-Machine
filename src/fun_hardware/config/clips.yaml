@@ -116,6 +116,39 @@ clip_player:
       sfx_rejected: dollar_eater/dollar_reject_sound.mp3
       # sfx_processing: no sound file yet (add it here when recorded)
 
+      # --- Armed Button ---
+      ab_read_manual:  # "hmmm 'To reset the something something green button...'"
+        - armed_button/initial_reading_instructions_1.mp4
+        - armed_button/initial_reading_instructions_2.mp4
+      ab_oh_there:  # looks around: "There! Oh ok I see what's going on here"
+        - armed_button/oh_there_LEFT.mp4
+        - armed_button/oh_there_RIGHT.mp4
+      ab_blue_hint:  # "The blue button you have should move the hand"
+        - armed_button/the_blue_button_should_work_1.mp4
+        - armed_button/the_blue_button_should_work_2.mp4
+        - armed_button/the_blue_button_should_work_3.mp4
+      ab_idle: armed_button/idle_waiting_button.mp4   # loops
+      ab_here_we_go:
+        - armed_button/first_here_we_go_1.mp4
+        - armed_button/first_here_we_go_2.mp4
+      ab_what_happened:
+        - armed_button/what_happened_1.mp4
+        - armed_button/what_happened_2.mp4
+        - armed_button/what_happened_3.mp4
+      ab_back_on_track: armed_button/back_on_track_AGAIN.mp4
+      ab_you_know:
+        - armed_button/you_know_what_to_do_1.mp4
+        - armed_button/you_know_what_to_do_2.mp4
+      ab_moving_less:
+        - armed_button/its_definitely_moving_less_now_1.mp4
+        - armed_button/its_definitely_moving_less_now_2.mp4
+        - armed_button/its_definitely_moving_less_now_3.mp4
+      sfx_victory: armed_button/victory_jingle.mp3
+      ab_reread_manual:  # "...press the green button inside the machine... tsk tsk"
+        - armed_button/rereading_the_manual_1.mp4
+        - armed_button/rereading_the_manual_2.mp4
+      # sfx_button: no button noise yet
+
       # --- Lil' Jokes ---
       lj_bonus_content:  # "We made strides... bonus content" (he walks off screen)
         - lil_jokes/we_made_strides_bonus_content_1.mp4
