@@ -2,44 +2,57 @@
 //
 // Two backends, same action and topic, so the brain does not care which one runs:
 //   use_sim:=true  (default)  logs what it would play; every clip lasts `sim_clip_sec` seconds.
-//   use_sim:=false            plays files with mpv: MP3 through the speakers, MP4 fullscreen
-//                             with its sound (mpv keeps picture and sound in sync).
+//   use_sim:=false            plays files with mpv.
+//
+// Real playback uses two long-lived mpv processes (MpvSession), started with the node:
+//   screen  one fullscreen window for videos (with their sound) and pictures
+//   voice   no window, for sounds (.mp3, .wav)
+// A clip is loaded into the one that fits it, so a new clip takes ~0.1 s to appear and the
+// picture never jumps in size or shows the desktop. The screen is black when nothing plays.
+// Before the first clip each session is "primed": mpv sets up its video / audio output once at
+// startup instead of during the first clip. Sound loops are their own mpv each (see below).
 //
 // Action  /play_clip   (fun_interfaces/action/PlayClip)  one clip at a time
 //   - A new goal while one is playing: the old one ends (STATUS_CANCELED), the new one plays.
 //   - Cancel: stop now (STATUS_CANCELED).
 //   - loop == true: repeat until canceled or replaced.
+//   - A picture (.png, .jpg) is a backdrop: it stays on screen until another picture or an idle
+//     animation (a looping video) replaces it, or it is canceled. A video plays over it, and
+//     when the video ends (or a sound interrupts it) the picture comes back.
 //   - No file for the clip, or mpv fails: STATUS_FAILED.
-//   Every clip gets its own mpv process and only the current clip's process can end the
-//   current goal, so a replaced clip that exits late never ends the clip that replaced it.
 // Topic   /audio/loop  (fun_interfaces/SoundLoop)  looping sounds with a live volume,
 //   played on top of the clip (e.g. the Sliders scene's "noooo" / "yeesss" drones).
 //   Every loop is its own mpv process. A volume change goes to that mpv through its IPC
 //   socket, so the loop keeps its position. Volume 0 stops the loop.
 //
-// Clip ID -> file (example: config/clips_test.yaml):
-//   1. Parameter clips.<clip_id>: a path, absolute or relative to media_dir.
+// Clip ID -> file (example: config/clips.yaml):
+//   1. Parameter clips.<clip_id>: a path, absolute or relative to media_dir. A list of paths
+//      means several takes: one is picked at random each time (never the same twice in a row).
 //   2. Otherwise <media_dir>/<clip_id><ext>, for the first ext in clip_extensions that exists.
 //
 // Parameters:
 //   use_sim          (bool, default true)       true = only log, false = play with mpv
 //   sim_clip_sec     (double, default 2.0)      how long each simulated clip "plays"
 //   media_dir        (string, default "")       folder with the media files (use an absolute path)
-//   clips.<clip_id>  (string)                   file for one clip ID, see above
+//   clips.<clip_id>  (string or string[])       file(s) for one clip ID, see above
 //   clip_extensions  (string[], default [".mp4", ".mp3", ".wav"])
 //   mpv_path         (string, default "mpv")
-//   mpv_args         (string[], default [])     extra mpv options for clips and loops,
-//                                               e.g. ["--audio-device=alsa/plughw:CARD=Audio,DEV=0"]
-//                                               (our USB adapter; card names, not numbers)
-//   clip_args        (string[], default ["--fs"])  extra mpv options for /play_clip only
+//   mpv_args         (string[], default [])     extra mpv options for every mpv,
+//                                               e.g. ["--audio-device=pulse/<sink name>"]
+//   clip_args        (string[], default ["--fs", "--panscan=1.0"])  extra mpv options for the screen window only
+//   clip_fps         (int, default 10)          the screen shows this many video frames per second
+//                                               (mpv drops the rest, for a stop-motion look). 0 = the file's own rate
 //   loop_args        (string[], default [])     extra mpv options for /audio/loop only
-//   ipc_dir          (string, default "/tmp")   where the loops' mpv IPC sockets go
+//   ipc_dir          (string, default "/tmp")   where the mpv IPC sockets go
 
+#include <fcntl.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <optional>
@@ -47,16 +60,20 @@
 #include <thread>
 #include <vector>
 
+#include "fun_hardware/backdrop.hpp"
 #include "fun_hardware/clip_library.hpp"
 #include "fun_hardware/media_process.hpp"
+#include "fun_hardware/mpv_session.hpp"
 #include "fun_interfaces/action/play_clip.hpp"
 #include "fun_interfaces/msg/sound_loop.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
 
 using namespace std::chrono_literals;
+using fun_hardware::Backdrop;
 using fun_hardware::ClipLibrary;
 using fun_hardware::MediaProcess;
+using fun_hardware::MpvSession;
 using fun_interfaces::action::PlayClip;
 using fun_interfaces::msg::SoundLoop;
 using GoalHandle = rclcpp_action::ServerGoalHandle<PlayClip>;
@@ -75,23 +92,33 @@ public:
       declare_parameter<Strings>("clip_extensions", Strings{".mp4", ".mp3", ".wav"});
     mpv_path_ = declare_parameter<std::string>("mpv_path", "mpv");
     mpv_args_ = declare_parameter<Strings>("mpv_args", Strings{});
-    clip_args_ = declare_parameter<Strings>("clip_args", Strings{"--fs"});
+    clip_args_ = declare_parameter<Strings>("clip_args", Strings{"--fs", "--panscan=1.0"});
     loop_args_ = declare_parameter<Strings>("loop_args", Strings{});
+    clip_fps_ = declare_parameter<int>("clip_fps", 10);
+    // mpv says a file ended once it has read it all, while its last bit of sound is still in
+    // the PipeWire buffer on the way to the speaker. Loading the next clip right then throws that
+    // sound away (short clips like the number words lost their last syllable). So a clip that
+    // ends naturally is reported finished this much later.
+    audio_tail_sec_ = declare_parameter<double>("audio_tail_sec", 0.15);
     ipc_dir_ = declare_parameter<std::string>("ipc_dir", "/tmp");
 
     // clips.<clip_id> parameters come from the YAML file / launch file. Their names are not
     // known in advance, so read them from the overrides and declare each one we find.
-    std::map<std::string, std::string> files;
+    std::map<std::string, std::vector<std::string>> files;
     const std::string prefix = "clips.";
     for (const auto & [name, value] : get_node_parameters_interface()->get_parameter_overrides()) {
       if (name.rfind(prefix, 0) != 0) {
         continue;
       }
-      if (value.get_type() != rclcpp::ParameterType::PARAMETER_STRING) {
-        RCLCPP_WARN(get_logger(), "Ignoring %s: it must be a file path (string)", name.c_str());
-        continue;
+      const auto type = value.get_type();
+      if (type == rclcpp::ParameterType::PARAMETER_STRING) {
+        files[name.substr(prefix.size())] = {declare_parameter<std::string>(name, "")};
+      } else if (type == rclcpp::ParameterType::PARAMETER_STRING_ARRAY) {
+        files[name.substr(prefix.size())] = declare_parameter<Strings>(name, Strings{});
+      } else {
+        RCLCPP_WARN(
+          get_logger(), "Ignoring %s: it must be a file path or a list of file paths", name.c_str());
       }
-      files[name.substr(prefix.size())] = declare_parameter<std::string>(name, "");
     }
     library_ = ClipLibrary(media_dir, files, extensions);
 
@@ -108,22 +135,23 @@ public:
     loop_sub_ = create_subscription<SoundLoop>(
       "/audio/loop", 10, [this](const SoundLoop & msg) {set_loop(msg);});
 
-    timer_ = create_wall_timer(50ms, [this] {update();});
+    timer_ = create_wall_timer(20ms, [this] {update();});
     if (use_sim_) {
       RCLCPP_INFO(get_logger(), "SIM mode: clips are only logged, each lasts %.1f s", sim_clip_sec_);
     } else {
       RCLCPP_INFO(
         get_logger(), "mpv mode: %zu mapped clips, media_dir '%s'", library_.mapped_count(),
         media_dir.c_str());
+      start_screen();
+      start_voice();
+      warm_up();
     }
   }
 
   ~ClipPlayerNode() override
   {
-    // Ask every mpv to quit together, then wait; ~MediaProcess kills any that are left.
-    if (current_ && current_->process) {
-      current_->process->stop();
-    }
+    // Ask every loop's mpv to quit together, then wait; ~MediaProcess kills any that are left.
+    // The two sessions are killed when they are destroyed.
     for (auto & [id, loop] : loops_) {
       if (loop.process) {
         loop.process->stop();
@@ -131,7 +159,7 @@ public:
     }
     const auto deadline = std::chrono::steady_clock::now() + 500ms;
     auto all_done = [this] {
-        bool done = !current_ || !current_->process || current_->process->poll();
+        bool done = true;
         for (auto & [id, loop] : loops_) {
           done = (!loop.process || loop.process->poll()) && done;
         }
@@ -146,15 +174,40 @@ public:
   }
 
 private:
+  enum class Kind { VIDEO, IMAGE, AUDIO };
+  enum class Channel { SCREEN, VOICE };
+
+  // What a file shows, from its extension: a picture stays up, audio has no window.
+  static Kind kind_of(const std::string & path)
+  {
+    std::string ext = std::filesystem::path(path).extension().string();
+    std::transform(
+      ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {return std::tolower(c);});
+    if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".webp") {
+      return Kind::IMAGE;
+    }
+    if (ext == ".mp3" || ext == ".wav" || ext == ".ogg" || ext == ".flac" || ext == ".m4a") {
+      return Kind::AUDIO;
+    }
+    return Kind::VIDEO;
+  }
+
   struct Clip
   {
+    Kind kind = Kind::VIDEO;
+    Channel channel = Channel::SCREEN;
+    int token = -1;     // names this clip's load in its MpvSession (mpv mode)
+    std::string path;
     std::shared_ptr<GoalHandle> goal;
     std::string id;
     bool loop = false;
     rclcpp::Time started;
     double last_feedback_sec = 0.0;
-    std::unique_ptr<MediaProcess> process;  // mpv mode only
-    bool failed = false;                    // could not start: report from update()
+    bool failed = false;   // could not start: report from update()
+    bool ended = false;    // mpv says it finished (or failed): report from update()
+    rclcpp::Time ended_at;  // when mpv said so (a natural end is reported audio_tail_sec later)
+    uint8_t end_status = PlayClip::Result::STATUS_COMPLETED;
+    bool reported_up = false;
   };
 
   struct Loop
@@ -165,14 +218,97 @@ private:
 
   const char * tag() const {return use_sim_ ? "[SIM]" : "[mpv]";}
 
+  // ---------------------------------------------------------------- the two sessions
+
+  std::string socket_path(const char * which) const
+  {
+    return ipc_dir_ + "/fun_" + std::to_string(getpid()) + "_" + which + ".sock";
+  }
+
+  void start_screen()
+  {
+    const std::string socket = socket_path("screen");
+    Strings cmd = base_command();
+    cmd.insert(
+      cmd.end(), {"--idle=yes", "--force-window=yes", "--keep-open=yes", "--input-vo-keyboard=no",
+        "--osd-level=0", "--script-opts=osc-visibility=never", "--cursor-autohide=always",
+        "--image-display-duration=inf", "--input-ipc-server=" + socket});
+    cmd.insert(cmd.end(), mpv_args_.begin(), mpv_args_.end());
+    cmd.insert(cmd.end(), clip_args_.begin(), clip_args_.end());
+    std::string error;
+    screen_ = MpvSession::start(cmd, socket, true, error);
+    if (screen_) {
+      screen_->set_video_fps(clip_fps_);  // videos only; pictures stay as they are
+    }
+    if (!screen_) {
+      RCLCPP_ERROR(get_logger(), "[mpv] cannot start the screen player: %s", error.c_str());
+    }
+  }
+
+  void start_voice()
+  {
+    const std::string socket = socket_path("voice");
+    Strings cmd = base_command();
+    cmd.insert(
+      cmd.end(), {"--idle=yes", "--no-video", "--force-window=no", "--keep-open=no",
+        // Silence while idle keeps the USB adapter awake when mpv talks to ALSA directly.
+        // Through PipeWire it does nothing: mpv closes its stream when a clip ends. There,
+        // scripts/wireplumber/51-usb-audio-no-suspend.conf keeps the adapter awake instead.
+        "--audio-stream-silence=yes", "--input-ipc-server=" + socket});
+    cmd.insert(cmd.end(), mpv_args_.begin(), mpv_args_.end());
+    std::string error;
+    voice_ = MpvSession::start(cmd, socket, false, error);
+    if (!voice_) {
+      RCLCPP_ERROR(get_logger(), "[mpv] cannot start the sound player: %s", error.c_str());
+    }
+  }
+
+  // The session for a channel, started again if it is not running.
+  MpvSession * session(Channel channel)
+  {
+    auto & s = channel == Channel::SCREEN ? screen_ : voice_;
+    if (!s) {
+      if (channel == Channel::SCREEN) {
+        start_screen();
+      } else {
+        start_voice();
+      }
+    }
+    return s.get();
+  }
+
+  // Preload: ask the OS to read every clip into memory, and make each mpv set up its output
+  // once, now, so the first real clip is as fast as the rest.
+  void warm_up()
+  {
+    std::string video, audio;
+    for (const auto & path : library_.all_files()) {
+#ifdef __linux__
+      const int fd = open(path.c_str(), O_RDONLY);
+      if (fd >= 0) {
+        posix_fadvise(fd, 0, 0, POSIX_FADV_WILLNEED);
+        close(fd);
+      }
+#endif
+      const Kind kind = kind_of(path);
+      if (kind == Kind::VIDEO && video.empty()) {
+        video = path;
+      } else if (kind == Kind::AUDIO && audio.empty()) {
+        audio = path;
+      }
+    }
+    if (screen_ && !video.empty()) {
+      screen_->prime(video);
+    }
+    if (voice_ && !audio.empty()) {
+      voice_->prime(audio);
+    }
+  }
+
+  // ---------------------------------------------------------------- starting clips
+
   void start(const std::shared_ptr<GoalHandle> goal)
   {
-    if (current_ && current_->goal->is_active()) {
-      RCLCPP_INFO(get_logger(), "%s interrupted: %s", tag(), current_->id.c_str());
-      current_->goal->abort(result(PlayClip::Result::STATUS_CANCELED));
-    }
-    retire_current();
-
     Clip clip;
     clip.goal = goal;
     clip.id = goal->get_goal()->clip_id;
@@ -184,68 +320,208 @@ private:
       RCLCPP_INFO(get_logger(), "[SIM] playing: %s%s", clip.id.c_str(), looping);
     } else {
       const auto file = library_.find(clip.id);
-      std::string error = file.error;
-      if (file.found()) {
-        clip.process = MediaProcess::start(clip_command(file.path, clip.loop), "", error);
-      }
-      if (clip.process) {
-        RCLCPP_INFO(
-          get_logger(), "[mpv] playing: %s%s (%s)", clip.id.c_str(), looping, file.path.c_str());
-      } else {
-        RCLCPP_ERROR(get_logger(), "[mpv] cannot play %s: %s", clip.id.c_str(), error.c_str());
+      if (!file.found()) {
+        RCLCPP_ERROR(get_logger(), "[mpv] cannot play %s: %s", clip.id.c_str(), file.error.c_str());
         clip.failed = true;  // finish it from update(), not from inside the accept callback
+      } else {
+        clip.kind = kind_of(file.path);
+        clip.channel = clip.kind == Kind::AUDIO ? Channel::VOICE : Channel::SCREEN;
+        clip.path = file.path;
+        if (MpvSession * s = session(clip.channel)) {
+          clip.token = s->load(file.path, clip.loop);
+          RCLCPP_INFO(
+            get_logger(), "[mpv] playing: %s%s (%s)", clip.id.c_str(), looping, file.path.c_str());
+        } else {
+          RCLCPP_ERROR(get_logger(), "[mpv] cannot play %s: no player", clip.id.c_str());
+          clip.failed = true;
+        }
       }
     }
-    current_ = std::move(clip);
+
+    // The new clip is already loading. Now the old ones end.
+    bool screen_stopped = false;
+    if (clip.kind == Kind::IMAGE) {
+      // A picture replaces everything: the clip playing and any older picture.
+      end_old(current_, clip, screen_stopped);
+      end_old(backdrop_, clip, screen_stopped);
+      backdrop_rules_.picture_started(clip.path, !clip.failed);
+      backdrop_ = std::move(clip);
+    } else {
+      end_old(current_, clip, screen_stopped);
+      if (clip.kind == Kind::VIDEO && clip.loop) {
+        end_old(backdrop_, clip, screen_stopped);  // an idle animation takes over the screen
+        backdrop_rules_.idle_loop_started();
+      }
+      current_ = std::move(clip);
+      if (screen_stopped) {
+        apply(backdrop_rules_.video_gone());  // a sound replaced a video: the picture comes back
+      }
+    }
   }
 
-  // Finish, cancel or send feedback for the clip that is playing; look after the loops.
+  // The goal in `slot` ends because `next` took over. `next` was loaded already: if it is on
+  // the same session it has replaced the old file by itself, otherwise the old one is stopped.
+  void end_old(std::optional<Clip> & slot, const Clip & next, bool & screen_stopped)
+  {
+    if (!slot) {
+      return;
+    }
+    if (slot->goal->is_active()) {
+      RCLCPP_INFO(get_logger(), "%s interrupted: %s", tag(), slot->id.c_str());
+      slot->goal->abort(result(PlayClip::Result::STATUS_CANCELED));
+    }
+    if (!use_sim_ && !slot->failed && !slot->ended) {
+      const bool replaced_by_load = next.token >= 0 && next.channel == slot->channel;
+      if (!replaced_by_load) {
+        if (slot->channel == Channel::SCREEN) {
+          if (screen_) {
+            screen_->stop();
+          }
+          screen_stopped = true;
+        } else if (voice_) {
+          voice_->stop();
+        }
+      }
+    }
+    slot.reset();
+  }
+
+  // Do what the backdrop rules say: bring the picture back, or blank the screen.
+  void apply(const Backdrop::Step & step)
+  {
+    if (use_sim_ || !screen_) {
+      return;
+    }
+    if (step.show_picture && backdrop_) {
+      backdrop_->token = screen_->load(backdrop_rules_.path(), false);
+      backdrop_->reported_up = false;
+    }
+    if (step.blank_screen) {
+      screen_->stop();
+    }
+  }
+
+  // ---------------------------------------------------------------- the 20 ms tick
+
   void update()
   {
     reap_stopped();
     check_loops();
-    if (!current_) {
+    pump_sessions();
+    update_slot(current_);
+    update_slot(backdrop_);
+  }
+
+  void pump_sessions()
+  {
+    for (const Channel channel : {Channel::SCREEN, Channel::VOICE}) {
+      auto & s = channel == Channel::SCREEN ? screen_ : voice_;
+      if (!s) {
+        continue;
+      }
+      for (const auto & event : s->poll()) {
+        on_event(channel, event);
+      }
+      if (!s->alive()) {
+        RCLCPP_ERROR(
+          get_logger(), "[mpv] the %s player stopped (%s); it starts again with the next clip",
+          channel == Channel::SCREEN ? "screen" : "sound", s->exit_info().c_str());
+        for (auto * slot : {&current_, &backdrop_}) {
+          if (*slot && (*slot)->channel == channel) {
+            (*slot)->ended = true;
+            (*slot)->end_status = PlayClip::Result::STATUS_FAILED;
+          }
+        }
+        s.reset();
+      }
+    }
+  }
+
+  void on_event(Channel channel, const MpvSession::Event & event)
+  {
+    for (auto * slot : {&current_, &backdrop_}) {
+      if (!*slot || (*slot)->channel != channel || (*slot)->token != event.token) {
+        continue;
+      }
+      Clip & clip = **slot;
+      if (event.type == MpvSession::Event::Type::PLAYING) {
+        if (!clip.reported_up) {
+          clip.reported_up = true;
+          RCLCPP_INFO(
+            get_logger(), "[mpv] on screen / audible: %s (%.2f s after the request)",
+            clip.id.c_str(), (now() - clip.started).seconds());
+        }
+      } else {
+        clip.ended = true;
+        clip.ended_at = now();
+        if (event.reason == "eof") {
+          clip.end_status = PlayClip::Result::STATUS_COMPLETED;
+        } else {
+          clip.end_status = PlayClip::Result::STATUS_FAILED;
+          RCLCPP_ERROR(get_logger(), "[mpv] %s failed (%s)", clip.id.c_str(), event.reason.c_str());
+        }
+      }
       return;
     }
-    Clip & clip = *current_;
+  }
+
+  // Finish, cancel or send feedback for the clip in `slot`.
+  void update_slot(std::optional<Clip> & slot)
+  {
+    if (!slot) {
+      return;
+    }
+    Clip & clip = *slot;
 
     if (!clip.goal->is_active()) {
-      retire_current();
+      slot.reset();
       return;
     }
     if (clip.goal->is_canceling()) {
       RCLCPP_INFO(get_logger(), "%s stopped: %s", tag(), clip.id.c_str());
       clip.goal->canceled(result(PlayClip::Result::STATUS_CANCELED));
-      retire_current();
+      stop_for_cancel(slot);
+      slot.reset();
       return;
     }
     if (clip.failed) {
       clip.goal->abort(result(PlayClip::Result::STATUS_FAILED));
-      retire_current();
+      if (&slot == &backdrop_) {
+        backdrop_rules_.picture_gone();
+      }
+      slot.reset();
+      return;
+    }
+    if (clip.ended) {
+      if (clip.end_status == PlayClip::Result::STATUS_COMPLETED &&
+        (now() - clip.ended_at).seconds() < audio_tail_sec_)
+      {
+        return;  // its last sound is still on the way to the speaker
+      }
+      if (clip.end_status == PlayClip::Result::STATUS_COMPLETED) {
+        RCLCPP_INFO(get_logger(), "[mpv] finished: %s", clip.id.c_str());
+        clip.goal->succeed(result(PlayClip::Result::STATUS_COMPLETED));
+      } else {
+        clip.goal->abort(result(PlayClip::Result::STATUS_FAILED));
+      }
+      const bool video_ended = &slot == &current_ && clip.channel == Channel::SCREEN;
+      if (&slot == &backdrop_) {
+        backdrop_rules_.picture_gone();
+      }
+      slot.reset();
+      if (video_ended) {
+        apply(backdrop_rules_.video_gone());
+      }
       return;
     }
 
     const double elapsed = (now() - clip.started).seconds();
-    if (use_sim_) {
-      if (!clip.loop && elapsed >= sim_clip_sec_) {
-        RCLCPP_INFO(get_logger(), "[SIM] finished: %s", clip.id.c_str());
-        clip.goal->succeed(result(PlayClip::Result::STATUS_COMPLETED));
-        current_.reset();
-        return;
-      }
-    } else if (const auto exit = clip.process->poll()) {
-      if (exit->ok) {
-        RCLCPP_INFO(get_logger(), "[mpv] finished: %s", clip.id.c_str());
-        clip.goal->succeed(result(PlayClip::Result::STATUS_COMPLETED));
-      } else {
-        RCLCPP_ERROR(
-          get_logger(), "[mpv] %s stopped by itself (%s)", clip.id.c_str(), exit->how.c_str());
-        clip.goal->abort(result(PlayClip::Result::STATUS_FAILED));
-      }
-      current_.reset();
+    if (use_sim_ && !clip.loop && elapsed >= sim_clip_sec_) {
+      RCLCPP_INFO(get_logger(), "[SIM] finished: %s", clip.id.c_str());
+      clip.goal->succeed(result(PlayClip::Result::STATUS_COMPLETED));
+      slot.reset();
       return;
     }
-
     if (elapsed - clip.last_feedback_sec >= 0.5) {
       clip.last_feedback_sec = elapsed;
       auto feedback = std::make_shared<PlayClip::Feedback>();
@@ -254,14 +530,31 @@ private:
     }
   }
 
-  // Stop the current clip's mpv and forget the clip. Its goal must already be finished.
-  void retire_current()
+  // The brain canceled the clip in `slot` (a stop). Its goal is done; stop what it was playing.
+  void stop_for_cancel(std::optional<Clip> & slot)
   {
-    if (current_ && current_->process) {
-      retire(std::move(current_->process));
+    if (use_sim_) {
+      return;
     }
-    current_.reset();
+    const Clip & clip = *slot;
+    if (clip.channel == Channel::VOICE) {
+      if (voice_) {
+        voice_->stop();
+      }
+      return;
+    }
+    if (&slot == &current_) {
+      if (screen_) {
+        screen_->stop();
+      }
+      apply(backdrop_rules_.video_gone());  // the picture under the video comes back
+    } else {
+      // Nothing playing over the picture: the screen goes black.
+      apply(backdrop_rules_.picture_canceled(current_ && current_->channel == Channel::SCREEN));
+    }
   }
+
+  // ---------------------------------------------------------------- sound loops
 
   // Ask a process to quit. Its exit is only reaped, never reported to anyone.
   void retire(std::unique_ptr<MediaProcess> process)
@@ -361,30 +654,15 @@ private:
   Strings base_command() const
   {
     return {mpv_path_, "--no-config", "--input-terminal=no", "--no-input-default-bindings",
-      "--msg-level=all=error", "--idle=no", "--keep-open=no", "--audio-display=no"};
-  }
-
-  Strings clip_command(const std::string & path, bool loop) const
-  {
-    Strings cmd = base_command();
-    cmd.insert(
-      cmd.end(), {"--input-vo-keyboard=no", "--osd-level=0", "--no-osc",
-        "--cursor-autohide=always", "--force-window=no"});
-    if (loop) {
-      cmd.push_back("--loop-file=inf");
-    }
-    cmd.insert(cmd.end(), mpv_args_.begin(), mpv_args_.end());
-    cmd.insert(cmd.end(), clip_args_.begin(), clip_args_.end());
-    cmd.insert(cmd.end(), {"--", path});
-    return cmd;
+      "--msg-level=all=error", "--audio-display=no"};
   }
 
   Strings loop_command(const std::string & path, double volume, const std::string & socket) const
   {
     Strings cmd = base_command();
     cmd.insert(
-      cmd.end(), {"--no-video", "--loop-file=inf", "--volume=" + fun_hardware::format_volume(volume),
-        "--input-ipc-server=" + socket});
+      cmd.end(), {"--idle=no", "--keep-open=no", "--no-video", "--loop-file=inf",
+        "--volume=" + fun_hardware::format_volume(volume), "--input-ipc-server=" + socket});
     cmd.insert(cmd.end(), mpv_args_.begin(), mpv_args_.end());
     cmd.insert(cmd.end(), loop_args_.begin(), loop_args_.end());
     cmd.insert(cmd.end(), {"--", path});
@@ -404,15 +682,21 @@ private:
   double sim_clip_sec_;
   std::string mpv_path_;
   Strings mpv_args_, clip_args_, loop_args_;
+  int clip_fps_ = 10;
+  double audio_tail_sec_ = 0.15;
   std::string ipc_dir_;
   ClipLibrary library_;
 
   rclcpp_action::Server<PlayClip>::SharedPtr server_;
-  std::optional<Clip> current_;
+  std::unique_ptr<MpvSession> screen_;   // videos and pictures (mpv mode)
+  std::unique_ptr<MpvSession> voice_;    // sounds (mpv mode)
+  std::optional<Clip> current_;   // the video or sound playing now
+  std::optional<Clip> backdrop_;  // the picture under it, if any
+  Backdrop backdrop_rules_;       // which picture to show again when the video on top ends
   std::map<std::string, Loop> loops_;
   std::map<std::string, rclcpp::Time> loop_retry_at_;  // failed loop -> earliest next try
   int loop_count_ = 0;
-  std::vector<std::unique_ptr<MediaProcess>> stopping_;  // replaced or stopped, not yet exited
+  std::vector<std::unique_ptr<MediaProcess>> stopping_;  // stopped loops, not yet exited
   rclcpp::Subscription<SoundLoop>::SharedPtr loop_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };

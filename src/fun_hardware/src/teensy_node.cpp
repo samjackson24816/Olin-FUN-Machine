@@ -1,10 +1,22 @@
 // teensy_node: connects ROS to the Teensy 4.1.
 //
 // The node has no logic of its own: it only translates between ROS and the serial lines.
+//
+// REAL OR SIMULATED, PER COMPONENT
+// Every input and output is a "component" (btn_3, hall_1, slider_0, key, lamp_0, strip, magnet,
+// motor_0, act_1, solenoid). Each one is either REAL or SIMULATED:
+//   real      inputs come from the Teensy, outputs go to the Teensy.
+//   simulated inputs come only from /teensy/sim_line (e.g. "HALL 1 0"), the Teensy's own
+//             readings of that component are ignored. Outputs are only logged ("[SIM] would send").
+// With use_sim:=true everything is simulated. With use_sim:=false everything is real, except the
+// components in the parameter sim_components (e.g. "hall_1,btn_5").
+// Change it while running:  ros2 topic pub --once /teensy/source std_msgs/msg/String "{data: 'hall_1 sim'}"
+// ("all sim" and "all real" work too). /teensy/sources lists the simulated ones once per second.
 
 #include <chrono>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -18,10 +30,10 @@
 #include "fun_interfaces/msg/strip_command.hpp"
 #include "fun_interfaces/msg/timed_run.hpp"
 #include "rclcpp/rclcpp.hpp"
-#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/empty.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "std_msgs/msg/u_int32.hpp"
+#include "std_msgs/msg/u_int8.hpp"
 
 using namespace std::chrono_literals;
 using fun_interfaces::msg::AnalogReading;
@@ -50,6 +62,30 @@ public:
     const int num_halls = declare_parameter<int>("num_halls", 2);
     const int num_lamps = declare_parameter<int>("num_lamps", 2);
     const int num_actuators = declare_parameter<int>("num_actuators", 2);
+    const std::string sim_components = declare_parameter<std::string>("sim_components", "");
+
+    // Every component that can be real or simulated.
+    for (int i = 0; i < num_buttons; i++) {components_.insert("btn_" + std::to_string(i));}
+    for (int i = 0; i < num_halls; i++) {components_.insert("hall_" + std::to_string(i));}
+    for (int i = 0; i < num_sliders; i++) {components_.insert("slider_" + std::to_string(i));}
+    for (int i = 0; i < num_lamps; i++) {components_.insert("lamp_" + std::to_string(i));}
+    for (int i = 0; i < num_actuators; i++) {components_.insert("act_" + std::to_string(i));}
+    for (const char * name : {"key", "strip", "magnet", "motor_0", "solenoid"}) {
+      components_.insert(name);
+    }
+    if (use_sim_) {
+      sim_ = components_;
+    } else {
+      std::istringstream list(sim_components);
+      std::string name;
+      while (std::getline(list, name, ',')) {
+        if (components_.count(name)) {
+          sim_.insert(name);
+        } else if (!name.empty()) {
+          RCLCPP_WARN(get_logger(), "sim_components: unknown component \"%s\"", name.c_str());
+        }
+      }
+    }
 
     // One publisher per input, named by its ID.
     // these variables are defined at the bottom
@@ -85,10 +121,11 @@ public:
         set_state("STRIP", "STRIP " + mode + rgb(cmd.r, cmd.g, cmd.b));
       });
 
-    // Lever electromagnet: true = on. Saved state, so it is resent after a reconnect.
-    magnet_sub_ = create_subscription<std_msgs::msg::Bool>(
-      "~/magnet", 10, [this](const std_msgs::msg::Bool & cmd) {
-        set_state("MAGNET", cmd.data ? "MAGNET 1" : "MAGNET 0");
+    // Lever electromagnet: hold level 0..255, 0 = off. Saved state, so it is resent after
+    // a reconnect.
+    magnet_sub_ = create_subscription<std_msgs::msg::UInt8>(
+      "~/magnet", 10, [this](const std_msgs::msg::UInt8 & cmd) {
+        set_state("MAGNET", "MAGNET " + std::to_string(cmd.data));
       });
 
     // One-time actions: sent right away and never saved, so a reconnect cannot repeat them.
@@ -113,14 +150,18 @@ public:
     stop_sub_ = create_subscription<std_msgs::msg::Empty>(
       "~/stop", 10, [this](const std_msgs::msg::Empty &) {stop();});
 
-    if (use_sim_) {
-      // Simulation: a ROS topic stands in for the Teensy's messages.
-      sim_line_sub_ = create_subscription<std_msgs::msg::String>(
-        "~/sim_line", 10, [this](const std_msgs::msg::String & msg) {handle_line(msg.data);});
-      RCLCPP_INFO(
-        get_logger(), "SIM mode: fake Teensy lines on %s/sim_line, e.g. \"SLIDER 0 900\"",
-        get_fully_qualified_name());
-    } else {
+    // A ROS topic stands in for the Teensy's lines, for the simulated components.
+    sim_line_sub_ = create_subscription<std_msgs::msg::String>(
+      "~/sim_line", 10, [this](const std_msgs::msg::String & msg) {handle_line(msg.data, true);});
+    source_sub_ = create_subscription<std_msgs::msg::String>(
+      "~/source", 10, [this](const std_msgs::msg::String & msg) {set_source(msg.data);});
+    sources_pub_ = create_publisher<std_msgs::msg::String>("~/sources", 10);
+    sources_timer_ = create_wall_timer(1s, [this] {publish_sources();});
+    RCLCPP_INFO(
+      get_logger(), "Fake Teensy lines on %s/sim_line, e.g. \"SLIDER 0 900\". Simulated: %s",
+      get_fully_qualified_name(), sim_list().c_str());
+
+    if (!use_sim_) {
       // Hardware: check the serial port for new lines 100 times per second.
       poll_timer_ = create_wall_timer(10ms, [this] {poll_serial();});
       RCLCPP_INFO(get_logger(), "HARDWARE mode: Teensy on %s", port_.c_str());
@@ -219,7 +260,7 @@ private:
   }
 
   // Handle one line from the Teensy (or from /teensy/sim_line).
-  void handle_line(const std::string & line)
+  void handle_line(const std::string & line, bool from_sim = false)
   {
     std::istringstream in(line);
     std::string kind;
@@ -227,17 +268,24 @@ private:
 
     // KEY and DONE have different fields from the other lines, so they are read separately.
     if (kind == "KEY") {
-      handle_key(in, line);
+      handle_key(in, line, from_sim);
       return;
     }
     if (kind == "DONE") {
-      handle_done(in, line);
+      handle_done(in, line, from_sim);
       return;
     }
 
     int id = -1;
     int value = -1;
     in >> id >> value;
+
+    const std::string component = kind == "BTN" ? "btn_" + std::to_string(id) :
+      kind == "SLIDER" ? "slider_" + std::to_string(id) :
+      kind == "HALL" ? "hall_" + std::to_string(id) : "";
+    if (components_.count(component) && !accepted(component, from_sim)) {
+      return;
+    }
 
     if (kind == "BTN" && valid(id, btn_pubs_.size()) && (value == 0 || value == 1)) {
       ButtonEvent event;
@@ -272,7 +320,7 @@ private:
   }
 
   // "KEY <key> <v>"
-  void handle_key(std::istringstream & in, const std::string & line)
+  void handle_key(std::istringstream & in, const std::string & line, bool from_sim)
   {
     std::string key;
     int value = -1;
@@ -281,6 +329,9 @@ private:
       (value != 0 && value != 1))
     {
       warn_unknown(line);
+      return;
+    }
+    if (!accepted("key", from_sim)) {
       return;
     }
     KeyEvent event;
@@ -292,7 +343,7 @@ private:
   }
 
   // "DONE <kind> <id>"
-  void handle_done(std::istringstream & in, const std::string & line)
+  void handle_done(std::istringstream & in, const std::string & line, bool from_sim)
   {
     std::string what;
     int id = -1;
@@ -301,6 +352,11 @@ private:
       ((what == "MOTOR" || what == "SOLENOID") && id == 0);
     if (!ok) {
       warn_unknown(line);
+      return;
+    }
+    const std::string component =
+      what == "ACT" ? "act_" + std::to_string(id) : what == "MOTOR" ? "motor_0" : "solenoid";
+    if (!accepted(component, from_sim)) {
       return;
     }
     RunDone done;
@@ -329,10 +385,86 @@ private:
     return msg;
   }
 
-  // Send one command line to the Teensy (in SIM mode: only log it).
+  // Which component a command line belongs to ("" = none: STOP, SNAPSHOT, ...).
+  static std::string output_component(const std::string & line)
+  {
+    std::istringstream in(line);
+    std::string kind;
+    int id = 0;
+    in >> kind >> id;
+    if (kind == "LAMP" || kind == "LAMPPULSE") {return "lamp_" + std::to_string(id);}
+    if (kind == "ACT") {return "act_" + std::to_string(id);}
+    if (kind == "MOTOR") {return "motor_0";}
+    if (kind == "STRIP") {return "strip";}
+    if (kind == "MAGNET") {return "magnet";}
+    if (kind == "SOLENOID") {return "solenoid";}
+    return "";
+  }
+
+  std::string sim_list() const
+  {
+    std::string list;
+    for (const std::string & name : sim_) {
+      list += (list.empty() ? "" : ",") + name;
+    }
+    return list;
+  }
+
+  void publish_sources()
+  {
+    std_msgs::msg::String msg;
+    msg.data = sim_list();
+    sources_pub_->publish(msg);
+  }
+
+  // "hall_1 sim", "hall_1 real", "all sim", "all real".
+  void set_source(const std::string & text)
+  {
+    std::istringstream in(text);
+    std::string name, mode;
+    in >> name >> mode;
+    if ((mode != "sim" && mode != "real") || (name != "all" && !components_.count(name))) {
+      RCLCPP_WARN(
+        get_logger(), "source: expected \"<component> sim|real\", got \"%s\"", text.c_str());
+      return;
+    }
+    const std::set<std::string> chosen = name == "all" ? components_ : std::set<std::string>{name};
+    for (const std::string & component : chosen) {
+      if (mode == "sim") {
+        sim_.insert(component);
+      } else {
+        sim_.erase(component);
+        // An output that goes back to the machine gets its saved setting again.
+        for (const auto & [output, line] : state_) {
+          if (output_component(line) == component) {
+            send(line);
+          }
+        }
+      }
+    }
+    RCLCPP_INFO(get_logger(), "%s is now %s", name.c_str(), mode == "sim" ? "SIMULATED" : "REAL");
+    publish_sources();
+  }
+
+  // Inputs only: a line from the Teensy is dropped for a simulated component, and a line from
+  // /teensy/sim_line is dropped for a real one.
+  bool accepted(const std::string & component, bool from_sim)
+  {
+    if ((sim_.count(component) > 0) == from_sim) {
+      return true;
+    }
+    RCLCPP_DEBUG(
+      get_logger(), "Ignored %s line for %s component %s", from_sim ? "simulated" : "Teensy",
+      from_sim ? "a real" : "a simulated", component.c_str());
+    return false;
+  }
+
+  // Send one command line to the Teensy (for a simulated component: only log it).
   void send(const std::string & line)
   {
-    if (use_sim_) {
+    const std::string component = output_component(line);
+    const bool simulated = component.empty() ? use_sim_ : sim_.count(component) > 0;
+    if (simulated) {
       RCLCPP_INFO(get_logger(), "[SIM] would send to Teensy: %s", line.c_str());
     } else if (!serial_.write_line(line)) {
       // Saved settings are resent when the Teensy connects. One-time actions are dropped.
@@ -341,9 +473,11 @@ private:
   }
 
   // Member variables (can be used by all functions)
-  static constexpr int PROTOCOL_VERSION = 4;
+  static constexpr int PROTOCOL_VERSION = 5;
 
   bool use_sim_;
+  std::set<std::string> components_;  // every component
+  std::set<std::string> sim_;         // the simulated ones
   std::string port_;
   fun_hardware::SerialPort serial_;
   std::chrono::steady_clock::time_point last_connect_try_{};
@@ -356,13 +490,16 @@ private:
   rclcpp::Publisher<RunDone>::SharedPtr done_pub_;
   std::vector<rclcpp::Subscription<LampCommand>::SharedPtr> lamp_subs_;
   rclcpp::Subscription<StripCommand>::SharedPtr strip_sub_;
-  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr magnet_sub_;
+  rclcpp::Subscription<std_msgs::msg::UInt8>::SharedPtr magnet_sub_;
   rclcpp::Subscription<TimedRun>::SharedPtr motor_sub_;
   std::vector<rclcpp::Subscription<TimedRun>::SharedPtr> act_subs_;
   rclcpp::Subscription<std_msgs::msg::UInt32>::SharedPtr solenoid_sub_;
   rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr stop_sub_;
   rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr snapshot_sub_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sim_line_sub_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr source_sub_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr sources_pub_;
+  rclcpp::TimerBase::SharedPtr sources_timer_;
   rclcpp::TimerBase::SharedPtr poll_timer_;
 };
 

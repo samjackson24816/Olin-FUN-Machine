@@ -10,9 +10,14 @@
 #   tools/dashboard/run_pi.sh --attach    only the dashboard (the stack is already running)
 #
 # Options:
+#   --scene NAME first scene (with --brain), e.g. big_problem
+#   --sim LIST   components to simulate from the start, e.g. hall_1,btn_5 (switch them on the page)
 #   --no-build   skip the build
-#   --no-open    do not open the browser
-#   --host ADDR  listen on ADDR instead of this computer only. 0.0.0.0 = every network.
+#   --open       open the page in a browser on the Pi's monitor (off by default: it would cover the
+#                videos, and the page is normally viewed from another computer)
+#   --host ADDR  listen on ADDR. Default 0.0.0.0 = every network the Pi is on, so open
+#                http://<pi-ip>:8765 from your computer.
+#   --local      listen on this computer only (use an SSH tunnel to reach it)
 #                WARNING: anyone on that network can then drive the hardware, no password.
 #
 # It does not update the code ("git pull") or upload Teensy firmware.
@@ -21,10 +26,12 @@ set -eo pipefail   # no "set -u": the ROS setup files do not work with it
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-HOST=127.0.0.1
+HOST=0.0.0.0
 MODE=teensy
 BUILD=1
-OPEN=1
+OPEN=0
+SCENE=
+SIM=
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -33,8 +40,13 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --brain) MODE=brain ;;
     --attach) MODE=attach; BUILD=0 ;;
+    --scene) [ -n "${2:-}" ] || die "--scene needs a name"
+             SCENE="$2"; shift ;;
+    --sim) SIM="${2:-}"; shift ;;
     --no-build) BUILD=0 ;;
+    --open) OPEN=1 ;;
     --no-open) OPEN=0 ;;
+    --local) HOST=127.0.0.1 ;;
     --host) [ -n "${2:-}" ] || die "--host needs an address, e.g. --host 0.0.0.0"
             HOST="$2"; shift ;;
     --host=*) HOST="${1#--host=}" ;;
@@ -54,6 +66,13 @@ URL="http://$PROBE:8765"
 
 cd "$REPO"
 export PATH="$HOME/.local/bin:$HOME/.pixi/bin:$PATH"
+
+# Started over SSH there is no desktop session: point the programs at the Pi's screen and sound
+# (mpv needs the Wayland socket, and audio needs the user's PipeWire socket).
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
+  export WAYLAND_DISPLAY=wayland-0
+fi
 command -v pixi >/dev/null || die "pixi was not found. Is this the Pi? (On a Mac use run_sim.sh.)"
 
 dashboard_up() { (exec 3<>"/dev/tcp/$PROBE/8765") 2>/dev/null; }
@@ -93,6 +112,14 @@ else
 fi
 if dashboard_up; then
   die "another program is using port 8765. Find it with: sudo ss -ltnp | grep 8765"
+fi
+
+# Options with an empty value are rejected by ROS, so they are only passed when set.
+SIM_PARAM=()
+SIM_ARG=()
+if [ -n "$SIM" ]; then
+  SIM_PARAM=(-p "sim_components:=$SIM")
+  SIM_ARG=("sim_components:=$SIM")
 fi
 
 TEENSY=""
@@ -173,7 +200,7 @@ start() {
 case "$MODE" in
   teensy)
     start ros2 run fun_hardware teensy_node --ros-args -r __node:=teensy \
-      -p use_sim:=false -p "port:=$TEENSY"
+      -p use_sim:=false -p "port:=$TEENSY" "${SIM_PARAM[@]}"
     start ros2 run fun_hardware clip_player_node --ros-args -r __node:=clip_player
     # Button NeoPixels on GPIO21. Needs root: the sudoers rule from `pixi run setup-pi`
     # allows exactly this path without a password.
@@ -186,7 +213,11 @@ case "$MODE" in
     fi
     ;;
   brain)
-    start ros2 launch fun_bringup scenes.launch.xml use_sim:=false "port:=$TEENSY"
+    SCENE_ARG=()
+    if [ -n "$SCENE" ]; then SCENE_ARG=("start_scene:=$SCENE"); fi
+    # The same script "pixi run deploy" uses, so the machine starts exactly as it does without
+    # the dashboard.
+    start "$REPO/scripts/run_show.sh" "$TEENSY" "${SIM_ARG[@]}" "${SCENE_ARG[@]}"
     ;;
 esac
 start python3 "$HERE/server.py" --host "$HOST"

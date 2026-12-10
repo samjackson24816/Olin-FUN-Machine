@@ -66,7 +66,5 @@ fi
 
 pause "Clear moving parts and turn 12 V on if needed."
 
-# ROS setup does not work with 'set -u', so use a new shell.
-exec pixi run --frozen bash -c \
-  'source install/setup.bash && exec ros2 launch fun_bringup scenes.launch.xml "$@"' \
-  launch use_sim:=false "port:=$PORT" "${LAUNCH_ARGS[@]}"
+# The launch command is shared with tools/dashboard/run_pi.sh --brain.
+exec scripts/run_show.sh "$PORT" "${LAUNCH_ARGS[@]}"

@@ -11,6 +11,11 @@ namespace fun_core
 
 enum class StripMode {SOLID, CHASE};
 
+// What the LED matrix does with text wider than the panel (MatrixCommand.msg has the details).
+//   SCROLL: scrolls it.  FIT: wraps and shrinks it to show it all at once.
+//   TAIL:   for typing; shows the end, so each new character pushes the others along.
+enum class MatrixLayout {SCROLL, FIT, TAIL};
+
 class Hardware
 {
 public:
@@ -19,10 +24,9 @@ public:
   virtual double now_sec() = 0;
   virtual rclcpp::Logger logger() = 0;
 
-  // Start a clip, replacing the one playing now. Call `ended`once when this clip
-  // stops for any reason finished, failed, canceled, replaced, or the player is missing
-  // It can be called from inside play_clip()
-
+  // Start a clip, replacing the one playing now. Call `ended` once when this clip stops for
+  // any reason: finished, failed, canceled, replaced, or the player is missing.
+  // It may be called from inside play_clip().
   virtual void play_clip(const std::string & clip_id, bool loop, std::function<void()> ended) = 0;
   virtual void stop_clip() = 0;
   virtual void sound_loop(const std::string & clip_id, float volume) = 0;
@@ -32,7 +36,7 @@ public:
   virtual void strip(int r, int g, int b, StripMode mode) = 0;
 
   // r g b = 0 0 0: matrix_node's default colour.
-  virtual void matrix_text(const std::string & text, int r, int g, int b) = 0;
+  virtual void matrix_text(const std::string & text, int r, int g, int b, MatrixLayout layout) = 0;
   virtual void matrix_countdown(double seconds_left, int r, int g, int b) = 0;
   virtual void matrix_off() = 0;
 

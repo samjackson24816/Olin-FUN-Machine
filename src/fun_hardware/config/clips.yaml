@@ -1,0 +1,194 @@
+# The real clip list: clip ID (what the scenes ask for) -> file under media_dir.
+# media_dir is the clipped_footage folder; the launch file sets it (arg media_dir).
+#
+# A list means several takes of the same line: one is picked at random each time, never the
+# same one twice in a row. Clip IDs that are not listed fall back to <media_dir>/<clip_id>.mp4,
+# .mp3 or .wav.
+#
+# Keep this in step with the clip IDs at the top of each scene's .cpp file.
+clip_player:
+  ros__parameters:
+    clips:
+      # --- Sliders ---
+      sliders_background: "sliders/static background.png"   # stays up behind the whole scene
+      sliders_intro:
+        - sliders/you_havent_been_helpful_1.mp4
+        - sliders/you_havent_been_helpful_2.mp4
+      sliders_nooo: sliders/no_mid_loop.mp3          # loops; the _low and _high versions are spare
+      sliders_yesss: sliders/yes_mid_loop.mp3        # loops; the _low and _high versions are spare
+      sfx_ding: sliders/success_sound.mp3
+      sliders_cancelled: sliders/self_destruct_cancelled.mp3
+      sliders_character_returns:
+        - sliders/I_think_I_figured_out_1.mp4
+        - sliders/I_think_I_figured_out_2.mp4
+        - sliders/I_think_I_figured_out_3.mp4
+      sliders_sad_idle: sliders/idle_sad.mp4
+      # --- Press the Button (audio only) ---
+      pb_help_power:
+        - press_the_button/can-you-help-power_1.m4a
+        - press_the_button/can-you-help-power_2.m4a
+      pb_press_red:
+        - press_the_button/press_red_button_1.m4a
+        - press_the_button/press_red_button_2.m4a
+      pb_do_not_press:
+        - press_the_button/it_may_say_do_not_press_1.m4a
+        - press_the_button/it_may_say_do_not_press_2_2026-12-03_20_54_34.m4a
+        - press_the_button/it_may_say_do_not_press_3.m4a
+      pb_dont_leave:
+        - press_the_button/dont_leave_1.m4a
+        - press_the_button/dont_leave_2.m4a
+      pb_nudge_just_click:
+        - press_the_button/just_click_it_1.m4a
+        - press_the_button/just_click_it_2.m4a
+      pb_nudge_right_there:
+        - press_the_button/its_right_there_1.m4a
+        - press_the_button/its_right_there_2.m4a
+      pb_nudge_click_click:
+        - press_the_button/click_click_1.m4a
+        - press_the_button/click_click_2.m4a
+      pb_nudge_calling_name: press_the_button/button_calling_your_name.m4a
+      pb_nudge_cant_miss: press_the_button/big_button_cant_miss_it.m4a
+
+      # --- Startup Sequence ---
+      startup_alarm:                       # loops until the thank-you line replaces it
+        - startup_sequence/alarm_sound_DEMO_1.mp3
+        - startup_sequence/alarm_sound_DEMO_2.mp3
+        - startup_sequence/alarm_sound_DEMO_3.mp3
+      startup_thanks:
+        - startup_sequence/hooray_you_actually_did_it_1.mp4
+        - startup_sequence/hooray_you_actually_did_it_2.mp4
+      bp_alarm_you:
+        - a_big_problem/I_dont_mean_to_alarm_you_1.mp4
+        - a_big_problem/I_dont_mean_to_alarm_you_2.mp4
+        - a_big_problem/I_dont_mean_to_alarm_you_3.mp4
+      bp_fixing: a_big_problem/let_me_try_fixing_it.mp4
+      bp_try_lever:
+        - a_big_problem/ahh_try_the_lever_1.mp4
+        - a_big_problem/ahh_try_the_lever_2.mp4
+      bp_idle: a_big_problem/idle_waiting_lever.mp4
+      bp_nudge_ahem:
+        - a_big_problem/ahem_lever_1.mp4
+        - a_big_problem/ahem_lever_2.mp4
+        - a_big_problem/ahem_lever_3.mp4
+      bp_nudge_bop: a_big_problem/you_ever_use_a_bop_it.mp4
+
+      # --- AUGHHH ---
+      ah_put_it_back:
+        - aughhh/put_it_back_1.mp4
+        - aughhh/put_it_back_2.mp4
+      ah_idle: aughhh/pain_idle.mov                  # loops
+      ah_nudge_why:
+        - aughhh/Why_did_you_do_that_1.mp4
+        - aughhh/Why_did_you_do_that_2.mp4
+      ah_nudge_put_back_on:
+        - aughhh/put_it_back_on_1.mp4
+        - aughhh/put_it_back_on_2.mp4
+        - aughhh/put_it_back_on_3.mp4
+        - aughhh/put_it_back_on_4.mp4
+      ah_thanks: aughhh/thanks.mp4
+      ah_forget:
+        - aughhh/forget_about_the_lever_1.mp4
+        - aughhh/forget_about_the_lever_2.mp4
+
+      # --- Dollar Eater ---
+      de_ask:
+        - dollar_eater/do_you_have_a_dollar_1.mp4
+        - dollar_eater/do_you_have_a_dollar_2.mp4
+        - dollar_eater/do_you_have_a_dollar_3.mp4
+      de_nudge_broke_lever:
+        - dollar_eater/I_mean_you_did_break_the_lever_1.mp4
+        - dollar_eater/I_mean_you_did_break_the_lever_2.mp4
+      de_no_weak:
+        - dollar_eater/no_weak_1.mp4
+        - dollar_eater/no_weak_2.mp4
+      de_yes_saved:
+        - dollar_eater/thank_goodness_1.mp4
+        - dollar_eater/thank_goodness_2.mp4
+      de_put_in_slot: dollar_eater/can_you_put_dollar_into_slot.mp4
+      de_idle: dollar_eater/idle_animation_dollar.mp4   # loops
+      de_nudge_fives_tens:
+        - dollar_eater/I_also_take_tens_1.mp4
+        - dollar_eater/I_also_take_tens_2.mp4
+      de_shame:
+        - dollar_eater/huh_shame_left.mp4
+        - dollar_eater/huh_shame_right_1.mp4
+        - dollar_eater/huh_shame_right_2.mp4
+      sfx_rejected: dollar_eater/dollar_reject_sound.mp3
+      # sfx_processing: no sound file yet (add it here when recorded)
+
+      # --- Lil' Jokes ---
+      lj_bonus_content:  # "We made strides... bonus content" (he walks off screen)
+        - lil_jokes/we_made_strides_bonus_content_1.mp4
+        - lil_jokes/we_made_strides_bonus_content_2.mp4
+      lj_background: "sliders/static background.png"  # empty screen while he is away
+      lj_no_more:  # he comes back: "no more content"
+        - lil_jokes/no_more_content_1.mp4
+        - lil_jokes/no_more_content_2.mp4
+      # lil_jokes/idle_waiting.mp4 is spare: the screen goes black after "no more content"
+
+      # --- Reconciliation (docs/Keypad scene favorite number — behavior spec.md.pdf) ---
+      rc_start_sound: reconciliation/start_sound.mp3
+      rc_intro:  # "Ah, you're right. Let's start over. What's your favorite number?"
+        - reconciliation/your_right_lets_start_over_1.mp4
+        - reconciliation/your_right_lets_start_over_2.mp4
+      rc_idle: reconciliation/idle_waiting_keypad.mp4  # silent, loops
+      rc_opener:  # "No way! My favorite number is also..."
+        - reconciliation/no_way_my_favorite_number_1.mp4
+        - reconciliation/no_way_my_favorite_number_2.mp4
+      rc_hint_keypad:  # "Keypad."
+        - reconciliation/keypad_hint_1.mp4
+        - reconciliation/keypad_hint_3.mp4
+      rc_hint_type_it: reconciliation/keypad_hint_2.mp4  # "Keypad. Type it in the keypad." (the longest take)
+      rc_hint_loud: reconciliation/keypad_hint_loud.mp4
+      rc_not_subtle: reconciliation/not_subtle_sorry.mp4
+      rc_still_typing: reconciliation/still_typing.mp4
+      rc_not_zero: reconciliation/letters_symbols_special_cases/NOT_zero.mp4  # "Zero. My favorite number is not zero."
+      rc_sixty_four:  # "Sixty-four!" (shouted)
+        - reconciliation/letters_symbols_special_cases/sixty_four_1.mp4
+        - reconciliation/letters_symbols_special_cases/sixty_four_2.mp4
+      # Number words: rc_ + a word from read_number() (src/fun_core/src/number_words.cpp)
+      rc_zero: reconciliation/numbers/zero.mp4
+      rc_one: reconciliation/numbers/one.mp4
+      rc_two: reconciliation/numbers/two.mp4
+      rc_three: reconciliation/numbers/three.mp4
+      rc_four:
+        - reconciliation/numbers/four_1.mp4
+        - reconciliation/numbers/four_2.mp4
+      rc_five: reconciliation/numbers/five.mp4
+      rc_six: reconciliation/numbers/six.mp4
+      rc_seven: reconciliation/numbers/seven.mp4
+      rc_eight: reconciliation/numbers/eight.mp4
+      rc_nine: reconciliation/numbers/nine.mp4
+      rc_ten: reconciliation/numbers/ten.mp4
+      rc_eleven: reconciliation/numbers/eleven.mp4
+      rc_twelve: reconciliation/numbers/twelve.mp4
+      rc_thirteen: reconciliation/numbers/thirteen.mp4
+      rc_fourteen: reconciliation/numbers/fourteen.mp4
+      rc_fifteen: reconciliation/numbers/fifteen.mp4
+      rc_sixteen: reconciliation/numbers/sixteen.mp4
+      rc_seventeen: reconciliation/numbers/seventeen.mp4
+      rc_eighteen: reconciliation/numbers/eighteen.mp4
+      rc_nineteen: reconciliation/numbers/nineteen.mp4
+      rc_twenty: reconciliation/numbers/twenty.mp4
+      rc_thirty: reconciliation/numbers/thirty.mp4
+      rc_forty: reconciliation/numbers/forty.mp4
+      rc_fifty: reconciliation/numbers/fifty.mp4
+      rc_sixty: reconciliation/numbers/sixty.mp4
+      rc_seventy: reconciliation/numbers/seventy.mp4
+      rc_eighty: reconciliation/numbers/eighty.mp4
+      rc_ninety: reconciliation/numbers/ninety.mp4
+      rc_hundred: reconciliation/numbers/hundred.mp4
+      rc_thousand: reconciliation/numbers/thousand.mp4
+      rc_million:
+        - reconciliation/numbers/million_1.mp4
+        - reconciliation/numbers/million_2.mp4
+      rc_billion: reconciliation/numbers/billion.mp4
+      rc_trillion: reconciliation/numbers/trillion.mp4
+      rc_quadrillion: reconciliation/numbers/quadrillion.mp4
+      rc_quintillion: reconciliation/numbers/quintillion.mp4
+      rc_a: reconciliation/letters_symbols_special_cases/a.mp4
+      rc_b: reconciliation/letters_symbols_special_cases/b.mp4
+      rc_c: reconciliation/letters_symbols_special_cases/c.mp4
+      rc_d: reconciliation/letters_symbols_special_cases/d.mp4
+      rc_e: reconciliation/letters_symbols_special_cases/e.mp4
+      rc_f: reconciliation/letters_symbols_special_cases/f.mp4

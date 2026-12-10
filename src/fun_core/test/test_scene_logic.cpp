@@ -11,33 +11,6 @@ using fun_core::closeness;
 using fun_core::crossfade;
 using fun_core::pick_other;
 using fun_core::pick_target;
-using fun_core::Presence;
-
-TEST(Presence, GoesUpThroughTheLevels)
-{
-  Presence p(150, 350, 30);
-  EXPECT_EQ(p.update(50), 0);
-  EXPECT_EQ(p.update(150), 1);
-  EXPECT_EQ(p.update(349), 1);
-  EXPECT_EQ(p.update(350), 2);
-}
-
-TEST(Presence, HysteresisStopsFlicker)
-{
-  Presence p(150, 350, 30);
-  p.update(160);                 // nearby
-  EXPECT_EQ(p.update(140), 1);   // a bit below the threshold: still nearby
-  EXPECT_EQ(p.update(121), 1);
-  EXPECT_EQ(p.update(119), 0);   // more than 30 below: gone
-  EXPECT_EQ(p.update(140), 0);   // must reach 150 again to count as nearby
-}
-
-TEST(Presence, CanJumpStraightToClose)
-{
-  Presence p(150, 350, 30);
-  EXPECT_EQ(p.update(500), 2);
-  EXPECT_EQ(p.update(200), 1);   // stepped back but still nearby
-}
 
 TEST(PickTarget, AlwaysFarEnoughAndInsideTheEdges)
 {

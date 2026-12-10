@@ -13,6 +13,7 @@ namespace fun_core
 namespace
 {
 // Clip IDs
+const char * BACKGROUND = "sliders_background";         // picture behind the whole scene
 const char * INTRO_LINE = "sliders_intro";              // "You know you haven't really been..."
 const char * DRONE_NO = "sliders_nooo";                 // looping droning "noooo"
 const char * DRONE_YES = "sliders_yesss";               // looping droning "yeeessss"
@@ -37,6 +38,7 @@ SlidersScene::SlidersScene(Machine & machine, const SlidersConfig & config)
 void SlidersScene::enter()
 {
   m_.request_snapshot();  // fresh positions while the intro line plays
+  m_.play(BACKGROUND, nullptr, true);  // stays up until the sad idle animation takes over
   m_.play(INTRO_LINE, [this] {start_game();});
 }
 
@@ -64,6 +66,7 @@ void SlidersScene::start_game()
     target_[i] = pick_target(start_[i], cfg_.min_target_distance, cfg_.edge_margin, m_.rng());
     RCLCPP_INFO(m_.logger(), "Sliders: slider %d is at %d, target %d", i, start_[i], target_[i]);
   }
+  fade_start_ = m_.now();  // the drone fades in right away, no need to move a slider first
   state_ = State::PLAYING;
 }
 
@@ -73,19 +76,7 @@ void SlidersScene::tick()
     return;
   }
 
-  if (!moved_) {
-    for (int i = 0; i < slider::COUNT; i++) {
-      if (std::abs(m_.slider(i) - start_[i]) > cfg_.move_threshold) {
-        moved_ = true;
-        fade_start_ = m_.now();
-        RCLCPP_INFO(m_.logger(), "Sliders: a slider moved, the drone fades in");
-        break;
-      }
-    }
-  }
-  if (moved_) {
-    update_drones();
-  }
+  update_drones();
 
   if (all_on_target()) {
     if (on_target_since_ < 0.0) {
@@ -146,16 +137,19 @@ void SlidersScene::finish()
   m_.strip(0, 255, 0);
   m_.matrix_text("STATUS GOOD", 0, 255, 0);  // green
 
+  if (cfg_.short_ending) {
+    steps_.run({play(DING), play(CANCELLED_LINE)}, [this] {m_.go_to(cfg_.next_scene);});
+    return;
+  }
   steps_.run({
     play(DING),
     play(CANCELLED_LINE),
     play(RETURN_LINE),
-    call([this] {
+  }, [this] {
       m_.matrix_text("STATUS :(", 0, 0, 255);  // blue
       m_.play(SAD_IDLE, nullptr, true);  // keeps looping into the next scene
-      m_.go_to("reconciliation");
-    }),
-  });
+      m_.go_to(cfg_.next_scene);
+    });
 }
 
 }  // namespace fun_core

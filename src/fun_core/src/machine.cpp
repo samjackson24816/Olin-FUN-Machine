@@ -249,7 +249,19 @@ void Machine::strip(int r, int g, int b, StripMode mode)
 void Machine::matrix_text(const std::string & text, int r, int g, int b)
 {
   RCLCPP_INFO(logger(), "LED matrix: %s", text.c_str());
-  hw_.matrix_text(text, r, g, b);
+  hw_.matrix_text(text, r, g, b, MatrixLayout::SCROLL);
+}
+
+void Machine::matrix_text_fit(const std::string & text, int r, int g, int b)
+{
+  RCLCPP_INFO(logger(), "LED matrix (fit): %s", text.c_str());
+  hw_.matrix_text(text, r, g, b, MatrixLayout::FIT);
+}
+
+void Machine::matrix_text_typing(const std::string & text, int r, int g, int b)
+{
+  RCLCPP_INFO(logger(), "LED matrix (typing): %s", text.c_str());
+  hw_.matrix_text(text, r, g, b, MatrixLayout::TAIL);
 }
 
 void Machine::matrix_off()

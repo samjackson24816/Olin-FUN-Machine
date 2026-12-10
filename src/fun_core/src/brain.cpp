@@ -15,12 +15,19 @@
 //   action client /play_clip (PlayClip)                           clip_player
 //
 // Parameters:
-//   start_scene      (string, "sliders") the scene to start with
+//   start_scene      (string, "press_button") the scene to start with
 //   start_delay_sec  (double, 1.0)      wait for the other nodes to connect before starting
 //   num_buttons, num_sliders, num_halls, num_lamps, num_actuators: must match teensy_node
-//   button_leds      (int[], [0,1,2,3]) button_leds[i] = the button (ID) that LED i sits in;
+//   button_leds      (int[], [0,2,1,3]) button_leds[i] = the button (ID) that LED i sits in;
 //                                       its length must match button_led_node's num_leds
-//   sliders.*: see SlidersConfig
+//   arrival_button   (int, 3)           until the camera works: pressing this button toggles
+//                                       presence between AT_MACHINE ("I arrived") and NOBODY
+//                                       ("I left"). -1 = off. A /presence message still works.
+//   magnet_hold_level (int, 102)        magnet hold level when a scene turns it on, 1..255.
+//                                       Read each time, so `ros2 param set` takes effect at the
+//                                       next magnet on
+//   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, sliders.*,
+//   reconciliation.*, lil_jokes.*: see the scene Config structs
 
 #include <algorithm>
 #include <chrono>
@@ -33,7 +40,15 @@
 
 #include "fun_core/hardware.hpp"
 #include "fun_core/machine.hpp"
+#include "fun_core/scenes/aughhh_scene.hpp"
+#include "fun_core/scenes/big_problem_scene.hpp"
+#include "fun_core/scenes/dollar_eater_scene.hpp"
+#include "fun_core/scenes/lil_jokes_scene.hpp"
+#include "fun_core/scenes/loop_scene.hpp"
+#include "fun_core/scenes/press_button_scene.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
+#include "fun_core/scenes/startup_scene.hpp"
+#include "fun_core/scenes/reconciliation_scene.hpp"
 #include "fun_interfaces/action/play_clip.hpp"
 #include "fun_interfaces/msg/analog_reading.hpp"
 #include "fun_interfaces/msg/button_event.hpp"
@@ -48,9 +63,9 @@
 #include "fun_interfaces/msg/timed_run.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
-#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/empty.hpp"
 #include "std_msgs/msg/u_int32.hpp"
+#include "std_msgs/msg/u_int8.hpp"
 
 using namespace std::chrono_literals;
 using fun_interfaces::action::PlayClip;
@@ -72,8 +87,10 @@ public:
   Brain()
   : Node("brain")
   {
-    const std::string start_scene = declare_parameter<std::string>("start_scene", "sliders");
+    const std::string start_scene = declare_parameter<std::string>("start_scene", "press_button");
     const double start_delay = declare_parameter<double>("start_delay_sec", 1.0);
+    arrival_button_ = declare_parameter<int>("arrival_button", fun_core::btn::SPARE);
+    declare_parameter<int>("magnet_hold_level", 102);
 
     fun_core::MachineConfig cfg;
     cfg.num_buttons = declare_parameter<int>("num_buttons", cfg.num_buttons);
@@ -99,7 +116,7 @@ public:
       act_pubs_.push_back(create_publisher<TimedRun>("/teensy/act_" + std::to_string(i), 10));
     }
     strip_pub_ = create_publisher<StripCommand>("/teensy/strip", 10);
-    magnet_pub_ = create_publisher<std_msgs::msg::Bool>("/teensy/magnet", 10);
+    magnet_pub_ = create_publisher<std_msgs::msg::UInt8>("/teensy/magnet", 10);
     solenoid_pub_ = create_publisher<std_msgs::msg::UInt32>("/teensy/solenoid", 10);
     snapshot_pub_ = create_publisher<std_msgs::msg::Empty>("/teensy/snapshot", 10);
     loop_pub_ = create_publisher<SoundLoop>("/audio/loop", 10);
@@ -115,7 +132,17 @@ public:
     for (int i = 0; i < cfg.num_buttons; i++) {
       subs_.push_back(create_subscription<ButtonEvent>(
         "/teensy/btn_" + std::to_string(i), 10,
-        [this, i](const ButtonEvent & msg) {machine_->button_input(i, msg.pressed);}));
+        [this, i](const ButtonEvent & msg) {
+          machine_->button_input(i, msg.pressed);
+          if (i == arrival_button_ && msg.pressed) {
+            // The stand-in for presence detection: each press is "arrived" or "left".
+            const bool here = machine_->presence() == fun_core::presence::AT_MACHINE;
+            RCLCPP_INFO(
+              get_logger(), "Arrival button: %s", here ? "the person left" : "the person arrived");
+            machine_->presence_input(
+              here ? fun_core::presence::NOBODY : fun_core::presence::AT_MACHINE);
+          }
+        }));
     }
     for (int i = 0; i < cfg.num_sliders; i++) {
       subs_.push_back(create_subscription<AnalogReading>(
@@ -224,10 +251,15 @@ public:
   }
 
 
-  void matrix_text(const std::string & text, int r, int g, int b) override
+  void matrix_text(const std::string & text, int r, int g, int b, fun_core::MatrixLayout layout) override
   {
     MatrixCommand msg;
     msg.mode = MatrixCommand::MODE_TEXT;
+    switch (layout) {
+      case fun_core::MatrixLayout::FIT: msg.layout = MatrixCommand::LAYOUT_FIT; break;
+      case fun_core::MatrixLayout::TAIL: msg.layout = MatrixCommand::LAYOUT_TAIL; break;
+      case fun_core::MatrixLayout::SCROLL: msg.layout = MatrixCommand::LAYOUT_SCROLL; break;
+    }
     msg.text = text;
     msg.r = byte(r);
     msg.g = byte(g);
@@ -256,8 +288,9 @@ public:
 
   void magnet(bool on) override
   {
-    std_msgs::msg::Bool msg;
-    msg.data = on;
+    std_msgs::msg::UInt8 msg;
+    const int64_t hold = get_parameter("magnet_hold_level").as_int();
+    msg.data = on ? static_cast<uint8_t>(std::clamp<int64_t>(hold, 1, 255)) : 0;
     magnet_pub_->publish(msg);
   }
 
@@ -291,17 +324,130 @@ private:
   // Every written scene, by name. A new scene is added here.
   void add_scenes()
   {
+    fun_core::ReconciliationConfig rec;
+    rec.lamp_level = declare_parameter<int>("reconciliation.lamp_level", rec.lamp_level);
+    rec.lamp_period_ms =
+      declare_parameter<int>("reconciliation.lamp_period_ms", rec.lamp_period_ms);
+    rec.answer_after_sec =
+      declare_parameter<double>("reconciliation.answer_after_sec", rec.answer_after_sec);
+    rec.max_chars = declare_parameter<int>("reconciliation.max_chars", rec.max_chars);
+    rec.hint_after_sec =
+      declare_parameter<double>("reconciliation.hint_after_sec", rec.hint_after_sec);
+    rec.still_typing_after_sec = declare_parameter<double>(
+      "reconciliation.still_typing_after_sec", rec.still_typing_after_sec);
+    rec.after_answer_sec =
+      declare_parameter<double>("reconciliation.after_answer_sec", rec.after_answer_sec);
+    rec.next_scene = declare_parameter<std::string>("reconciliation.next_scene", rec.next_scene);
+    machine_->add_scene("reconciliation", [rec](fun_core::Machine & m) {
+        return std::make_unique<fun_core::ReconciliationScene>(m, rec);
+      });
+
+    fun_core::LilJokesConfig jokes;
+    jokes.away_sec = declare_parameter<double>("lil_jokes.away_sec", jokes.away_sec);
+    jokes.next_scene = declare_parameter<std::string>("lil_jokes.next_scene", jokes.next_scene);
+    machine_->add_scene("lil_jokes", [jokes](fun_core::Machine & m) {
+        return std::make_unique<fun_core::LilJokesScene>(m, jokes);
+      });
+
     fun_core::SlidersConfig sliders;
     sliders.min_target_distance =
       declare_parameter<int>("sliders.min_target_distance", sliders.min_target_distance);
     sliders.edge_margin = declare_parameter<int>("sliders.edge_margin", sliders.edge_margin);
-    sliders.move_threshold = declare_parameter<int>("sliders.move_threshold", sliders.move_threshold);
     sliders.target_margin = declare_parameter<int>("sliders.target_margin", sliders.target_margin);
     sliders.hold_sec = declare_parameter<double>("sliders.hold_sec", sliders.hold_sec);
     sliders.fade_in_sec = declare_parameter<double>("sliders.fade_in_sec", sliders.fade_in_sec);
+    sliders.next_scene = declare_parameter<std::string>("sliders.next_scene", sliders.next_scene);
 
+    fun_core::PressButtonConfig press;
+    press.lamp_level = declare_parameter<int>("press_button.lamp_level", press.lamp_level);
+    press.lamp_period_ms =
+      declare_parameter<int>("press_button.lamp_period_ms", press.lamp_period_ms);
+    press.line_gap_sec = declare_parameter<double>("press_button.line_gap_sec", press.line_gap_sec);
+    press.nudge_min_sec =
+      declare_parameter<double>("press_button.nudge_min_sec", press.nudge_min_sec);
+    press.nudge_max_sec =
+      declare_parameter<double>("press_button.nudge_max_sec", press.nudge_max_sec);
+    press.next_scene = declare_parameter<std::string>("press_button.next_scene", press.next_scene);
+
+    fun_core::StartupConfig startup;
+    startup.alarm_sec = declare_parameter<double>("startup.alarm_sec", startup.alarm_sec);
+    startup.flash_period_sec =
+      declare_parameter<double>("startup.flash_period_sec", startup.flash_period_sec);
+    startup.marble_pulses = declare_parameter<int>("startup.marble_pulses", startup.marble_pulses);
+    startup.marble_pulse_ms =
+      declare_parameter<int>("startup.marble_pulse_ms", startup.marble_pulse_ms);
+    startup.marble_gap_sec =
+      declare_parameter<double>("startup.marble_gap_sec", startup.marble_gap_sec);
+    startup.countdown_sec =
+      declare_parameter<double>("startup.countdown_sec", startup.countdown_sec);
+    startup.lights_r = declare_parameter<int>("startup.lights_r", startup.lights_r);
+    startup.lights_g = declare_parameter<int>("startup.lights_g", startup.lights_g);
+    startup.lights_b = declare_parameter<int>("startup.lights_b", startup.lights_b);
+    startup.next_scene = declare_parameter<std::string>("startup.next_scene", startup.next_scene);
+
+    fun_core::BigProblemConfig big;
+    big.line_gap_sec = declare_parameter<double>("big_problem.line_gap_sec", big.line_gap_sec);
+    big.nudge_min_sec = declare_parameter<double>("big_problem.nudge_min_sec", big.nudge_min_sec);
+    big.nudge_max_sec = declare_parameter<double>("big_problem.nudge_max_sec", big.nudge_max_sec);
+    big.release_delay_sec =
+      declare_parameter<double>("big_problem.release_delay_sec", big.release_delay_sec);
+    big.next_scene = declare_parameter<std::string>("big_problem.next_scene", big.next_scene);
+
+    fun_core::AughhhConfig aughhh;
+    aughhh.magnet_delay_sec =
+      declare_parameter<double>("aughhh.magnet_delay_sec", aughhh.magnet_delay_sec);
+    aughhh.nudge_min_sec = declare_parameter<double>("aughhh.nudge_min_sec", aughhh.nudge_min_sec);
+    aughhh.nudge_max_sec = declare_parameter<double>("aughhh.nudge_max_sec", aughhh.nudge_max_sec);
+    aughhh.give_up_min_sec =
+      declare_parameter<double>("aughhh.give_up_min_sec", aughhh.give_up_min_sec);
+    aughhh.give_up_max_sec =
+      declare_parameter<double>("aughhh.give_up_max_sec", aughhh.give_up_max_sec);
+    aughhh.next_scene = declare_parameter<std::string>("aughhh.next_scene", aughhh.next_scene);
+
+    fun_core::DollarEaterConfig dollar;
+    dollar.line_gap_sec = declare_parameter<double>("dollar_eater.line_gap_sec", dollar.line_gap_sec);
+    dollar.nudge_min_sec =
+      declare_parameter<double>("dollar_eater.nudge_min_sec", dollar.nudge_min_sec);
+    dollar.nudge_max_sec =
+      declare_parameter<double>("dollar_eater.nudge_max_sec", dollar.nudge_max_sec);
+    dollar.motor_speed = declare_parameter<int>("dollar_eater.motor_speed", dollar.motor_speed);
+    dollar.motor_ms = declare_parameter<int>("dollar_eater.motor_ms", dollar.motor_ms);
+    dollar.bill_timeout_sec =
+      declare_parameter<double>("dollar_eater.bill_timeout_sec", dollar.bill_timeout_sec);
+    dollar.eat_sec = declare_parameter<double>("dollar_eater.eat_sec", dollar.eat_sec);
+    dollar.reject_sec = declare_parameter<double>("dollar_eater.reject_sec", dollar.reject_sec);
+    dollar.reject_hold_sec =
+      declare_parameter<double>("dollar_eater.reject_hold_sec", dollar.reject_hold_sec);
+    dollar.next_scene = declare_parameter<std::string>("dollar_eater.next_scene", dollar.next_scene);
+
+    machine_->add_scene("press_button", [press](fun_core::Machine & m) {
+        return std::make_unique<fun_core::PressButtonScene>(m, press);
+      });
+    machine_->add_scene("startup", [startup](fun_core::Machine & m) {
+        return std::make_unique<fun_core::StartupScene>(m, startup);
+      });
+    machine_->add_scene("big_problem", [big](fun_core::Machine & m) {
+        return std::make_unique<fun_core::BigProblemScene>(m, big);
+      });
+    machine_->add_scene("aughhh", [aughhh](fun_core::Machine & m) {
+        return std::make_unique<fun_core::AughhhScene>(m, aughhh);
+      });
+    machine_->add_scene("dollar_eater", [dollar](fun_core::Machine & m) {
+        return std::make_unique<fun_core::DollarEaterScene>(m, dollar);
+      });
     machine_->add_scene("sliders", [sliders](fun_core::Machine & m) {
         return std::make_unique<fun_core::SlidersScene>(m, sliders);
+      });
+    // Short version of sliders: ends after "Self Destruct Sequence Cancelled", then "loop".
+    fun_core::SlidersConfig demo = sliders;
+    demo.short_ending = true;
+    demo.next_scene = "loop";
+    machine_->add_scene("slider_demo", [demo](fun_core::Machine & m) {
+        return std::make_unique<fun_core::SlidersScene>(m, demo);
+      });
+    // "END" on the matrix; the spare button goes back to press_button.
+    machine_->add_scene("loop", [](fun_core::Machine & m) {
+        return std::make_unique<fun_core::LoopScene>(m);
       });
   }
 
@@ -339,6 +485,7 @@ private:
 
   std::unique_ptr<fun_core::Machine> machine_;
   std::string start_scene_;
+  int arrival_button_ = -1;
   double start_at_ = 0.0;
 
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subs_;
@@ -347,7 +494,7 @@ private:
   std::vector<rclcpp::Publisher<TimedRun>::SharedPtr> motor_pubs_;
   std::vector<rclcpp::Publisher<TimedRun>::SharedPtr> act_pubs_;
   rclcpp::Publisher<StripCommand>::SharedPtr strip_pub_;
-  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr magnet_pub_;
+  rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr magnet_pub_;
   rclcpp::Publisher<std_msgs::msg::UInt32>::SharedPtr solenoid_pub_;
   rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr snapshot_pub_;
   rclcpp::Publisher<SoundLoop>::SharedPtr loop_pub_;

@@ -5,7 +5,7 @@
 #include <Adafruit_NeoPixel.h>
 #include "pins.h"
 
-const uint8_t PROTOCOL_VERSION = 4;
+const uint8_t PROTOCOL_VERSION = 5;
 const uint8_t MAX_LINE = 63;
 const uint16_t PULSE_UPDATE_MS = 20;
 
@@ -69,6 +69,8 @@ uint32_t chaseColour = 0;
 uint16_t stripStep = 0;
 uint32_t lastStripMs = 0;
 
+void magnetLeverChanged(bool present);  // defined under MAGNET AND SOLENOID
+
 // INPUT CODE
 
 // Debounce one reading
@@ -111,7 +113,10 @@ void updateSwitches() {
 
   for (uint8_t i = 0; i < NUM_HALLS; i++) {
 
-    if (debounce(halls[i], digitalRead(HALL_PINS[i]) == LOW)) sendHall(i);
+    if (debounce(halls[i], digitalRead(HALL_PINS[i]) == LOW)) {
+      sendHall(i);
+      if (i == MAGNET_HALL_ID) magnetLeverChanged(halls[i].stable);
+    }
 
   }
 }
@@ -261,9 +266,73 @@ void runMotor(Motor &m, int speed, uint32_t ms) {
 
 // MAGNET AND SOLINOID
 
-// The magnet has no time limit: it stays as set until the next MAGNET or STOP.
-void setMagnet(bool on) {
-  digitalWrite(MAGNET_PIN, on ? HIGH : LOW);
+// The magnet has no time limit: it stays on until the next MAGNET 0 or STOP.
+// Its power follows the rules next to MAGNET_GRAB_MS in pins.h. updateMagnet() applies them.
+uint8_t magnetLevel = 0;        // hold level, 0..255. 0 = off
+bool magnetGrabbing = false;    // timed grab (MAGNET_GRAB_MS)
+uint32_t magnetGrabStartMs = 0;
+bool pullGrace = false;         // the lever just left: do not grab yet
+uint32_t leverLeftMs = 0;
+bool absentGrabbing = false;    // full power because the lever is missing
+bool absentGrabDone = false;    // hit MAGNET_ABSENT_MAX_MS; wait for the lever or a new MAGNET
+uint32_t absentGrabStartMs = 0;
+int magnetDuty = -1;            // last duty written, so the pin is only written on a change
+
+bool leverPresent() { return halls[MAGNET_HALL_ID].stable; }
+
+void startTimedGrab() {
+  magnetGrabbing = true;
+  magnetGrabStartMs = millis();
+}
+
+void updateMagnet() {
+  uint32_t now = millis();
+
+  if (magnetGrabbing && now - magnetGrabStartMs >= MAGNET_GRAB_MS) magnetGrabbing = false;
+  if (pullGrace && now - leverLeftMs >= MAGNET_PULL_GRACE_MS) pullGrace = false;
+
+  bool wantAbsent = magnetLevel > 0 && !leverPresent() && !pullGrace && !absentGrabDone;
+  if (wantAbsent && !absentGrabbing) {
+    absentGrabbing = true;
+    absentGrabStartMs = now;
+  } else if (!wantAbsent) {
+    absentGrabbing = false;
+  } else if (now - absentGrabStartMs >= MAGNET_ABSENT_MAX_MS) {
+    absentGrabbing = false;
+    absentGrabDone = true;
+  }
+
+  int duty = magnetLevel == 0 ? 0 : (magnetGrabbing || absentGrabbing) ? 255 : magnetLevel;
+  if (duty != magnetDuty) {
+    magnetDuty = duty;
+    setDuty(MAGNET_PIN, duty);
+  }
+}
+
+// Called on every debounced change of the magnet's hall sensor.
+void magnetLeverChanged(bool present) {
+  if (present) {
+    pullGrace = false;
+    absentGrabDone = false;
+    startTimedGrab();  // it is a few cm away: pull it in all the way
+  } else {
+    pullGrace = true;  // being pulled off or falling: do not fight it
+    leverLeftMs = millis();
+  }
+  updateMagnet();
+}
+
+// level 0 = off. Changing the level while on applies right away, with no grab, so a new
+// level can be tested on a lever that is already held.
+void setMagnet(uint8_t level) {
+  bool turningOn = magnetLevel == 0 && level > 0;
+  magnetLevel = level;
+  if (level == 0) magnetGrabbing = false;
+  if (turningOn) {
+    absentGrabDone = false;
+    if (leverPresent()) startTimedGrab();  // not while it falls: the absent rule handles that
+  }
+  updateMagnet();
 }
 
 void stopSwitched(Switched &s) {
@@ -388,7 +457,7 @@ void updateStrip() {
 // TURN OFF TO BE SAFE
 
 void allOff() {
-  setMagnet(false);
+  setMagnet(0);
 
   stopSwitched(solenoid);
 
@@ -515,9 +584,9 @@ const char *runCommand(const char *cmd, char **args, uint8_t argc) {
 
   } else if (strcmp(cmd, "MAGNET") == 0) {
 
-    if (!inRange(n[0], 0, 1)) return "range";
+    if (!inRange(n[0], 0, 255)) return "range";
 
-    setMagnet(n[0] == 1);
+    setMagnet(n[0]);
 
   } else {  // SOLENOID
 
@@ -613,6 +682,8 @@ void setup() {
     pinMode(pin, OUTPUT);
   }
 
+  analogWriteFrequency(MAGNET_PIN, MAGNET_PWM_HZ);  // pin 24 has its own PWM timer (FlexPWM1_2)
+
   for (uint8_t pin : BTN_PINS) pinMode(pin, INPUT_PULLUP);
   for (uint8_t pin : HALL_PINS) pinMode(pin, INPUT_PULLUP);
   for (uint8_t pin : KEY_ROW_PINS) pinMode(pin, INPUT_PULLUP);
@@ -621,7 +692,9 @@ void setup() {
   strip.begin();
   strip.setBrightness(STRIP_BRIGHTNESS);
   allOff();
-  setMagnet(true);  // lever always on
+  // Read the hall sensors before the magnet turns on, so it knows whether the lever is there.
+  for (uint8_t i = 0; i < NUM_HALLS; i++) initInput(halls[i], digitalRead(HALL_PINS[i]) == LOW);
+  setMagnet(MAGNET_BOOT_LEVEL);  // lever always on
 
   Serial.begin(115200);  // Teensy USB serial ignores the baud rate
 
@@ -651,6 +724,7 @@ void setup() {
 // LOOP
 void loop() {
   updateRuns();
+  updateMagnet();
   updateSerial();
   updateSwitches();
   updateKeypad();

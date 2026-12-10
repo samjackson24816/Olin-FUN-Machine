@@ -18,6 +18,9 @@ for f in "$NODE" "$MATRIX"; do
   [ -e "$f" ] || { echo "Build first: pixi run build ($f is missing)" >&2; exit 1; }
 done
 
+# mpv plays the voice lines, videos and sounds (clip_player_node).
+command -v mpv >/dev/null || apt-get install -y mpv
+
 TMP="$(mktemp)"
 # SETENV lets the launch file pass its ROS environment to the node.
 echo "$USER_NAME ALL=(root) NOPASSWD:SETENV: $NODE, $MATRIX" > "$TMP"

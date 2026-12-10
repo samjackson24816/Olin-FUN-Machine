@@ -2,13 +2,17 @@
 // FROM THE SCRIPT
 //   1. Voice line + video: "You know you haven't really been all that helpful..." (character walks off).
 //   2. Each of the 3 sliders gets a random target, somewhat far from where it is now.
-//   3. As soon as a slider moves, a droning "noooo" fades in. As the sliders get closer to
+//   3. As soon as the targets are picked, a droning "noooo" fades in. As the sliders get closer to
 //      their targets, it crossfades into a droning "yeeessss".
 //   4. All 3 sliders on target (plus or minus a margin): stop the countdown, ding,
 //      "Self Destruct Sequence Cancelled", LED matrix shows "STATUS GOOD" in green.
 //   5. Character comes back: "I think I figured out how to disab- oh..." Then the LED matrix shows
 //      "STATUS :(" in blue, a sad idle animation loops, and the next scene is "reconciliation".
+//
+// With short_ending (the "slider_demo" scene) step 5 is skipped: after "Self Destruct Sequence
+// Cancelled" the show goes straight to next_scene.
 
+#include <string>
 #include <vector>
 
 #include "fun_core/machine.hpp"
@@ -22,10 +26,11 @@ struct SlidersConfig
 {
   int min_target_distance = 350;  // a target is at least this far from the slider's start (0..1023)
   int edge_margin = 80;           // targets stay this far from both ends
-  int move_threshold = 20;        // a slider counts as moved after this much
-  int target_margin = 35;         // "on target" = within this much of the target
+  int target_margin = 172;        // "on target" = within this much of the target: 172 each way is a zone 34% of the travel (0..1023) wide
   double hold_sec = 0.5;          // all sliders must stay on target this long
-  double fade_in_sec = 1.5;       // how long the drone takes to fade in after the first move
+  double fade_in_sec = 1.5;       // how long the drone takes to fade in once the targets are picked
+  bool short_ending = false;      // stop after "Self Destruct Sequence Cancelled" (no return line)
+  std::string next_scene = "reconciliation";
 };
 
 class SlidersScene : public Scene
@@ -50,7 +55,6 @@ private:
   State state_ = State::INTRO_LINE;
   std::vector<int> start_;      // position when the targets were chosen
   std::vector<int> target_;
-  bool moved_ = false;          // has any slider moved since the targets were chosen?
   double fade_start_ = 0.0;
   double on_target_since_ = -1.0;  // < 0 = not all on target right now
   double last_volume_time_ = -1.0;

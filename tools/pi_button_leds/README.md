@@ -1,6 +1,6 @@
 # Pi button LEDs
 
-Standalone tools for driving the four button NeoPixels (Yes, No, Blue, Spare) straight from
+Standalone tools for driving the four button NeoPixels (Yes, Blue, No, Spare) straight from
 the Raspberry Pi instead of the Teensy. No ROS, pixi, Docker or Teensy. Deleting this folder
 removes it.
 
@@ -8,7 +8,8 @@ removes it.
 Pi GPIO21 (physical pin 40) ──► [3.3V→5V level shifter] ──► button NeoPixels (chain order 0..3)
 ```
 
-LED ids match `firmware/teensy/pins.h`: 0 Yes, 1 No, 2 Blue, 3 Spare.
+LED ids, in chain order: 0 Yes, 1 Blue, 2 No, 3 Spare (the same as `button_leds` in
+`src/fun_bringup/launch/scenes.launch.xml`). The pixels are RGB.
 
 | File | What it is |
 |---|---|
@@ -73,4 +74,4 @@ ssh -t pi@100.90.58.89 '~/pi_button_leds/run.sh'
 ## If nothing lights
 
 Check, in order: common ground, 5V on the first button, data on the first button's DIN (not
-DOUT), a level shifter, then try `--pin D18`. If the colours are wrong, `order RGB`.
+DOUT), a level shifter, then try `--pin D18`. If the colours are wrong, `order GRB`.
