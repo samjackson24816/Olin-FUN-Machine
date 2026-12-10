@@ -44,13 +44,7 @@ void LilJokesScene::on_button(int id, bool pressed)
   done_ = true;
   RCLCPP_INFO(m_.logger(), "Lil' Jokes: spare button pressed, starting over");
   m_.button_led(btn::SPARE, 0, 0, 0);
-  if (m_.has_scene(cfg_.next_scene)) {
-    m_.go_to(cfg_.next_scene);
-  } else {
-    RCLCPP_WARN(
-      m_.logger(), "Scene \"%s\" is not written yet. The show stops here.",
-      cfg_.next_scene.c_str());
-  }
+  m_.go_to(cfg_.next_scene);  // an unknown scene stops the show (Machine logs it)
 }
 
 }  // namespace fun_core

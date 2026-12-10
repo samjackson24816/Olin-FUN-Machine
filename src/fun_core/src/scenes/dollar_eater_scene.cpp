@@ -129,8 +129,7 @@ void DollarEaterScene::play_nudge()
   // A random idle line, never the same one twice in a row.
   const bool bill = state_ == State::WAIT_BILL;
   const auto & lines = bill ? BILL_NUDGES : ANSWER_NUDGES;
-  last_nudge_ = pick_other(lines.size(), had_nudge_ ? last_nudge_ : lines.size(), m_.rng());
-  had_nudge_ = true;
+  last_nudge_ = pick_other(lines.size(), last_nudge_, m_.rng());
   m_.play(lines[last_nudge_], [this] {start_bill_idle();});  // then the animation comes back
 }
 
@@ -196,13 +195,7 @@ void DollarEaterScene::next()
   if (rejected_shown_) {
     show_countdown();  // "huh shame" ended before the hold did: timers end with the scene
   }
-  if (m_.has_scene(cfg_.next_scene)) {
-    m_.go_to(cfg_.next_scene);
-  } else {
-    RCLCPP_WARN(
-      m_.logger(), "Scene \"%s\" is not written yet. The show stops here.",
-      cfg_.next_scene.c_str());
-  }
+  m_.go_to(cfg_.next_scene);  // an unknown scene stops the show (Machine logs it)
 }
 
 }  // namespace fun_core

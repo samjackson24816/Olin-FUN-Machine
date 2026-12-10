@@ -1,4 +1,8 @@
-
+# NOTE
+Superseded (2026-12-09). This was the plan before the audio system was built. What was built instead:
+`clip_player_node` (`src/fun_hardware/src/clip_player_node.cpp`) plays every clip and sound loop with
+mpv through PipeWire to a USB audio adapter (not `aplay`, miniaudio or the 3.5 mm jack, which is off).
+Clip IDs map to files in `src/fun_hardware/config/clips.yaml`. Kept for the reasoning behind it.
 
 # What functionality do we need for this
 

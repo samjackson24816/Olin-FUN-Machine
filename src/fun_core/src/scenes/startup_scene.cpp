@@ -1,7 +1,5 @@
 #include "fun_core/scenes/startup_scene.hpp"
 
-#include "rclcpp/logging.hpp"
-
 namespace fun_core
 {
 
@@ -50,18 +48,7 @@ void StartupScene::end_alarm()
 {
   flashing_ = false;
   m_.strip(cfg_.lights_r, cfg_.lights_g, cfg_.lights_b);
-  m_.play(THANKS, [this] {next();});  // replaces the alarm
-}
-
-void StartupScene::next()
-{
-  if (m_.has_scene(cfg_.next_scene)) {
-    m_.go_to(cfg_.next_scene);
-  } else {
-    RCLCPP_WARN(
-      m_.logger(), "Scene \"%s\" is not written yet. The show stops here.",
-      cfg_.next_scene.c_str());
-  }
+  m_.play(THANKS, [this] {m_.go_to(cfg_.next_scene);});  // replaces the alarm
 }
 
 }  // namespace fun_core

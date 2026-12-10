@@ -23,10 +23,10 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
   export WAYLAND_DISPLAY=wayland-0
 fi
 
-# The USB audio adapter (Apple USB-C to 3.5 mm), through PipeWire, which mixes several sounds at
-# once (a loop under a voice line). An ALSA plughw device lets only one mpv play at a time, so a
-# second one fails. Look up another adapter's name with: mpv --audio-device=help
-AUDIO_DEVICE="pulse/alsa_output.usb-Apple__Inc._USB-C_to_3.5mm_Headphone_Jack_Adapter_DWH621605GX2FN5AK-00.analog-stereo"
+# The USB audio adapter, through PipeWire, which mixes several sounds at once (a loop under a
+# voice line). An ALSA plughw device lets only one mpv play at a time, so a second one fails.
+source scripts/audio_sink.sh
+AUDIO_DEVICE="pulse/$AUDIO_SINK"
 
 # Keep USB audio outputs awake between clips. By default WirePlumber suspends an output 5 s after
 # its last sound; waking the adapter takes 1-2 s and cuts off the start of the next clip.
@@ -41,7 +41,7 @@ if ! cmp -s "scripts/wireplumber/$WP_RULE" "$WP_DIR/$WP_RULE"; then
   sleep 2
 fi
 
-# EXPERIMENT: a near-silent noise bed (about -73 dBFS) under the whole show, so the USB adapter
+# EXPERIMENT: a near-silent noise bed (-70 dBFS) under the whole show, so the USB adapter
 # never sees pure silence; it may mute itself then and clip the start of the next clip.
 # Turn off with KEEP_AUDIO_AWAKE=0. The watcher stops it when the show (this PID, after exec) ends;
 # Ctrl+C and the dashboard's stop reach it directly, since it is in the show's process group.

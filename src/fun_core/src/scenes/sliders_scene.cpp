@@ -137,16 +137,19 @@ void SlidersScene::finish()
   m_.strip(0, 255, 0);
   m_.matrix_text("STATUS GOOD", 0, 255, 0);  // green
 
+  if (cfg_.short_ending) {
+    steps_.run({play(DING), play(CANCELLED_LINE)}, [this] {m_.go_to(cfg_.next_scene);});
+    return;
+  }
   steps_.run({
     play(DING),
     play(CANCELLED_LINE),
     play(RETURN_LINE),
-    call([this] {
+  }, [this] {
       m_.matrix_text("STATUS :(", 0, 0, 255);  // blue
       m_.play(SAD_IDLE, nullptr, true);  // keeps looping into the next scene
-      m_.go_to("reconciliation");
-    }),
-  });
+      m_.go_to(cfg_.next_scene);
+    });
 }
 
 }  // namespace fun_core

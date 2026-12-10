@@ -8,6 +8,8 @@
 //   5. As soon as the lever starts to move (its hall sensor loses the magnet), the electromagnet
 //      lets go, so the lever falls off. After a short delay: the next scene, "aughhh".
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "fun_core/machine.hpp"
@@ -38,14 +40,13 @@ private:
   void start_idle();      // the looping animation, then an idle line after a pause
   void schedule_nudge();
   void play_nudge();
-  void next();
 
   BigProblemConfig cfg_;
   Steps steps_;
   bool seated_ = false;    // the lever was seen in place (only then can it be pulled)
   bool pulled_ = false;    // the lever came off: the scene is ending
   int nudge_timer_ = -1;
-  int last_nudge_ = -1;
+  size_t last_nudge_ = SIZE_MAX;  // none yet
 };
 
 }  // namespace fun_core

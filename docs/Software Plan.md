@@ -18,7 +18,7 @@ This is version 2 of the plan and replaces the earlier one. fun-machine's softwa
 
 fun-machine is an interactive prank machine controlled by one Raspberry Pi 4 (8 GB): a big lever, a lever that falls off, a red power button, a multi-function button with an RGB light, speakers for voice lines, and a display. A decision maker (the "brain") reacts to what people do and drives the outputs.
 
-**The original plan (Oct 30, in the repo).** The team's first decisions live in [`Project Decisions.md`](Project%20Decisions.md), the [README](../README.md) and two tutorial documents, [Project Setup Guide](tutorials/Project%20Setup%20Guide.md) and [Setup Workflow](tutorials/Setup%20Workflow.md):
+**The original plan (Oct 30, in the repo).** The team's first decisions live in [`Project Decisions.md`](Project%20Decisions.md), the [README](../README.md) and two tutorial documents, Project Setup Guide and Setup Workflow:
 
 - **Hardware:** Raspberry Pi 4B with 8 GB of RAM.
 - **Framework:** ROS 2 Lyrical in a Docker container on both the Macs and the Pi; both are arm64, so one image runs on both.
@@ -350,8 +350,8 @@ Polaris leads and owns the framework, but in phase 1 spends about 80% of the tim
 
 The machine is a course project, so the course GenAI policy and the repo's own AI guidelines apply to all fun-machine work.
 
-- **Course policy** ([`AI Policy.md`](https://github.com/samjackson24816/Olin-FUN-Machine/blob/main/Docs%20and%20Learning/AI%20Policy.md)): AI may explain code, give small examples to adapt, find bugs and suggest edits to drafts. It may not write large sections of code (such as an entire script), write paragraphs used unedited, or generate data and figures. Written deliverables need a short disclosure of AI use.
-- **Repo guidelines** ([`Project Guidelines for AI.md`](https://github.com/samjackson24816/Olin-FUN-Machine/blob/main/Docs%20and%20Learning/Project%20Guidelines%20for%20AI.md)): agents do not edit code or human-written files. AI-generated material goes into `Docs and Learning/Tutorial Documents`, one concept per document, starting with the disclaimer and citing primary sources.
+- **Course policy** (`AI Policy.md`, not in this repo): AI may explain code, give small examples to adapt, find bugs and suggest edits to drafts. It may not write large sections of code (such as an entire script), write paragraphs used unedited, or generate data and figures. Written deliverables need a short disclosure of AI use.
+- **Repo guidelines** ([`Project Guidelines for AI.md`](Project%20Guidelines%20for%20AI.md)): agents do not edit code or human-written files. AI-generated material goes into `Docs and Learning/Tutorial Documents`, one concept per document, starting with the disclaimer and citing primary sources.
 - **What this means for the plan:** Polaris, Sam and Derek write the bus, nodes, brain and tests themselves. AI is used to explain concepts (threads, libgpiod, frame formats), review code and find bugs. The hour estimates in this plan assume that.
 - This plan is AI-generated and carries the required disclaimer. If it is copied into the repo, it goes into `Tutorial Documents`, split into one document per concept if the team prefers.
 - If Sinew sits outside the course, we still keep the same practice, so the framework stays our own work.
@@ -423,9 +423,8 @@ Phase 1 is judged by the machine working on Dec 10; phase 2 by numbers measured 
 
 - [Olin-FUN-Machine README](../README.md)
 - [Project Decisions](Project%20Decisions.md)
-- [Project Setup Guide](tutorials/Project%20Setup%20Guide.md)
-- [Setup Workflow](tutorials/Setup%20Workflow.md)
-- [AI Policy](https://github.com/samjackson24816/Olin-FUN-Machine/blob/main/Docs%20and%20Learning/AI%20Policy.md)
-- [Project Guidelines for AI](https://github.com/samjackson24816/Olin-FUN-Machine/blob/main/Docs%20and%20Learning/Project%20Guidelines%20for%20AI.md)
+- Project Setup Guide and Setup Workflow (tutorial documents no longer in the repo)
+- AI Policy (course policy, not in this repo)
+- [Project Guidelines for AI](Project%20Guidelines%20for%20AI.md)
 - [nano-Json-RPC](https://github.com/lvy010/nano-Json-RPC)
 - [ROS 2 rclcpp](https://github.com/ros2/rclcpp) and [rcl](https://github.com/ros2/rcl) (action state machine, executor, QoS)

@@ -5,7 +5,7 @@
     ./run.sh --pin D18       (default pin is D21)
 
 Type commands at the prompt; the LEDs hold their colour until you change them or quit.
-Type `help` for the list. LED ids: 0 Yes, 1 No, 2 Blue, 3 Spare (chain order).
+Type `help` for the list. LED ids: 0 Yes, 1 Blue, 2 No, 3 Spare (chain order).
 """
 
 import argparse
@@ -199,7 +199,7 @@ def main():
     ap.add_argument('--pin', default='D21')
     ap.add_argument('--count', type=int, default=4)
     ap.add_argument('--brightness', type=int, default=255, help='0..255 (default 255)')
-    ap.add_argument('--order', default='GRB', choices=['GRB', 'RGB'])
+    ap.add_argument('--order', default='RGB', choices=['GRB', 'RGB'])  # the machine's pixels are RGB
     args = ap.parse_args()
 
     strip = Strip(args.pin, args.count, args.brightness, args.order)

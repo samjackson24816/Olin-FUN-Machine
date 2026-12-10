@@ -11,7 +11,7 @@
 set -euo pipefail
 LEVEL_DB="${1:--70}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-SINK="alsa_output.usb-Apple__Inc._USB-C_to_3.5mm_Headphone_Jack_Adapter_DWH621605GX2FN5AK-00.analog-stereo"
+source "$(dirname "$0")/audio_sink.sh"
 
 NOISE="$HOME/.cache/fun_keepawake_${LEVEL_DB}dB.wav"
 if [ ! -f "$NOISE" ]; then
@@ -27,4 +27,4 @@ fi
 
 echo "Keep-awake noise bed at ${LEVEL_DB} dBFS on the USB adapter. Ctrl+C to stop."
 exec mpv --no-config --really-quiet --no-video --loop-file=inf --input-terminal=no \
-  --audio-device="pulse/$SINK" "$NOISE"
+  --audio-device="pulse/$AUDIO_SINK" "$NOISE"

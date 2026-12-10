@@ -40,7 +40,6 @@ public:
 private:
   void flash();          // switch the lights, then again after flash_period_sec
   void end_alarm();      // alarm and flashing stop, lights on, thank-you line
-  void next();
 
   StartupConfig cfg_;
   bool flashing_ = false;
