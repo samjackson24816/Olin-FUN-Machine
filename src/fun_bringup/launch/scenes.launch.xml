@@ -5,7 +5,7 @@
 <launch>
   <arg name="use_sim" default="true" description="true = no Teensy, fake its lines on /teensy/sim_line"/>
   <arg name="port" default="/dev/ttyACM0" description="Teensy serial port"/>
-  <arg name="start_scene" default="press_button" description="first scene. Written so far: press_button, startup, big_problem, aughhh, dollar_eater, armed_button, sliders, slider_demo, reconciliation, lil_jokes, loop"/>
+  <arg name="start_scene" default="intro" description="first scene. Written so far: intro, press_button, startup, big_problem, aughhh, dollar_eater, armed_button, sliders, slider_demo, reconciliation, lil_jokes, loop"/>
   <arg name="startup_next_scene" default="big_problem" description="scene after the Startup Sequence. Set it to slider_demo to demo without the scenes in between"/>
   <arg name="dollar_eater_next_scene" default="armed_button" description="scene after Dollar Eater (both answers)"/>
   <arg name="armed_button_next_scene" default="sliders" description="scene after Armed Button. The Punch is not written yet, so the show goes straight to sliders, which ends with 'You don't need me', the sad idle, then reconciliation. slider_demo is the short version that stops at 'Self Destruct Sequence Cancelled'"/>

@@ -7,7 +7,7 @@ namespace fun_core
 
 namespace
 {
-const char * START_SCENE = "press_button";  // the start of the show (big red button)
+const char * START_SCENE = "intro";  // the start of the show
 }  // namespace
 
 LoopScene::LoopScene(Machine & machine)

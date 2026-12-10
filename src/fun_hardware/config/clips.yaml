@@ -23,6 +23,26 @@ clip_player:
         - sliders/I_think_I_figured_out_2.mp4
         - sliders/I_think_I_figured_out_3.mp4
       sliders_sad_idle: sliders/idle_sad.mp4
+      # --- Intro (audio only) ---
+      intro_idle_hello:
+        - intro/hello_1.m4a
+        - intro/hello_2.m4a
+        - intro/hello_3.m4a
+        - intro/hello_4.m4a
+      intro_idle_hum:
+        - intro/idle_hum_1.m4a
+        - intro/idle_hum_2.m4a
+        - intro/idle_hum_3.m4a
+      intro_idle_pop: intro/idle_pop.m4a
+      intro_idle_whistle: intro/idle_whistle.mp3
+      intro_call_hey_you:
+        - intro/hey_you_ther_1.m4a
+        - intro/hey_you_ther_2.m4a
+      intro_call_detected: intro/person_thing_detected_movement.m4a
+      intro_call_help_me:
+        - intro/help_me_1.m4a
+        - intro/help_me_2.m4a
+        - intro/help_me_3.m4a
       # --- Press the Button (audio only) ---
       pb_help_power:
         - press_the_button/can-you-help-power_1.m4a

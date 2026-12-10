@@ -1,7 +1,7 @@
 #pragma once
 // Loop: ties the show together for now.
 //   1. The LED matrix shows "END".
-//   2. The spare button is pressed: back to the start, "press_button" (the big red button).
+//   2. The spare button is pressed: back to the start, "intro".
 
 #include "fun_core/machine.hpp"
 #include "fun_core/scene.hpp"

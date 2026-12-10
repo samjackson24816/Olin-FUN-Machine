@@ -1,9 +1,3 @@
-NOTE: for now, to run this and view it from the computer:
-- Connect to OLIN-ROBOTICS
-- Run tools/dashboard/run_pi.sh on the pi (it listens on the network by default)
-- go to http://pi-ip:8765
-
-
 
 # Test dashboard
 

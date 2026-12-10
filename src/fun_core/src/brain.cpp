@@ -15,7 +15,7 @@
 //   action client /play_clip (PlayClip)                           clip_player
 //
 // Parameters:
-//   start_scene      (string, "press_button") the scene to start with
+//   start_scene      (string, "intro")        the scene to start with
 //   start_delay_sec  (double, 1.0)      wait for the other nodes to connect before starting
 //   num_buttons, num_sliders, num_halls, num_lamps, num_actuators: must match teensy_node
 //   button_leds      (int[], [0,2,1,3]) button_leds[i] = the button (ID) that LED i sits in;
@@ -44,6 +44,7 @@
 #include "fun_core/scenes/aughhh_scene.hpp"
 #include "fun_core/scenes/big_problem_scene.hpp"
 #include "fun_core/scenes/dollar_eater_scene.hpp"
+#include "fun_core/scenes/intro_scene.hpp"
 #include "fun_core/scenes/lil_jokes_scene.hpp"
 #include "fun_core/scenes/loop_scene.hpp"
 #include "fun_core/scenes/press_button_scene.hpp"
@@ -88,7 +89,7 @@ public:
   Brain()
   : Node("brain")
   {
-    const std::string start_scene = declare_parameter<std::string>("start_scene", "press_button");
+    const std::string start_scene = declare_parameter<std::string>("start_scene", "intro");
     const double start_delay = declare_parameter<double>("start_delay_sec", 1.0);
     arrival_button_ = declare_parameter<int>("arrival_button", fun_core::btn::SPARE);
     declare_parameter<int>("magnet_hold_level", 102);
@@ -359,6 +360,19 @@ private:
     sliders.fade_in_sec = declare_parameter<double>("sliders.fade_in_sec", sliders.fade_in_sec);
     sliders.next_scene = declare_parameter<std::string>("sliders.next_scene", sliders.next_scene);
 
+    fun_core::IntroConfig intro;
+    intro.idle_lamp_level = declare_parameter<int>("intro.idle_lamp_level", intro.idle_lamp_level);
+    intro.nearby_lamp_level =
+      declare_parameter<int>("intro.nearby_lamp_level", intro.nearby_lamp_level);
+    intro.nearby_lamp_period_ms =
+      declare_parameter<int>("intro.nearby_lamp_period_ms", intro.nearby_lamp_period_ms);
+    intro.nearby_lights = declare_parameter<int>("intro.nearby_lights", intro.nearby_lights);
+    intro.idle_min_sec = declare_parameter<double>("intro.idle_min_sec", intro.idle_min_sec);
+    intro.idle_max_sec = declare_parameter<double>("intro.idle_max_sec", intro.idle_max_sec);
+    intro.call_min_sec = declare_parameter<double>("intro.call_min_sec", intro.call_min_sec);
+    intro.call_max_sec = declare_parameter<double>("intro.call_max_sec", intro.call_max_sec);
+    intro.next_scene = declare_parameter<std::string>("intro.next_scene", intro.next_scene);
+
     fun_core::PressButtonConfig press;
     press.lamp_level = declare_parameter<int>("press_button.lamp_level", press.lamp_level);
     press.lamp_period_ms =
@@ -444,6 +458,9 @@ private:
       declare_parameter<double>("armed_button.marble_gap_sec", armed.marble_gap_sec);
     armed.next_scene = declare_parameter<std::string>("armed_button.next_scene", armed.next_scene);
 
+    machine_->add_scene("intro", [intro](fun_core::Machine & m) {
+        return std::make_unique<fun_core::IntroScene>(m, intro);
+      });
     machine_->add_scene("press_button", [press](fun_core::Machine & m) {
         return std::make_unique<fun_core::PressButtonScene>(m, press);
       });

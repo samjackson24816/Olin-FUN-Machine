@@ -5,8 +5,7 @@
 //   2. The empty static background stays on screen for a pause.
 //   3. He comes back on: "no more content".
 //   4. The screen goes black and the spare button lights up white.
-//   5. The spare button is pressed: its light goes off and the show starts over ("press_button",
-//      the start of the show until the Intro scene is written).
+//   5. The spare button is pressed: its light goes off and the show starts over ("intro").
 //
 // The spare button is also the brain's arrival button (parameter arrival_button), so the press
 // that ends this scene also counts as "the person arrived" for the next one.
@@ -23,7 +22,7 @@ namespace fun_core
 struct LilJokesConfig
 {
   double away_sec = 3.0;  // how long the empty background shows before he comes back
-  std::string next_scene = "press_button";  // the start of the show ("intro" once it is written)
+  std::string next_scene = "intro";  // the start of the show
 };
 
 class LilJokesScene : public Scene
