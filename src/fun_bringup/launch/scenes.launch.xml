@@ -8,7 +8,8 @@
   <arg name="start_scene" default="press_button" description="first scene. Written so far: press_button, startup, big_problem, aughhh, dollar_eater, sliders, slider_demo, reconciliation, lil_jokes, loop"/>
   <arg name="startup_next_scene" default="big_problem" description="scene after the Startup Sequence. Set it to slider_demo to demo without the scenes in between"/>
   <arg name="dollar_eater_next_scene" default="sliders" description="scene after Dollar Eater (both answers). Armed Button and The Punch are not written yet, so the show goes straight to sliders, which ends with 'You don't need me', the sad idle, then reconciliation. slider_demo is the short version that stops at 'Self Destruct Sequence Cancelled'"/>
-  <arg name="arrival_button" default="3" description="button ID that stands in for presence detection: press = someone arrived, press again = they left. -1 = off"/>
+  <arg name="arrival_button" default="3" description="button ID that stands in for presence detection: press = someone arrived, press again = they left. -1 = off. Always off with camera:=true"/>
+  <arg name="camera" default="false" description="true = camera_node watches for people and publishes /presence (settings in fun_hardware/config/camera.yaml). Needs the camera and a build with OpenCV (pixi); the Docker sim has neither"/>
   <arg name="sim_components" default="" description="with use_sim:=false: components to simulate anyway (comma list, e.g. hall_1,btn_5). Also switchable on the dashboard"/>
   <arg name="clip_fps" default="10" description="video frames per second on the screen (stop-motion look). 0 = each file's own rate"/>
   <arg name="sim_clip_sec" default="2.0" description="how long each simulated clip plays"/>
@@ -75,14 +76,20 @@
   </node>
 
   <!--
-    Who is near the machine comes from /presence (fun_interfaces/Presence): the camera node once
-    it exists; until then the dashboard, or by hand:
+    Who is near the machine: /presence (fun_interfaces/Presence). With camera:=true camera_node
+    publishes it; otherwise the arrival button, the dashboard, or by hand:
       ros2 topic pub -1 /presence fun_interfaces/msg/Presence "{level: 2}"
   -->
+  <node pkg="fun_hardware" exec="camera_node" name="camera" output="screen" if="$(var camera)">
+    <param from="$(find-pkg-share fun_hardware)/config/camera.yaml"/>
+  </node>
+
   <node pkg="fun_core" exec="brain" name="brain" output="screen">
     <param name="start_scene" value="$(var start_scene)"/>
     <param name="start_delay_sec" value="$(var start_delay_sec)"/>
-    <param name="arrival_button" value="$(var arrival_button)"/>
+    <!-- The arrival button would fight the camera over /presence: off when the camera is on -->
+    <param name="arrival_button"
+           value="$(eval &quot;-1 if '$(var camera)' == 'true' else $(var arrival_button)&quot;)"/>
     <param name="startup.next_scene" value="$(var startup_next_scene)"/>
     <param name="dollar_eater.next_scene" value="$(var dollar_eater_next_scene)"/>
     <param name="num_buttons" value="8"/>
