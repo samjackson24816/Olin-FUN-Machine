@@ -52,7 +52,7 @@ struct ArmedButtonConfig
   int marble_pulse_ms = 120;
   double marble_gap_sec = 0.6;
 
-  std::string next_scene = "punch";  // the launch file sets it to "sliders" for now
+  std::string next_scene = "punch";  // the launch file sets it to "sliders_chord" for now
 };
 
 class ArmedButtonScene : public Scene

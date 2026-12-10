@@ -27,6 +27,7 @@ add_executable(brain
   src/scenes/lil_jokes_scene.cpp
   src/scenes/loop_scene.cpp
   src/scenes/press_button_scene.cpp
+  src/scenes/sliders_chord_scene.cpp
   src/scenes/sliders_scene.cpp
   src/scenes/startup_scene.cpp
   src/number_words.cpp
@@ -59,6 +60,8 @@ if(BUILD_TESTING)
   target_include_directories(test_scene_logic PRIVATE include)
   ament_add_gtest(test_number_words test/test_number_words.cpp src/number_words.cpp)
   target_include_directories(test_number_words PRIVATE include)
+  ament_add_gtest(test_sliders_chord_logic test/test_sliders_chord_logic.cpp)
+  target_include_directories(test_sliders_chord_logic PRIVATE include)
 
 endif()
 

@@ -27,7 +27,7 @@
 //                                       Read each time, so `ros2 param set` takes effect at the
 //                                       next magnet on
 //   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, armed_button.*, sliders.*,
-//   reconciliation.*, lil_jokes.*: see the scene Config structs
+//   sliders_chord.*, reconciliation.*, lil_jokes.*: see the scene Config structs
 
 #include <algorithm>
 #include <chrono>
@@ -48,6 +48,7 @@
 #include "fun_core/scenes/lil_jokes_scene.hpp"
 #include "fun_core/scenes/loop_scene.hpp"
 #include "fun_core/scenes/press_button_scene.hpp"
+#include "fun_core/scenes/sliders_chord_scene.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
 #include "fun_core/scenes/startup_scene.hpp"
 #include "fun_core/scenes/reconciliation_scene.hpp"
@@ -373,6 +374,24 @@ private:
     intro.call_max_sec = declare_parameter<double>("intro.call_max_sec", intro.call_max_sec);
     intro.next_scene = declare_parameter<std::string>("intro.next_scene", intro.next_scene);
 
+    fun_core::SlidersChordConfig chord;
+    chord.min_target_distance =
+      declare_parameter<int>("sliders_chord.min_target_distance", chord.min_target_distance);
+    chord.edge_margin = declare_parameter<int>("sliders_chord.edge_margin", chord.edge_margin);
+    chord.tolerance = declare_parameter<double>("sliders_chord.tolerance", chord.tolerance);
+    chord.yes_zone = declare_parameter<double>("sliders_chord.yes_zone", chord.yes_zone);
+    chord.transition = declare_parameter<std::string>("sliders_chord.transition", chord.transition);
+    chord.focus_others =
+      declare_parameter<double>("sliders_chord.focus_others", chord.focus_others);
+    chord.active_sec = declare_parameter<double>("sliders_chord.active_sec", chord.active_sec);
+    chord.join_on_touch =
+      declare_parameter<bool>("sliders_chord.join_on_touch", chord.join_on_touch);
+    chord.chorus_delay_sec =
+      declare_parameter<double>("sliders_chord.chorus_delay_sec", chord.chorus_delay_sec);
+    chord.chorus_sec = declare_parameter<double>("sliders_chord.chorus_sec", chord.chorus_sec);
+    chord.volume = declare_parameter<double>("sliders_chord.volume", chord.volume);
+    chord.next_scene = declare_parameter<std::string>("sliders_chord.next_scene", chord.next_scene);
+
     fun_core::PressButtonConfig press;
     press.lamp_level = declare_parameter<int>("press_button.lamp_level", press.lamp_level);
     press.lamp_period_ms =
@@ -481,6 +500,10 @@ private:
       });
     machine_->add_scene("sliders", [sliders](fun_core::Machine & m) {
         return std::make_unique<fun_core::SlidersScene>(m, sliders);
+      });
+    // Sliders with a voice per slider (low, mid, high) and a "yes" chorus when solved.
+    machine_->add_scene("sliders_chord", [chord](fun_core::Machine & m) {
+        return std::make_unique<fun_core::SlidersChordScene>(m, chord);
       });
     // Short version of sliders: ends after "Self Destruct Sequence Cancelled", then "loop".
     fun_core::SlidersConfig demo = sliders;

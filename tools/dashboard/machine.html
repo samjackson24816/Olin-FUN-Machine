@@ -648,7 +648,7 @@ function setLoop(clip_id, volume) {
       audio.muted = !soundOn; audio.play().catch(() => {});
       l = loopPlayers[clip_id] = { audio };
     }
-    if (l) l.audio.volume = Math.min(1, volume);
+    if (l) l.audio.volume = Math.min(1, volume) ** 3;  // mpv's volume is cubic: gain = volume^3
     else loopPlayers[clip_id] = { audio: el('audio'), missing: true };
     loopPlayers[clip_id].volume = volume;
   }
@@ -711,6 +711,9 @@ function onMsg({ topic, data, time, replay }) {
     say(`Marble solenoid ${data.data} ms`);
   } else if (topic === '/teensy/done') {
     say(`${data.kind === 'ACT' ? ACTS[data.id] : data.kind.toLowerCase()} run finished`, 'info');
+  } else if (topic === '/teensy/snapshot') {
+    // The real Teensy reports every slider when asked; the tab that plays the clips does it here.
+    if (!replay && simPlayer) sliderInputs.forEach((s, i) => sendLine(`SLIDER ${i} ${s.input.value}`));
   } else if (topic === '/audio/loop') {
     setLoop(data.clip_id, data.volume);
   } else if (topic === '/presence') {

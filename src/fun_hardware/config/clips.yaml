@@ -16,6 +16,13 @@ clip_player:
         - sliders/you_havent_been_helpful_2.mp4
       sliders_nooo: sliders/no_mid_loop.mp3          # loops; the _low and _high versions are spare
       sliders_yesss: sliders/yes_mid_loop.mp3        # loops; the _low and _high versions are spare
+      # sliders_chord: one voice per slider (1 = low, 2 = mid, 3 = high); all six loop in sync
+      sliders_no_low: sliders/no_low_loop.mp3
+      sliders_no_mid: sliders/no_mid_loop.mp3
+      sliders_no_high: sliders/no_high_loop.mp3
+      sliders_yes_low: sliders/yes_low_loop.mp3
+      sliders_yes_mid: sliders/yes_mid_loop.mp3
+      sliders_yes_high: sliders/yes_high_loop.mp3
       sfx_ding: sliders/success_sound.mp3
       sliders_cancelled: sliders/self_destruct_cancelled.mp3
       sliders_character_returns:
