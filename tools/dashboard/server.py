@@ -6,8 +6,15 @@ only talks to the rest of the machine through ROS. See README.md in this folder.
 
     browser  <-- HTTP -->  this server (a ROS node called "test_dashboard")  <-- ROS -->  stack
 
-  GET  /              the page (index.html)
-  GET  /api/events    a live stream (Server-Sent Events) of ROS messages and node logs
+  GET  /              the page: machine.html with --sim, index.html without
+  GET  /machine       the visual machine page (machine.html)
+  GET  /classic       the component-by-component page (index.html)
+  GET  /api/clips     every clip ID in clips.yaml -> the URLs of its files
+  GET  /media/<file>  a file from the media folder (the clips), for the page to play
+  GET  /api/matrix_font  the LED matrix's two pixel fonts, read from matrix_render.cpp
+  POST /api/clip_done {"goal": 3, "how": "completed" | "failed"}: (--sim) a clip ended in the page
+  GET  /api/events    a live stream (Server-Sent Events) of ROS messages and node logs.
+                      ?player=1: this tab plays the clips (--sim), so they wait for it to end them
   POST /api/publish   {"topic": "/teensy/lamp_0", "data": {"value": 30, "period_ms": 0}}
   POST /api/clip      {"clip_id": "sfx_ding", "loop": false}  or  {"cancel": true}
   GET  /api/show      every clip in clips.yaml, in the order of the show
@@ -17,6 +24,10 @@ only talks to the rest of the machine through ROS. See README.md in this folder.
                               the person stands now, live and in camera.yaml
   POST /api/show      {"start": 0, "gap_sec": 1.0}  or  {"stop": true}: play them one after another
 
+With --sim, the dashboard also stands in for clip_player: it serves /play_clip by playing
+each clip in the open browser tabs (sound and video), and it answers each timed run
+(actuator, motor, solenoid) with a DONE line when it would have ended, as the Teensy does.
+
 SAFETY: this page can move real hardware. By default it only accepts connections from
 the same computer. To use it on the Pi from a laptop, use an SSH tunnel (see README.md).
 """
@@ -24,14 +35,17 @@ the same computer. To use it on the Pi from a laptop, use an SSH tunnel (see REA
 import argparse
 import datetime
 import json
+import mimetypes
 import os
 import queue
+import random
 import re
 import statistics
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote, unquote, urlsplit
 
 # Make ROS messages reject out-of-range numbers. Without this, a brightness of 300 in a
 # uint8 field is silently sent as 44. Must be set before the message types are used.
@@ -39,8 +53,9 @@ os.environ['ROS_PYTHON_CHECK_FIELDS'] = '1'
 
 import rclpy
 import yaml
-from rclpy.action import ActionClient
-from rclpy.executors import ExternalShutdownException
+from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from rcl_interfaces.msg import Log, Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import GetParameters, SetParameters
@@ -55,6 +70,8 @@ from fun_interfaces.msg import (AnalogReading, ButtonEvent, KeyEvent, LampComman
                                 TimedRun)
 
 PAGE = Path(__file__).with_name('index.html')
+MACHINE_PAGE = Path(__file__).with_name('machine.html')
+MEDIA_DIR = Path(__file__).resolve().parents[2] / 'clipped_footage'
 MAX_BODY = 4096
 CAMERA_WATCH_SEC = 5.0  # the camera picture is received this long after the page last asked
 CALIBRATE_SEC = 3.0  # calibration uses the closeness readings of this many seconds
@@ -63,7 +80,8 @@ CAMERA_THRESHOLDS = ('nearby', 'at_machine', 'hysteresis')
 
 # ---------- the whole show's clips ----------
 CLIPS_YAML = Path(__file__).resolve().parents[2] / 'src' / 'fun_hardware' / 'config' / 'clips.yaml'
-CAMERA_YAML = CLIPS_YAML.with_name('camera.yaml')  # camera_node's settings, next to clips.yaml
+CAMERA_YAML = CLIPS_YAML.with_name('camera.yaml')
+MATRIX_RENDER = CLIPS_YAML.parents[1] / 'src' / 'matrix_render.cpp'  # the LED matrix's fonts  # camera_node's settings, next to clips.yaml
 # Scenes in the order the show runs them, and the start of their clip IDs. Within a scene the
 # clips keep their order in clips.yaml. Clip IDs that match no scene come last, under "Other".
 SHOW_ORDER = [
@@ -72,12 +90,23 @@ SHOW_ORDER = [
     ('A Big Problem', ('bp_',)),
     ('AUGHHH', ('ah_',)),
     ('Dollar Eater', ('de_',)),
+    ('Armed Button', ('ab_',)),
     ('Sliders', ('sliders_', 'sfx_')),
 ]
 IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.bmp', '.webp')
 IMAGE_SEC = 3.0  # a picture stays up until something replaces it: show it this long, then go on
 CLIP_TIMEOUT_SEC = 120.0  # a clip that has not ended by then is stopped, and the next one plays
 CLIP_STATUS = {0: 'completed', 1: 'canceled / replaced', 2: 'failed'}
+
+# ---------- --sim: the browser plays the clips ----------
+AUDIO_EXTENSIONS = ('.mp3', '.m4a', '.wav', '.ogg', '.aac')
+NO_TAB_CLIP_SEC = 2.0   # no page open to play it: a clip "lasts" this long, as in clip_player's sim
+MAX_CLIP_SEC = 180.0    # a clip no page has finished by then ends anyway
+MEDIA_TYPES = {'.mp4': 'video/mp4', '.mov': 'video/quicktime', '.m4a': 'audio/mp4',
+               '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.png': 'image/png'}
+# Timed runs, by topic: the DONE line the Teensy sends when one ends by itself, and its cap.
+RUNS = {'/teensy/act_0': ('ACT 0', 10000), '/teensy/act_1': ('ACT 1', 10000),
+        '/teensy/motor_0': ('MOTOR 0', 10000), '/teensy/solenoid': ('SOLENOID 0', 500)}
 
 
 def load_show(path):
@@ -95,6 +124,38 @@ def load_show(path):
             show.append({'scene': scene, 'id': clip_id, 'takes': len(files),
                          'image': all(f.lower().endswith(IMAGE_EXTENSIONS) for f in files)})
     return show
+
+
+def load_clip_files(path):
+    """clips.yaml: clip ID -> its files (paths under the media folder)."""
+    with open(path, encoding='utf-8') as file:
+        clips = yaml.safe_load(file)['clip_player']['ros__parameters']['clips']
+    return {clip_id: files if isinstance(files, list) else [files] for clip_id, files in clips.items()}
+
+
+def load_matrix_font(path):
+    """The pixel fonts in matrix_render.cpp, so the page draws the matrix as matrix_node does:
+    {"large": {"A": [" ### ", ...], ...}, "small": {...}}."""
+    text = path.read_text(encoding='utf-8')
+    fonts = {}
+    for name, key in (('kLargeFont', 'large'), ('kSmallFont', 'small')):
+        block = re.search(rf'{name}\[\] = \{{(.*?)\n\}};', text, re.S).group(1)
+        glyphs = {}
+        for char, rows in re.findall(r"\{'(\\.|[^'])', \{([^}]*)\}\}", block):
+            glyphs[char[1] if char.startswith('\\') else char] = re.findall(r'"([^"]*)"', rows)
+        fonts[key] = glyphs
+    return fonts
+
+
+def media_url(file):
+    return '/media/' + quote(file)
+
+
+def kind_of(file):
+    name = file.lower()
+    if name.endswith(IMAGE_EXTENSIONS):
+        return 'image'
+    return 'audio' if name.endswith(AUDIO_EXTENSIONS) else 'video'
 
 
 def topic_table():
@@ -156,26 +217,43 @@ class Hub:
     def __init__(self):
         self._lock = threading.Lock()
         self._clients = []
+        self._players = set()   # clients that play the clips (the machine page, --sim)
         self._latest = {}   # topic -> last event, so a new tab sees the current values
 
-    def add(self):
+    def add(self, player=False):
         client = queue.Queue(maxsize=1000)
         with self._lock:
             for event in self._latest.values():
                 client.put_nowait({**event, 'replay': True})
             self._clients.append(client)
+            if player:
+                self._players.add(id(client))
         return client
 
     def remove(self, client):
         with self._lock:
             if client in self._clients:
                 self._clients.remove(client)
+            self._players.discard(id(client))
+
+    def players(self):
+        """How many open tabs play the clips."""
+        with self._lock:
+            return len(self._players)
 
     def send(self, event):
         event.setdefault('time', time.time())
         with self._lock:
             if event['type'] == 'msg':
                 self._latest[event['topic']] = event
+            elif event['type'] == 'log' and '===== Scene:' in event['text']:
+                self._latest['scene'] = {**event, 'scene': True}   # a new tab sees the scene
+            elif event['type'] == 'play':   # a new tab starts the clips playing now
+                self._latest['play:' + event['slot']] = event
+            elif event['type'] == 'ended':
+                for key in ('play:current', 'play:backdrop'):
+                    if self._latest.get(key, {}).get('goal') == event['goal']:
+                        del self._latest[key]
             for client in self._clients:
                 try:
                     client.put_nowait(event)
@@ -184,10 +262,16 @@ class Hub:
 
 
 class DashboardNode(Node):
-    def __init__(self, hub, show):
+    def __init__(self, hub, show, clip_files, media_dir, sim):
         super().__init__('test_dashboard')
         self.hub = hub
         self.show = show
+        self.clip_files = clip_files
+        self.media_dir = media_dir
+        self.sim = sim
+        self.run_timers = {}  # topic -> the timer that sends its DONE line (--sim)
+        self.run_lock = threading.Lock()
+        self.player = BrowserPlayer(self) if sim else None
         self.show_lock = threading.Lock()
         self.show_stop = None  # set it to stop the run in progress
         self.show_handles = []  # goals of that run still open (the current clip, pictures)
@@ -223,6 +307,39 @@ class DashboardNode(Node):
         data = message_to_ordereddict(msg)
         data.pop('stamp', None)
         self.hub.send({'type': 'msg', 'topic': topic, 'data': data})
+        if self.sim and (topic in RUNS or topic == '/teensy/stop'):
+            self.track_run(topic, data)
+
+    # ---------- --sim: DONE lines for timed runs ----------
+
+    def track_run(self, topic, data):
+        """A new run replaces the one in progress; one that runs out sends DONE, like the Teensy."""
+        with self.run_lock:
+            topics = list(RUNS) if topic == '/teensy/stop' else [topic]
+            for name in topics:
+                timer = self.run_timers.pop(name, None)
+                if timer:
+                    timer.cancel()
+            if topic not in RUNS:
+                return
+            line, cap = RUNS[topic]
+            if topic == '/teensy/solenoid':
+                speed, ms = 1, data['data']
+            else:
+                speed, ms = data['speed'], data['duration_ms']
+            if speed == 0 or ms <= 0:
+                return
+            timer = threading.Timer(min(ms, cap) / 1000.0, self.run_done, args=(topic, line))
+            timer.daemon = True
+            self.run_timers[topic] = timer
+            timer.start()
+
+    def run_done(self, topic, line):
+        with self.run_lock:
+            if self.run_timers.get(topic) is None:
+                return
+            del self.run_timers[topic]
+        self.pubs['/teensy/sim_line'].publish(String(data='DONE ' + line))
 
     def on_log(self, log):
         if log.name == self.get_name():
@@ -463,6 +580,120 @@ class DashboardNode(Node):
         return outcome['state']
 
 
+class Playing:
+    """One /play_clip goal that the browser plays."""
+
+    def __init__(self, number, clip_id, loop, file):
+        self.number, self.clip_id, self.loop, self.file = number, clip_id, loop, file
+        self.kind = kind_of(file) if file else None
+        self.how = None   # completed, failed, replaced or canceled
+        self.done = threading.Event()
+        self._lock = threading.Lock()
+
+    def finish(self, how):
+        with self._lock:
+            if self.how is None:
+                self.how = how
+                self.done.set()
+
+
+class BrowserPlayer:
+    """--sim: serves /play_clip like clip_player, but the open browser tabs play the clips.
+
+    The same rules as clip_player: a new clip ends the one playing (a picture ends everything,
+    an idle loop also ends the picture), a cancel stops it, a missing file fails it. A clip ends
+    when a tab says it ended; with no tab open, after NO_TAB_CLIP_SEC.
+    """
+
+    def __init__(self, node):
+        self.node = node
+        self.lock = threading.Lock()
+        self.number = 0
+        self.slots = {'current': None, 'backdrop': None}
+        self.last_take = {}
+        self.server = ActionServer(
+            node, PlayClip, '/play_clip', execute_callback=self.execute,
+            goal_callback=lambda goal: GoalResponse.ACCEPT,
+            cancel_callback=lambda goal: CancelResponse.ACCEPT,
+            callback_group=ReentrantCallbackGroup())
+
+    def pick(self, clip_id):
+        """A file for the clip: a random take, never the same one twice in a row."""
+        files = self.node.clip_files.get(clip_id)
+        if not files:   # not listed: <clip_id>.mp4, .mp3 or .wav, as clip_player does
+            files = [f'{clip_id}{ext}' for ext in ('.mp4', '.mp3', '.wav')
+                     if (self.node.media_dir / f'{clip_id}{ext}').is_file()][:1]
+        files = [f for f in files if (self.node.media_dir / f).is_file()]
+        if not files:
+            return None
+        choices = [f for f in files if f != self.last_take.get(clip_id)] or files
+        self.last_take[clip_id] = file = random.choice(choices)
+        return file
+
+    def finish(self, number, how):
+        """A tab says the clip ended (completed or failed)."""
+        with self.lock:
+            for playing in self.slots.values():
+                if playing is not None and playing.number == number:
+                    playing.finish(how)
+
+    def execute(self, handle):
+        goal = handle.request
+        file = self.pick(goal.clip_id)
+        with self.lock:
+            self.number += 1
+            playing = Playing(self.number, goal.clip_id, goal.loop, file)
+            replaced = [self.slots['current']]
+            if playing.kind == 'image':
+                replaced.append(self.slots['backdrop'])
+                self.slots = {'current': None, 'backdrop': playing}
+            else:
+                if playing.kind == 'video' and goal.loop:
+                    replaced.append(self.slots['backdrop'])
+                    self.slots['backdrop'] = None
+                self.slots['current'] = playing
+        for old in replaced:
+            if old is not None:
+                old.finish('replaced')
+
+        hub = self.node.hub
+        if file is None:
+            hub.send({'type': 'clip', 'text': f'{goal.clip_id}: no file for this clip, skipped'})
+            playing.finish('failed')
+        else:
+            hub.send({'type': 'play', 'goal': playing.number, 'clip_id': goal.clip_id,
+                      'file': media_url(file), 'kind': playing.kind, 'loop': goal.loop,
+                      'slot': 'backdrop' if playing.kind == 'image' else 'current'})
+        started = time.monotonic()
+        while not playing.done.wait(0.05):
+            elapsed = time.monotonic() - started
+            if handle.is_cancel_requested:
+                playing.finish('canceled')
+            elif not goal.loop and (elapsed > MAX_CLIP_SEC
+                                    or (hub.players() == 0 and elapsed > NO_TAB_CLIP_SEC)):
+                playing.finish('completed')
+        with self.lock:
+            for slot, current in self.slots.items():
+                if current is playing:
+                    self.slots[slot] = None
+        hub.send({'type': 'ended', 'goal': playing.number, 'clip_id': goal.clip_id,
+                  'how': playing.how})
+
+        try:
+            if playing.how == 'canceled':
+                handle.canceled()
+            elif playing.how == 'completed':
+                handle.succeed()
+            else:
+                handle.abort()
+        except Exception:   # ROS is shutting down (Ctrl+C) while a clip plays: nothing to tell
+            pass
+        status = {'completed': PlayClip.Result.STATUS_COMPLETED,
+                  'failed': PlayClip.Result.STATUS_FAILED}.get(playing.how,
+                                                                PlayClip.Result.STATUS_CANCELED)
+        return PlayClip.Result(status=status)
+
+
 def save_camera_threshold(path, name, value, measured):
     """Writes `name: value` into camera.yaml, keeping its other lines and comments."""
     text = path.read_text()
@@ -474,7 +705,7 @@ def save_camera_threshold(path, name, value, measured):
     path.write_text(text)
 
 
-def make_handler(node, hub, allowed_hosts):
+def make_handler(node, hub, allowed_hosts, sim):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass   # keep the terminal quiet
@@ -497,13 +728,68 @@ def make_handler(node, hub, allowed_hosts):
             self.end_headers()
             self.wfile.write(body)
 
+        def media(self, name):
+            """A clip file, with byte ranges so the browser can stream and seek it."""
+            root = node.media_dir.resolve()
+            path = (root / unquote(name)).resolve()
+            if root not in path.parents or not path.is_file():
+                self.reply(404, {'error': 'no such file'})
+                return
+            size = path.stat().st_size
+            start, end, code = 0, size - 1, 200
+            match = re.fullmatch(r'bytes=(\d*)-(\d*)', self.headers.get('Range', ''))
+            if match and match.group(1) + match.group(2):
+                first, last = match.groups()
+                if first:
+                    start, end = int(first), min(int(last), size - 1) if last else size - 1
+                else:
+                    start = max(0, size - int(last))
+                if start > end:
+                    self.send_response(416)
+                    self.send_header('Content-Range', f'bytes */{size}')
+                    self.end_headers()
+                    return
+                code = 206
+            kind = MEDIA_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0]
+            self.send_response(code)
+            self.send_header('Content-Type', kind or 'application/octet-stream')
+            self.send_header('Content-Length', str(end - start + 1))
+            self.send_header('Accept-Ranges', 'bytes')
+            if code == 206:
+                self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+            self.end_headers()
+            try:
+                with open(path, 'rb') as file:
+                    file.seek(start)
+                    left = end - start + 1
+                    while left > 0:
+                        chunk = file.read(min(65536, left))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
+            except OSError:
+                pass   # the browser stopped reading (it often does, to seek)
+
         def do_GET(self):
+            path = urlsplit(self.path).path
             if not self.host_ok():
                 self.reply(403, {'error': 'host not allowed'})
-            elif self.path == '/':
-                self.reply(200, PAGE.read_bytes(), 'text/html; charset=utf-8')
-            elif self.path == '/api/events':
-                self.stream()
+            elif path in ('/', '/machine', '/classic'):
+                page = MACHINE_PAGE if path == '/machine' or (path == '/' and sim) else PAGE
+                self.reply(200, page.read_bytes(), 'text/html; charset=utf-8')
+            elif path == '/api/clips':
+                self.reply(200, {'sim': sim, 'clips': {
+                    clip_id: [media_url(f) for f in files] for clip_id, files in node.clip_files.items()}})
+            elif path == '/api/matrix_font':
+                try:
+                    self.reply(200, load_matrix_font(MATRIX_RENDER))
+                except (OSError, AttributeError) as error:
+                    self.reply(404, {'error': f'no matrix fonts: {error}'})
+            elif path.startswith('/media/'):
+                self.media(path[len('/media/'):])
+            elif path == '/api/events':
+                self.stream('player=1' in urlsplit(self.path).query)
             elif self.path == '/api/show':
                 self.reply(200, node.show)
             elif self.path == '/api/camera/settings':
@@ -520,12 +806,12 @@ def make_handler(node, hub, allowed_hosts):
             else:
                 self.reply(404, {'error': 'not found'})
 
-        def stream(self):
+        def stream(self, player=False):
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
-            client = hub.add()
+            client = hub.add(player)
             try:
                 while rclpy.ok():
                     try:
@@ -571,6 +857,14 @@ def make_handler(node, hub, allowed_hosts):
                             raise ValueError('"clip_id" is required')
                         node.play_clip(clip_id, bool(request.get('loop', False)))
                     self.reply(200, {})
+                elif self.path == '/api/clip_done':
+                    if node.player is None:
+                        raise ValueError('the page plays clips only with --sim')
+                    number, how = request.get('goal'), request.get('how')
+                    if type(number) is not int or how not in ('completed', 'failed'):
+                        raise ValueError('needs "goal" (a number) and "how" (completed or failed)')
+                    node.player.finish(number, how)
+                    self.reply(200, {})
                 elif self.path == '/api/camera/calibrate':
                     self.reply(200, node.calibrate(request.get('level')))
                 elif self.path == '/api/show':
@@ -601,7 +895,16 @@ def main():
                         help='listen inside Docker; publish the port to 127.0.0.1 only')
     parser.add_argument('--clips', type=Path, default=CLIPS_YAML,
                         help='clips.yaml for the whole-show list (default: the one in src/)')
+    parser.add_argument('--media', type=Path, default=MEDIA_DIR,
+                        help='folder with the clip files (default: clipped_footage in the repo)')
+    parser.add_argument('--sim', action='store_true',
+                        help='simulation: the page plays the clips (do not run clip_player too) and'
+                             ' timed runs answer DONE. The page at / is the machine view')
     args = parser.parse_args()
+    try:
+        clip_files = load_clip_files(args.clips)
+    except (OSError, KeyError, TypeError, yaml.YAMLError):
+        clip_files = {}
     try:
         show = load_show(args.clips)
     except (OSError, KeyError, TypeError, yaml.YAMLError) as error:
@@ -619,13 +922,16 @@ def main():
 
     rclpy.init()
     hub = Hub()
-    node = DashboardNode(hub, show)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(node, hub, allowed))
+    node = DashboardNode(hub, show, clip_files, args.media, args.sim)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(node, hub, allowed, args.sim))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f'Dashboard: http://localhost:{args.port}   (Ctrl+C to quit)', flush=True)
+    # Several threads, so that clips waiting for the page (--sim) do not hold up the rest.
+    executor = MultiThreadedExecutor()
+    executor.add_node(node)
     try:
-        rclpy.spin(node)
+        executor.spin()
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:

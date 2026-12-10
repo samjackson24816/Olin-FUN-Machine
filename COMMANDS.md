@@ -28,6 +28,12 @@ launch command below.
 
 ## On a Mac (simulation, no hardware)
 
+Start Docker, run for example `tools/dashboard/run_sim.sh --scene armed_button` (or no
+`--scene` for the whole show) and open <http://localhost:8765>. It shows the machine, plays
+the clips with sound, and you click the buttons. See `tools/dashboard/README.md`.
+
+By hand:
+
 ```bash
 cd docker
 docker compose --profile sim run --rm sim bash

@@ -14,6 +14,7 @@
   <arg name="sim_components" default="" description="with use_sim:=false: components to simulate anyway (comma list, e.g. hall_1,btn_5). Also switchable on the dashboard"/>
   <arg name="clip_fps" default="10" description="video frames per second on the screen (stop-motion look). 0 = each file's own rate"/>
   <arg name="sim_clip_sec" default="2.0" description="how long each simulated clip plays"/>
+  <arg name="clip_player" default="true" description="false = do not start clip_player: something else serves /play_clip (the dashboard does in simulation, tools/dashboard/run_sim.sh)"/>
   <arg name="clips_sim" default="$(var use_sim)" description="true = the clip player only logs. false = it plays the real files with mpv (needs mpv installed). Set it apart from use_sim to hear the clips on a Mac with the Teensy faked"/>
   <arg name="media_dir" default="$(env PWD)/clipped_footage" description="folder with the video and audio files (absolute path). Default: clipped_footage in the folder you launch from"/>
   <arg name="audio_device" default="auto" description="mpv audio device. The deploy script sets the Pi's USB adapter (a pulse/ device, since plughw cannot mix sounds)"/>
@@ -67,7 +68,8 @@
     plays the files listed in config/clips.yaml with mpv. On the Pi, audio_device sends the sound to
     the USB audio adapter (onboard audio is off); the deploy script sets it.
   -->
-  <node pkg="fun_hardware" exec="clip_player_node" name="clip_player" output="screen">
+  <node pkg="fun_hardware" exec="clip_player_node" name="clip_player" output="screen"
+        if="$(var clip_player)">
     <param from="$(find-pkg-share fun_hardware)/config/clips.yaml"/>
     <param name="use_sim" value="$(var clips_sim)"/>
     <param name="sim_clip_sec" value="$(var sim_clip_sec)"/>

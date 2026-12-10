@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FUN Machine · Simulator</title>
+<!--
+  The machine view: a picture of the machine that shows every output live and takes clicks as
+  inputs. Served by server.py (at / with --sim, always at /machine). It only uses the server's
+  API: /api/events (what happens), /api/publish (inputs, as fake Teensy lines), /api/clips and
+  /media/ (the clips), /api/clip_done (with --sim the page plays the clips for the brain).
+-->
+<style>
+  :root {
+    --bg:#101318; --panel:#191d24; --panel2:#20252e; --line:#313845; --text:#e8eaee; --dim:#8b93a1;
+    --accent:#5b9bff; --good:#46c37b; --warn:#f0b429; --bad:#ff6b6b;
+    --body:#2a2f38; --body-edge:#3b4250;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, -apple-system, sans-serif; }
+  header { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+           padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  h1 { font-size:16px; margin:0 6px 0 0; }
+  h2 { font-size:11px; margin:0 0 8px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); font-weight:600; }
+  button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line);
+           border-radius:7px; padding:5px 11px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  a { color:var(--accent); }
+  .pill { padding:2px 10px; border-radius:99px; border:1px solid var(--line); color:var(--dim); font-size:12px; white-space:nowrap; }
+  .pill.up { color:var(--good); border-color:var(--good); }
+  .pill.down { color:var(--bad); border-color:var(--bad); }
+  #scene { font-weight:700; color:var(--text); border-color:var(--accent); font-size:13px; }
+  #sound { margin-left:auto; font-weight:600; }
+  #sound.on { background:var(--good); color:#071209; border-color:var(--good); }
+  .dim { color:var(--dim); }
+  .small { font-size:12px; }
+
+  main { display:grid; grid-template-columns:minmax(0, 1fr) 360px; gap:14px; padding:14px 16px; align-items:start; }
+  @media (max-width: 1100px) { main { grid-template-columns:1fr; } }
+  .side { display:flex; flex-direction:column; gap:14px; position:sticky; top:62px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
+
+  /* ---------- the machine ---------- */
+  .machine { background:linear-gradient(180deg, #2d333d, #242931); border:2px solid var(--body-edge);
+             border-radius:18px; padding:10px 16px 16px; }
+  .strip { display:flex; justify-content:space-between; gap:2px; padding:4px 6px; background:#0b0d10;
+           border-radius:6px; margin:4px 0 12px; }
+  .strip i { width:9px; height:9px; border-radius:50%; background:#1b1f26; flex:none; }
+  .strip.bottom { margin:12px 0 0; }
+  .row { display:flex; gap:14px; flex-wrap:wrap; align-items:stretch; }
+  .zone { background:rgba(0,0,0,.18); border:1px solid rgba(255,255,255,.06); border-radius:12px; padding:10px 12px; }
+  .zone h2 { margin-bottom:8px; }
+  .grow { flex:1; min-width:0; }
+
+  /* screen */
+  .screen-wrap { flex:1.4; min-width:320px; }
+  .screen { position:relative; aspect-ratio:16/9; background:#000; border-radius:8px; overflow:hidden;
+            border:6px solid #0b0c0f; box-shadow:inset 0 0 0 1px #222; }
+  .screen video, .screen img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:none; }
+  .screen .caption { position:absolute; left:8px; bottom:8px; right:8px; display:flex; gap:6px; align-items:center;
+                     font:12px ui-monospace, monospace; }
+  .screen .caption span { background:rgba(0,0,0,.65); padding:2px 7px; border-radius:5px; }
+  .screen .empty { position:absolute; inset:0; display:grid; place-items:center; color:#3a3f48; font-size:13px; }
+  .voice { margin-top:8px; display:flex; gap:8px; align-items:center; font:12px ui-monospace, monospace; color:var(--dim); min-height:20px; }
+  .voice b { color:var(--text); font-weight:500; }
+  .eq { display:inline-flex; gap:2px; align-items:flex-end; height:12px; }
+  .eq i { width:3px; background:var(--good); animation:eq .8s infinite ease-in-out; }
+  .eq i:nth-child(2) { animation-delay:.2s; } .eq i:nth-child(3) { animation-delay:.4s; }
+  @keyframes eq { 0%,100% { height:3px; } 50% { height:12px; } }
+  .eq.off i { animation:none; height:3px; background:#444; }
+
+  /* LED matrix */
+  .matrix-wrap { flex:1; min-width:300px; display:flex; flex-direction:column; }
+  #matrix { width:100%; max-width:420px; image-rendering:pixelated; background:#050505; border-radius:6px;
+            border:6px solid #0b0c0f; display:block; }
+  .matrix-note { font:12px ui-monospace, monospace; color:var(--dim); margin-top:6px; }
+
+  /* buttons */
+  .buttons { display:flex; gap:18px; flex-wrap:wrap; align-items:flex-end; }
+  .btn { display:flex; flex-direction:column; align-items:center; gap:6px; user-select:none; -webkit-user-select:none; }
+  .cap { position:relative; width:58px; height:58px; border-radius:50%; cursor:pointer; touch-action:none;
+         background:radial-gradient(circle at 35% 30%, #4a505c, #23272e 70%); border:3px solid #15181d;
+         box-shadow:0 4px 0 #0c0e11; transition:transform .05s, box-shadow .05s; }
+  .cap.big { width:84px; height:84px; }
+  .cap .glow { position:absolute; inset:5px; border-radius:50%; opacity:0; background:var(--led, #fff);
+               box-shadow:0 0 18px 4px var(--led, #fff); }
+  .cap.pressed { transform:translateY(4px); box-shadow:0 0 0 #0c0e11; outline:3px solid var(--accent); outline-offset:3px; }
+  .btn label { font-size:12px; color:var(--dim); text-align:center; line-height:1.2; }
+  .btn .state { font:11px ui-monospace, monospace; color:var(--dim); min-height:14px; }
+  @keyframes breathe { 0%,100% { opacity:0; } 50% { opacity:var(--max, 1); } }
+
+  /* levers */
+  .levers { display:flex; gap:20px; }
+  .lever { display:flex; flex-direction:column; align-items:center; gap:6px; width:96px; }
+  .lever .slot { position:relative; width:40px; height:96px; background:#15181d; border-radius:8px; border:2px solid #0c0e11; }
+  .lever .handle { position:absolute; left:50%; top:10px; width:16px; height:70px; margin-left:-8px; border-radius:8px;
+                   background:linear-gradient(90deg, #b5bcc7, #6d7480); transition:transform .25s, opacity .25s; transform-origin:50% 100%; }
+  .lever .handle::before { content:''; position:absolute; top:-10px; left:-6px; width:28px; height:28px; border-radius:50%; background:#d23b3b; }
+  .lever.small .handle::before { background:#e0a21c; }
+  .lever.pulled .handle { transform:rotate(55deg); }
+  .lever.off .handle { opacity:.15; transform:translateY(30px); }
+  .lever .magnet { position:absolute; bottom:4px; left:50%; margin-left:-12px; width:24px; height:8px; border-radius:3px; background:#333a45; }
+  .lever .magnet.on { background:#ff5ad1; box-shadow:0 0 10px 2px #ff5ad1; }
+  .lever .unknown { position:absolute; inset:0; display:grid; place-items:center; color:var(--dim); font-size:11px; }
+
+  /* sliders */
+  .sliders { display:flex; gap:16px; }
+  .slider { display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .slider input { writing-mode:vertical-lr; direction:rtl; height:110px; width:28px; accent-color:var(--accent); }
+  .slider .v { font:11px ui-monospace, monospace; color:var(--dim); }
+
+  /* keypad */
+  .keypad { display:grid; grid-template-columns:repeat(4, 38px); gap:5px; }
+  .key { height:34px; border-radius:6px; background:#e9e4d6; color:#222; font-weight:700; display:grid; place-items:center;
+         cursor:pointer; user-select:none; box-shadow:0 3px 0 #9e9888; touch-action:none; }
+  .key.pressed { transform:translateY(3px); box-shadow:none; background:#ffd96a; }
+  .typed { font:12px ui-monospace, monospace; color:var(--dim); margin-top:6px; min-height:16px; }
+
+  /* inside */
+  .inside { background:repeating-linear-gradient(45deg, rgba(0,0,0,.14) 0 10px, rgba(0,0,0,.08) 10px 20px); }
+  .act { margin:6px 0 12px; }
+  .act-head { display:flex; justify-content:space-between; font-size:12px; color:var(--dim); margin-bottom:4px; }
+  .act-head b { color:var(--text); font-weight:600; }
+  .track { position:relative; height:26px; background:#14171c; border-radius:6px; border:1px solid #0b0d10; display:flex; align-items:center; }
+  .rod { height:12px; margin-left:4px; border-radius:4px; background:linear-gradient(180deg, #c9d0da, #7d8591); width:0; }
+  .rod.moving { background:linear-gradient(180deg, #ffe08a, #d39b13); }
+  .track .green { position:absolute; right:-6px; top:50%; width:30px; height:30px; margin-top:-15px; border-radius:50%; cursor:pointer;
+                  background:radial-gradient(circle at 35% 30%, #5de08f, #1f8a49 70%); border:3px solid #0d2c19; }
+  .track .green.pressed { outline:3px solid var(--accent); outline-offset:2px; filter:brightness(1.3); }
+  .act-tools { display:flex; gap:6px; align-items:center; margin-top:4px; font-size:11px; color:var(--dim); }
+  .act-tools button { padding:1px 8px; font-size:11px; }
+  .act-tools .press-green { padding:4px 12px; font-size:13px; font-weight:600; border-color:#2f8f57; touch-action:none; user-select:none; }
+  .act-tools .press-green.pressed, .act-tools .press-green:active { background:#2ee06a; color:#06140b; }
+  .things { display:flex; gap:14px; flex-wrap:wrap; }
+  .thing { flex:1; min-width:150px; background:rgba(0,0,0,.2); border-radius:10px; padding:8px 10px; }
+  .thing h3 { margin:0 0 6px; font-size:12px; font-weight:600; }
+  .gear { font-size:30px; display:inline-block; line-height:1; color:#7d8591; }
+  .gear.spin { animation:spin .6s linear infinite; color:var(--warn); }
+  .gear.back { animation-direction:reverse; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .tube { position:relative; height:54px; width:34px; border-radius:6px; background:#14171c; border:1px solid #0b0d10; overflow:hidden; display:inline-block; vertical-align:middle; }
+  .marble { position:absolute; left:9px; width:14px; height:14px; border-radius:50%;
+            background:radial-gradient(circle at 35% 30%, #fff, #5b9bff 60%, #2a4f99); animation:drop .7s ease-in forwards; }
+  @keyframes drop { from { top:-14px; } to { top:60px; } }
+  .flash { animation:flash .4s; }
+  @keyframes flash { 0% { background:var(--warn); } 100% { background:#14171c; } }
+
+  /* side */
+  .presence { display:flex; gap:6px; }
+  .presence button.on { background:var(--accent); border-color:var(--accent); color:#06101f; font-weight:600; }
+  .loops div { display:flex; gap:8px; align-items:center; font:12px ui-monospace, monospace; margin:4px 0; }
+  .loops .bar { flex:1; height:8px; background:#14171c; border-radius:4px; overflow:hidden; }
+  .loops .bar i { display:block; height:100%; background:var(--good); }
+  #feed { height:min(60vh, 560px); overflow:auto; font:12px/1.5 ui-monospace, monospace; background:#0c0e12;
+          border-radius:8px; padding:6px 8px; }
+  #feed div { padding:1px 0; border-bottom:1px solid #161a20; }
+  #feed .t { color:#555d6b; margin-right:6px; }
+  #feed .scene { color:var(--accent); font-weight:700; }
+  #feed .input { color:#ffd96a; }
+  #feed .clip { color:#b892ff; }
+  #feed .out { color:#c9d0da; }
+  #feed .warn { color:var(--warn); }
+  #feed .error { color:var(--bad); }
+  #feed .info { color:var(--dim); }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:2px; vertical-align:-1px; margin:0 2px; border:1px solid #000; }
+  .filters { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--dim); margin-bottom:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FUN Machine</h1>
+  <span class="pill" id="scene" title="The scene the brain is running">scene: –</span>
+  <span id="nodes"></span>
+  <button id="sound" title="Browsers start pages muted until you click">🔇 Sound off: click to hear the clips</button>
+  <a href="/classic" class="small">classic dashboard</a>
+</header>
+
+<main>
+  <div class="machine">
+    <div class="strip" id="strip-top"></div>
+
+    <div class="row">
+      <div class="zone screen-wrap">
+        <h2>Screen and speaker</h2>
+        <div class="screen">
+          <div class="empty" id="screen-empty">screen off</div>
+          <img id="screen-img" alt="">
+          <video id="screen-video" playsinline muted></video>
+          <div class="caption" id="screen-caption"></div>
+        </div>
+        <div class="voice"><span class="eq off" id="voice-eq"><i></i><i></i><i></i></span><span id="voice-text">speaker quiet</span></div>
+        <audio id="voice" muted></audio>
+      </div>
+      <div class="zone matrix-wrap">
+        <h2>LED matrix (32 × 16)</h2>
+        <canvas id="matrix" width="420" height="210"></canvas>
+        <div class="matrix-note" id="matrix-note">off</div>
+      </div>
+    </div>
+
+    <div class="zone" style="margin-top:14px">
+      <h2>Front panel: click and hold to press</h2>
+      <div class="row" style="align-items:flex-end; gap:28px">
+        <div class="buttons" id="buttons"></div>
+        <div class="levers">
+          <div class="lever small" id="lever-1" title="Click to pull it off / put it back">
+            <div class="slot"><div class="handle"></div><div class="magnet" id="magnet"></div></div>
+            <label class="small dim">Small lever (falls off)</label>
+            <div class="small dim" id="lever-1-state">–</div>
+          </div>
+          <div class="lever" id="lever-0" title="Click to pull / let go">
+            <div class="slot"><div class="handle"></div></div>
+            <label class="small dim">Big lever (punch)</label>
+            <div class="small dim" id="lever-0-state">–</div>
+          </div>
+        </div>
+        <div>
+          <div class="sliders" id="sliders"></div>
+        </div>
+        <div>
+          <div class="keypad" id="keypad"></div>
+          <div class="typed" id="typed"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="zone inside" style="margin-top:14px">
+      <h2>Inside the machine</h2>
+      <div id="acts"></div>
+      <div class="things">
+        <div class="thing"><h3>Dollar eater</h3>
+          <span class="gear" id="gear">⚙</span> <span class="small dim" id="motor-state">motor off</span>
+          <div style="margin-top:6px"><button id="bill" title="Holds the dollar switch closed while you hold the mouse">💵 Push a bill in</button></div>
+          <div class="small dim" id="bill-state"></div>
+        </div>
+        <div class="thing"><h3>Marbles</h3>
+          <span class="tube" id="tube"></span>
+          <span class="small dim" id="marble-state" style="margin-left:8px">0 released</span>
+        </div>
+        <div class="thing"><h3>Magnet (small lever)</h3>
+          <div class="small" id="magnet-state">–</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="strip bottom" id="strip-bottom"></div>
+    <div class="small dim" id="strip-state" style="margin-top:4px">LED strip: off</div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h2>Person (camera)</h2>
+      <div class="presence" id="presence"></div>
+      <div class="small dim" style="margin-top:6px">The spare button also toggles "at the machine" (the launch file's arrival_button).</div>
+    </div>
+    <div class="card">
+      <h2>Looping sounds</h2>
+      <div class="loops" id="loops"><span class="small dim">none</span></div>
+    </div>
+    <div class="card">
+      <h2>What happened</h2>
+      <div class="filters">
+        <label><input type="checkbox" id="f-out" checked> outputs</label>
+        <label><input type="checkbox" id="f-in" checked> inputs</label>
+        <label><input type="checkbox" id="f-info"> every brain line</label>
+        <button id="clear" style="margin-left:auto; padding:1px 8px">clear</button>
+      </div>
+      <div id="feed"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({}));
+const publish = (topic, data) => post('/api/publish', { topic, data });
+const sendLine = line => publish('/teensy/sim_line', { data: line });
+
+// ---------- the machine's parts (IDs as in src/fun_core/include/fun_core/ids.hpp) ----------
+const BUTTONS = [  // id, label, size, physical colour of the cap
+  { id: 4, name: 'Big red', big: true, cap: '#7a1d1d', lamp: 0 },
+  { id: 5, name: 'Start', cap: '#1d5a33', lamp: 1 },
+  { id: 0, name: 'Yes' }, { id: 1, name: 'No' }, { id: 2, name: 'Blue' },
+  { id: 3, name: 'Spare<br><span style="font-size:10px">(arrival)</span>' },
+];
+const BTN_NAMES = { 0: 'Yes', 1: 'No', 2: 'Blue', 3: 'Spare', 4: 'Big red', 5: 'Start', 6: 'Green (inside)', 7: 'Dollar switch' };
+const LED_BUTTONS = [0, 2, 1, 3];   // LED i sits in this button (button_leds in scenes.launch.xml)
+const LAMP_COLOURS = ['#ff2a2a', '#2ee06a'];
+const ACTS = ['Punch arm', 'Hand'];
+const FULL_STROKE_SEC = 6;          // guess: full travel at speed 255. Only the picture uses it
+const STRIP_DOTS = 56;
+
+let serverOffset = 0;               // server clock - this clock, in seconds
+const serverNow = () => Date.now() / 1000 + serverOffset;
+let clips = {};                     // clip ID -> media URLs
+let simPlayer = false;
+
+// ---------- the feed ----------
+const startTime = Date.now() / 1000;
+const filters = { out: $('f-out'), input: $('f-in'), info: $('f-info') };
+function feed(html, cls = 'out', time = serverNow()) {
+  if ((cls === 'out' && !filters.out.checked) || (cls === 'input' && !filters.input.checked)) return;
+  const t = Math.max(0, time - serverOffset - startTime);
+  const stamp = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const box = $('feed');
+  const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  box.append(el('div', { className: cls, innerHTML: `<span class="t">${stamp}</span>${html}` }));
+  while (box.childElementCount > 400) box.firstChild.remove();
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+$('clear').onclick = () => { $('feed').textContent = ''; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const swatch = (r, g, b) => `<span class="sw" style="background:rgb(${r},${g},${b})"></span>`;
+const isOff = (r, g, b) => !r && !g && !b;
+
+// ---------- front panel buttons ----------
+const caps = {};
+function hold(node, down, up) {
+  node.onpointerdown = e => { node.setPointerCapture(e.pointerId); node.dataset.down = 1; down(); };
+  node.onpointerup = node.onpointercancel = () => { if (node.dataset.down) { delete node.dataset.down; up(); } };
+}
+for (const b of BUTTONS) {
+  const cap = el('div', { className: 'cap' + (b.big ? ' big' : '') }, el('div', { className: 'glow' }));
+  if (b.cap) cap.style.background = `radial-gradient(circle at 35% 30%, ${b.cap}, #1a1d22 75%)`;
+  hold(cap, () => sendLine(`BTN ${b.id} 1`), () => sendLine(`BTN ${b.id} 0`));
+  const state = el('div', { className: 'state' });
+  $('buttons').append(el('div', { className: 'btn' }, cap, el('label', { innerHTML: b.name }), state));
+  caps[b.id] = { cap, state };
+}
+function setButton(id, pressed) {
+  if (caps[id]) caps[id].cap.classList.toggle('pressed', pressed);
+  if (id === 6) { $('green').classList.toggle('pressed', pressed); document.querySelector('.press-green').classList.toggle('pressed', pressed); }
+  if (id === 7) $('bill-state').textContent = pressed ? 'switch closed: a bill is going in' : '';
+}
+function setLed(button, r, g, b) {
+  const c = caps[button]; if (!c) return;
+  const glow = c.cap.firstChild;
+  glow.style.animation = '';
+  glow.style.setProperty('--led', `rgb(${r},${g},${b})`);
+  glow.style.opacity = isOff(r, g, b) ? 0 : 0.9;
+  c.state.textContent = isOff(r, g, b) ? '' : 'lit';
+}
+function setLamp(id, value, period) {
+  const b = BUTTONS.find(x => x.lamp === id); if (!b) return;
+  const c = caps[b.id], glow = c.cap.firstChild;
+  glow.style.setProperty('--led', LAMP_COLOURS[id]);
+  glow.style.setProperty('--max', value / 255);
+  glow.style.opacity = period > 0 ? '' : value / 255;
+  glow.style.animation = period > 0 && value > 0 ? `breathe ${period}ms ease-in-out infinite` : '';
+  c.state.textContent = value === 0 ? '' : period > 0 ? `pulse ${Math.round(value / 2.55)}%` : `${Math.round(value / 2.55)}%`;
+}
+
+// ---------- levers ----------
+const halls = [null, null];
+for (const i of [0, 1]) {
+  // HALL 1 = the lever is in place; 0 = pulled (big lever) or off (small lever)
+  $(`lever-${i}`).onclick = () => sendLine(`HALL ${i} ${halls[i] === false ? 1 : 0}`);
+}
+function setHall(i, inPlace) {
+  halls[i] = inPlace;
+  const lever = $(`lever-${i}`);
+  lever.classList.toggle(i === 1 ? 'off' : 'pulled', !inPlace);
+  $(`lever-${i}-state`).textContent = inPlace ? 'in place' : (i === 1 ? 'OFF the machine' : 'pulled');
+}
+
+// ---------- sliders ----------
+const sliderInputs = [];
+for (let i = 0; i < 3; i++) {
+  const input = el('input', { type: 'range', min: 0, max: 1023, value: 512 });
+  const v = el('div', { className: 'v', textContent: '?' });
+  let last = 0;
+  input.oninput = () => { v.textContent = input.value; const t = Date.now(); if (t - last > 60) { last = t; sendLine(`SLIDER ${i} ${input.value}`); } };
+  input.onchange = () => sendLine(`SLIDER ${i} ${input.value}`);
+  $('sliders').append(el('div', { className: 'slider' }, input, v, el('div', { className: 'v', textContent: `S${i + 1}` })));
+  sliderInputs.push({ input, v });
+}
+function setSlider(i, value) {
+  const s = sliderInputs[i]; if (!s) return;
+  if (document.activeElement !== s.input) s.input.value = value;
+  s.v.textContent = value;
+}
+
+// ---------- keypad ----------
+const keys = {};
+let typed = '', typedAt = 0;
+for (const key of '123a456b789ce0fd'.split('')) {   // the keys the Teensy reports: 0-9, a-f
+  const node = el('div', { className: 'key', textContent: key });
+  hold(node, () => sendLine(`KEY ${key} 1`), () => sendLine(`KEY ${key} 0`));
+  keys[key] = node;
+  $('keypad').append(node);
+}
+function setKey(key, pressed) {
+  if (keys[key]) keys[key].classList.toggle('pressed', pressed);
+  if (pressed) {
+    if (Date.now() - typedAt > 5000) typed = '';
+    typed += key; typedAt = Date.now();
+    $('typed').textContent = 'typed: ' + typed;
+  }
+}
+
+// ---------- actuators (the position is only an estimate from the commands) ----------
+const acts = ACTS.map((name, i) => {
+  const rod = el('div', { className: 'rod' });
+  const track = el('div', { className: 'track' }, rod);
+  if (i === 1) {
+    const green = el('div', { className: 'green', id: 'green', title: 'The green button: hold to press' });
+    hold(green, () => sendLine('BTN 6 1'), () => sendLine('BTN 6 0'));
+    track.append(green);
+  }
+  const what = el('b', { textContent: 'stopped' });
+  const pos = el('span');
+  const reset = el('button', { textContent: 'retract', title: 'Only resets the picture' });
+  const a = { name, rod, what, pos, x: 0, speed: 0, until: 0, last: 0 };
+  reset.onclick = () => { a.x = 0; };
+  const tools = el('div', { className: 'act-tools' }, el('span', { textContent: `position estimated (full travel ≈ ${FULL_STROKE_SEC} s at full speed)` }), reset);
+  if (i === 1) {
+    // Puppet the hand: in the sim nothing presses the green button but you.
+    const pressGreen = el('button', { className: 'press-green', textContent: '🟢 Hand presses green (hold)',
+      title: 'Hold to keep the green button pressed, as the hand would when it reaches it' });
+    hold(pressGreen, () => sendLine('BTN 6 1'), () => sendLine('BTN 6 0'));
+    tools.prepend(pressGreen);
+  }
+  $('acts').append(el('div', { className: 'act' },
+    el('div', { className: 'act-head' }, el('span', {}, `${name} actuator: `, what), pos), track, tools));
+  return a;
+});
+function moveActs() {
+  const now = serverNow();
+  for (const a of acts) {
+    const end = Math.min(now, a.until);
+    if (end > a.last && a.speed) a.x = Math.min(1, Math.max(0, a.x + (a.speed / 255) * (end - a.last) / FULL_STROKE_SEC));
+    a.last = now;
+    const moving = now < a.until && a.speed !== 0;
+    a.rod.style.width = `calc(${(a.x * 100).toFixed(1)}% - ${a.x * 30}px)`;
+    a.rod.classList.toggle('moving', moving);
+    a.what.textContent = moving ? `${a.speed > 0 ? '▶ out' : '◀ in'} at ${Math.abs(a.speed)}, ${(a.until - now).toFixed(1)} s left` : 'stopped';
+    a.pos.textContent = `${Math.round(a.x * 100)}% out`;
+  }
+}
+function runAct(i, speed, ms, time) {
+  const a = acts[i]; if (!a) return;
+  moveActs();
+  a.speed = speed; a.until = time + Math.min(ms, 10000) / 1000;
+}
+
+// ---------- dollar motor, marbles, magnet ----------
+let motorUntil = 0, motorTimer = null;
+function runMotor(speed, ms, time) {
+  const gear = $('gear');
+  clearTimeout(motorTimer);
+  const left = Math.max(0, time + Math.min(ms, 10000) / 1000 - serverNow());
+  const on = speed !== 0 && left > 0;
+  gear.classList.toggle('spin', on); gear.classList.toggle('back', speed < 0);
+  $('motor-state').textContent = on ? `pulling the bill in at ${speed} for ${(ms / 1000).toFixed(1)} s` : 'motor off';
+  if (on) motorTimer = setTimeout(() => { gear.classList.remove('spin'); $('motor-state').textContent = 'motor off'; }, left * 1000);
+}
+let marbles = 0;
+function solenoid(ms) {
+  if (ms <= 0) return;
+  marbles++;
+  $('marble-state').textContent = `${marbles} release${marbles === 1 ? '' : 's'} (last ${ms} ms)`;
+  const tube = $('tube');
+  tube.classList.remove('flash'); void tube.offsetWidth; tube.classList.add('flash');
+  const m = el('div', { className: 'marble' });
+  tube.append(m); setTimeout(() => m.remove(), 800);
+}
+function setMagnet(level) {
+  $('magnet').classList.toggle('on', level > 0);
+  $('magnet-state').innerHTML = level > 0 ? `<b style="color:#ff5ad1">ON</b> (hold level ${level})` : '<b>OFF</b>: the small lever is free';
+}
+hold($('bill'), () => sendLine('BTN 7 1'), () => sendLine('BTN 7 0'));
+
+// ---------- LED strip ----------
+const stripDots = [];
+for (const id of ['strip-top', 'strip-bottom']) {
+  for (let i = 0; i < STRIP_DOTS; i++) { const d = el('i'); $(id).append(d); stripDots.push(d); }
+}
+let strip = { mode: 0, r: 0, g: 0, b: 0 }, chaseStep = 0;
+function drawStrip() {
+  const { mode, r, g, b } = strip, on = `rgb(${r},${g},${b})`, lit = !isOff(r, g, b);
+  stripDots.forEach((d, i) => {
+    const show = lit && (mode === 0 || (i + chaseStep) % 4 < 2);
+    d.style.background = show ? on : '';
+    d.style.boxShadow = show ? `0 0 6px ${on}` : '';
+  });
+}
+setInterval(() => { if (strip.mode === 1) { chaseStep = (chaseStep + 3) % 4; drawStrip(); } }, 120);
+
+// ---------- LED matrix: 32 x 16, drawn as matrix_node draws it ----------
+// A port of src/fun_hardware/src/matrix_render.cpp; the fonts come from that file (/api/matrix_font).
+const COLS = 32, ROWS = 16, GLYPH_SPACING = 1, LINE_SPACING = 1, SCROLL_PERIOD = 5;
+let fonts = null;   // {large: {char: rows}, small: {...}}
+const mctx = $('matrix').getContext('2d');
+let matrix = { mode: 0 };
+const glyph = (c, font) => { const t = fonts[font]; return t[c.toUpperCase()] || t['?'] || [''] };
+const textWidth = (text, font = 'large') => [...text].reduce((w, c) => w + glyph(c, font)[0].length, 0) + GLYPH_SPACING * Math.max(0, text.length - 1);
+const fontHeight = font => font === 'small' ? 5 : 7;
+function drawText(px, text, x, y, scaleY, font = 'large') {
+  for (const c of text) {
+    const g = glyph(c, font), w = g[0].length;
+    for (let row = 0; row < fontHeight(font); row++) for (let col = 0; col < w; col++) {
+      if (g[row][col] !== '#') continue;
+      for (let dy = 0; dy < scaleY; dy++) { const X = x + col, Y = y + row * scaleY + dy; if (X >= 0 && X < COLS && Y >= 0 && Y < ROWS) px[Y * COLS + X] = 1; }
+    }
+    x += w + GLYPH_SPACING;
+  }
+}
+function renderText(px, text, elapsed) {   // one line, twice as tall, centred; scrolls if too wide
+  const w = textWidth(text);
+  let x = (COLS - w) >> 1;
+  if (w > COLS) { const cycle = w + COLS; x = COLS - (Math.floor(elapsed * cycle / SCROLL_PERIOD) % cycle); }
+  drawText(px, text, x, (ROWS - 14) >> 1, 2);
+}
+function wrap(text, width, font, breakWords) {
+  const out = [];
+  for (const para of text.split('\n')) {
+    let line = '';
+    for (let word of para.split(' ').filter(Boolean)) {
+      while (textWidth(word, font) > width) {
+        if (!breakWords) return null;
+        if (line) { out.push(line); line = ''; }
+        let n = 0; while (n < word.length && textWidth(word.slice(0, n + 1), font) <= width) n++;
+        if (!n) return null;
+        out.push(word.slice(0, n)); word = word.slice(n);
+      }
+      const joined = line ? line + ' ' + word : word;
+      if (textWidth(joined, font) <= width) line = joined; else { out.push(line); line = word; }
+    }
+    out.push(line);
+  }
+  return out;
+}
+function fitText(text) {   // biggest first: glyphs 14, 10, 7 and 5 pixels tall
+  for (const [font, scaleY, breakWords] of [['large', 2, false], ['small', 2, false], ['large', 1, false], ['small', 1, false], ['small', 1, true]]) {
+    if (fontHeight(font) * scaleY > ROWS) continue;
+    const lines = wrap(text, COLS, font, breakWords); if (!lines) continue;
+    const h = lines.length * fontHeight(font) * scaleY + Math.max(lines.length - 1, 0) * LINE_SPACING;
+    if (h <= ROWS) return { font, scaleY, lines, h };
+  }
+  return null;
+}
+function matrixPixels() {
+  const px = new Uint8Array(COLS * ROWS);
+  if (!fonts || matrix.mode === 0) return px;
+  const elapsed = serverNow() - matrix.shownAt;
+  if (matrix.mode === 1) {   // countdown: m:ss, rounded up; stays at 0:00
+    const left = matrix.end - serverNow(), total = left > 0 ? Math.ceil(left) : 0;
+    renderText(px, `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`, 0);
+  } else if (matrix.layout === 1 && matrix.block) {   // FIT: all at once
+    const b = matrix.block, lineH = fontHeight(b.font) * b.scaleY;
+    let y = (ROWS - b.h) >> 1;
+    for (const line of b.lines) { drawText(px, line, (COLS - textWidth(line, b.font)) >> 1, y, b.scaleY, b.font); y += lineH + LINE_SPACING; }
+  } else if (matrix.layout === 2) {   // TAIL: the end that fits
+    let t = matrix.text; while (t && textWidth(t) > COLS) t = t.slice(1);
+    renderText(px, t, 0);
+  } else {
+    renderText(px, matrix.text, elapsed);
+  }
+  return px;
+}
+function drawMatrix() {
+  const W = $('matrix').width, H = $('matrix').height, cw = W / COLS, ch = H / ROWS;
+  const [r, g, b] = isOff(matrix.r, matrix.g, matrix.b) ? [255, 0, 0] : [matrix.r, matrix.g, matrix.b];
+  const px = matrixPixels();
+  mctx.fillStyle = '#050505'; mctx.fillRect(0, 0, W, H);
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    mctx.fillStyle = px[y * COLS + x] ? `rgb(${r},${g},${b})` : '#161616';
+    mctx.beginPath(); mctx.arc(x * cw + cw / 2, y * ch + ch / 2, Math.min(cw, ch) * 0.4, 0, Math.PI * 2); mctx.fill();
+  }
+}
+function setMatrix(m, time) {
+  matrix = { mode: m.mode, layout: m.layout, text: m.text, r: m.r, g: m.g, b: m.b, shownAt: time,
+             end: m.countdown_end ? m.countdown_end.sec + m.countdown_end.nanosec / 1e9 : 0 };
+  if (m.mode === 2 && m.layout === 1 && fonts) matrix.block = fitText(m.text);   // too long even then: it scrolls
+  $('matrix-note').textContent = m.mode === 0 ? 'off' : m.mode === 1 ? 'countdown' : `text: "${m.text}"`;
+}
+
+// ---------- screen and speaker: with --sim this page plays the clips for the brain ----------
+const video = $('screen-video'), img = $('screen-img'), voice = $('voice');
+let soundOn = false, current = null, picture = null;   // current = {goal, clip_id, el}; picture = {goal, src, clip_id}
+const IMAGE_SEC = 3;
+function done(goal, how) { if (simPlayer) post('/api/clip_done', { goal, how }); }
+function showScreen() {
+  const vid = current && current.el === video;
+  video.style.display = vid ? 'block' : 'none';
+  img.style.display = !vid && picture ? 'block' : 'none';
+  $('screen-empty').style.display = vid || picture ? 'none' : '';
+  const cap = vid ? current.clip_id + (video.loop ? ' (loop)' : '') : picture ? picture.clip_id + ' (picture)' : '';
+  $('screen-caption').innerHTML = cap ? `<span>${esc(cap)}</span>` : '';
+  const sound = current && current.el === voice;
+  $('voice-eq').classList.toggle('off', !(current && !current.el.paused && soundOn));
+  $('voice-text').innerHTML = current ? `${sound ? 'sound' : 'video'}: <b>${esc(current.clip_id)}</b>${current.el.loop ? ' (loop)' : ''}${soundOn ? '' : ' (muted)'}`
+                                      : 'speaker quiet';
+}
+function stopMedia(media) { media.pause(); media.removeAttribute('src'); media.load(); }
+function play({ goal, clip_id, file, kind, loop }) {
+  if (kind === 'image') {
+    if (current) { stopMedia(current.el); current = null; }
+    picture = { goal, clip_id, src: file }; img.src = file;
+    if (!loop) setTimeout(() => done(goal, 'completed'), IMAGE_SEC * 1000);
+    showScreen(); return;
+  }
+  const media = kind === 'audio' ? voice : video;
+  if (current && current.el !== media) stopMedia(current.el);
+  if (kind === 'video' && loop) picture = null;   // an idle animation takes over the screen
+  current = { goal, clip_id, el: media };
+  media.loop = loop; media.src = file; media.muted = !soundOn;
+  media.onended = () => { if (current && current.goal === goal) { current = null; showScreen(); done(goal, 'completed'); } };
+  media.onerror = () => {
+    if (current && current.goal === goal) {
+      feed(`could not play ${esc(clip_id)} (${esc(decodeURIComponent(file))}): the browser cannot open it`, 'error');
+      current = null; showScreen(); done(goal, 'failed');
+    }
+  };
+  media.onplaying = media.onpause = showScreen;
+  media.play().catch(() => {   // blocked with sound: try muted; if even that fails, do not hold up the show
+    media.muted = true;
+    media.play().catch(() => setTimeout(() => { if (current && current.goal === goal) { current = null; showScreen(); done(goal, 'completed'); } }, 2000));
+  });
+  showScreen();
+}
+function ended({ goal, how }) {
+  if (current && current.goal === goal) { stopMedia(current.el); current = null; }
+  if (picture && picture.goal === goal && how === 'canceled') picture = null;   // a canceled picture: black
+  showScreen();
+}
+$('sound').onclick = () => {
+  soundOn = !soundOn;
+  for (const m of [video, voice, ...Object.values(loopPlayers).map(l => l.audio)]) {
+    m.muted = !soundOn; if (soundOn && m.src && m.paused && (m === voice || m === video ? current && current.el === m : true)) m.play().catch(() => {});
+  }
+  $('sound').classList.toggle('on', soundOn);
+  $('sound').textContent = soundOn ? '🔊 Sound on' : '🔇 Sound off: click to hear the clips';
+  showScreen();
+};
+
+// ---------- looping sounds (/audio/loop) ----------
+const loopPlayers = {};
+function setLoop(clip_id, volume) {
+  let l = loopPlayers[clip_id];
+  if (volume <= 0) { if (l) { stopMedia(l.audio); delete loopPlayers[clip_id]; } }
+  else {
+    if (!l && clips[clip_id]) {
+      const audio = el('audio', { loop: true, src: clips[clip_id][0] });
+      audio.muted = !soundOn; audio.play().catch(() => {});
+      l = loopPlayers[clip_id] = { audio };
+    }
+    if (l) l.audio.volume = Math.min(1, volume);
+    else loopPlayers[clip_id] = { audio: el('audio'), missing: true };
+    loopPlayers[clip_id].volume = volume;
+  }
+  const box = $('loops'); box.textContent = '';
+  for (const [id, l2] of Object.entries(loopPlayers)) {
+    box.append(el('div', {}, el('span', { textContent: id + (l2.missing ? ' (no file)' : '') }),
+      el('span', { className: 'bar' }, el('i', { style: `width:${Math.round(l2.volume * 100)}%` })),
+      el('span', { textContent: l2.volume.toFixed(2) })));
+  }
+  if (!box.childElementCount) box.append(el('span', { className: 'small dim', textContent: 'none' }));
+}
+
+// ---------- presence ----------
+const LEVELS = ['Nobody', 'Nearby', 'At the machine'];
+const presenceButtons = LEVELS.map((name, level) => el('button', { textContent: name, onclick: () => publish('/presence', { level }) }));
+$('presence').append(...presenceButtons);
+function setPresence(level) { presenceButtons.forEach((b, i) => b.classList.toggle('on', i === level)); }
+
+// ---------- what comes in ----------
+function onMsg({ topic, data, time, replay }) {
+  const say = (html, cls = 'out') => { if (!replay) feed(html, cls, time); };
+  let m;
+  if ((m = topic.match(/^\/teensy\/btn_(\d)$/))) {
+    setButton(+m[1], data.pressed);
+    if (data.pressed) say(`● ${BTN_NAMES[m[1]]} pressed`, 'input');
+  } else if ((m = topic.match(/^\/teensy\/hall_(\d)$/))) {
+    setHall(+m[1], data.pressed);
+    say(`${m[1] === '1' ? 'Small lever' : 'Big lever'} ${data.pressed ? 'in place' : m[1] === '1' ? 'pulled off' : 'pulled'}`, 'input');
+  } else if ((m = topic.match(/^\/teensy\/slider_(\d)$/))) {
+    setSlider(+m[1], data.value);
+  } else if (topic === '/teensy/key') {
+    setKey(data.key, data.pressed);
+    if (data.pressed) say(`Key ${esc(data.key)}`, 'input');
+  } else if ((m = topic.match(/^\/button_leds\/led_(\d)$/))) {
+    const button = LED_BUTTONS[+m[1]];
+    setLed(button, data.r, data.g, data.b);
+    say(`${BTN_NAMES[button]} light ${isOff(data.r, data.g, data.b) ? 'off' : 'on ' + swatch(data.r, data.g, data.b)}`);
+  } else if ((m = topic.match(/^\/teensy\/lamp_(\d)$/))) {
+    setLamp(+m[1], data.value, data.period_ms);
+    say(`${m[1] === '0' ? 'Big red' : 'Start'} lamp ${data.value ? `${data.value}${data.period_ms ? `, pulsing every ${data.period_ms / 1000} s` : ''}` : 'off'}`);
+  } else if (topic === '/teensy/strip') {
+    strip = data; drawStrip();
+    const lit = !isOff(data.r, data.g, data.b);
+    $('strip-state').innerHTML = `LED strip: ${lit ? (data.mode === 1 ? 'chase ' : 'solid ') + swatch(data.r, data.g, data.b) : 'off'}`;
+    say(`LED strip ${lit ? (data.mode === 1 ? 'chase ' : '') + swatch(data.r, data.g, data.b) : 'off'}`);
+  } else if (topic === '/matrix/command') {
+    setMatrix(data, time);
+    say(`Matrix: ${data.mode === 0 ? 'off' : data.mode === 1 ? 'countdown' : '"' + esc(data.text) + '"'}`);
+  } else if ((m = topic.match(/^\/teensy\/act_(\d)$/))) {
+    runAct(+m[1], data.speed, data.duration_ms, time);
+    const name = ACTS[+m[1]];
+    say(data.speed && data.duration_ms ? `${name} ${data.speed > 0 ? '▶ out' : '◀ in'} at ${Math.abs(data.speed)} for ${data.duration_ms / 1000} s` : `${name} ■ stop`);
+  } else if (topic === '/teensy/motor_0') {
+    runMotor(data.speed, data.duration_ms, time);
+    say(data.speed && data.duration_ms ? `Dollar motor at ${data.speed} for ${data.duration_ms / 1000} s` : 'Dollar motor stop');
+  } else if (topic === '/teensy/magnet') {
+    setMagnet(data.data); say(`Magnet ${data.data ? 'on (' + data.data + ')' : 'OFF'}`);
+  } else if (topic === '/teensy/solenoid') {
+    if (!replay) solenoid(data.data);
+    say(`Marble solenoid ${data.data} ms`);
+  } else if (topic === '/teensy/done') {
+    say(`${data.kind === 'ACT' ? ACTS[data.id] : data.kind.toLowerCase()} run finished`, 'info');
+  } else if (topic === '/audio/loop') {
+    setLoop(data.clip_id, data.volume);
+  } else if (topic === '/presence') {
+    setPresence(data.level); say(`Person: ${LEVELS[data.level] || data.level}`, 'input');
+  }
+}
+
+function onLog({ node, level, text, time }) {
+  const scene = text.match(/===== Scene: (.+) =====/);
+  if (scene) { $('scene').textContent = 'scene: ' + scene[1]; feed(`━━ ${esc(scene[1])} ━━`, 'scene', time); return; }
+  if (level >= 40) { feed(`${esc(node)}: ${esc(text)}`, 'error', time); return; }
+  if (level >= 30) { feed(`${esc(node)}: ${esc(text)}`, 'warn', time); return; }
+  if (node !== 'brain' || text.startsWith('Play clip')) return;   // clips have their own lines
+  if (filters.info.checked || /^[A-Z][A-Za-z' ]+: /.test(text)) feed(esc(text), 'info', time);  // "Armed Button: blue press 1"
+}
+
+function onStatus({ nodes }) {
+  const want = ['brain', 'teensy', 'matrix'];
+  $('nodes').innerHTML = want.map(n => `<span class="pill ${nodes.includes(n) ? 'up' : 'down'}">${n}</span>`).join(' ')
+    + (simPlayer ? ' <span class="pill up" title="This page plays the clips">clips: this page</span>'
+                 : ` <span class="pill ${nodes.includes('clip_player') ? 'up' : 'down'}">clip_player</span>`);
+}
+
+async function start() {
+  try {
+    const info = await (await fetch('/api/clips')).json();
+    clips = info.clips || {}; simPlayer = !!info.sim;
+    fonts = await (await fetch('/api/matrix_font')).json();
+    if (!fonts.large) fonts = null;
+  } catch (e) { fonts = null; /* the page still shows the other outputs */ }
+  setMagnet(0); drawStrip(); showScreen();
+  const events = new EventSource(simPlayer ? '/api/events?player=1' : '/api/events');
+  events.onmessage = ({ data }) => {
+    const ev = JSON.parse(data);
+    if (ev.time && !ev.replay) serverOffset = ev.time - Date.now() / 1000;
+    if (ev.type === 'msg') onMsg(ev);
+    else if (ev.type === 'log' && (!ev.replay || ev.scene)) onLog(ev);
+    else if (ev.type === 'status') onStatus(ev);
+    else if (ev.type === 'play') { play(ev); if (!ev.replay) feed(`▶ ${esc(ev.clip_id)}${ev.loop ? ' (loop)' : ''}`, 'clip', ev.time); }
+    else if (ev.type === 'ended') { ended(ev); if (ev.how !== 'completed' && ev.how !== 'replaced') feed(`■ ${esc(ev.clip_id)} ${ev.how}`, 'clip', ev.time); }
+    else if (ev.type === 'clip') feed(esc(ev.text), 'warn');
+  };
+  events.onerror = () => feed('lost the connection to the dashboard server, retrying…', 'error');
+  (function frame() { moveActs(); drawMatrix(); requestAnimationFrame(frame); })();
+}
+start();
+</script>
+</body>
+</html>

@@ -23,10 +23,30 @@ browser  ◄─HTTP─►  server.py (ROS node "test_dashboard")  ◄─ROS─�
 Start Docker, then from the project root:
 
 ```bash
-tools/dashboard/run_sim.sh
+tools/dashboard/run_sim.sh                      # the whole show, from the first scene
+tools/dashboard/run_sim.sh --scene armed_button # start at one scene
+tools/dashboard/run_sim.sh --no-brain           # only the fake Teensy, to drive it by hand
 ```
 
-Open <http://localhost:8765>. Add `--brain` to run the brain too.
+Open <http://localhost:8765>: the **machine view** (`machine.html`), a picture of the machine.
+
+- **Inputs:** click and hold the buttons, the keypad, the green button inside and the bill
+  slot; click a lever to pull it or put it back; drag the sliders. The person buttons set
+  what the camera would report.
+- **Outputs, live:** the button lights and lamps (with their pulse), the LED strip, the LED
+  matrix (drawn with matrix_node's own fonts and layout), the two actuators (the position is
+  an estimate from the commands), the dollar motor, the magnet and the marble solenoid.
+- **Screen and speaker:** the page plays each clip the brain asks for, with its video and
+  sound, and tells the brain when it ends, so the show keeps its real timing. Click
+  **Sound on** to hear it (browsers start muted). Keep one tab open: every open tab plays.
+  With no machine view open, each clip lasts 2 s.
+- **What happened:** a timeline of scene changes, inputs, outputs, clips and warnings.
+- The fake Teensy answers each timed run (actuator, motor, solenoid) with `DONE` when it
+  would have ended, as the real one does.
+
+The old component-by-component page is at <http://localhost:8765/classic>.
+In simulation the dashboard serves `/play_clip` itself (`server.py --sim`), so the launch
+file starts without clip_player (`clip_player:=false`).
 
 ## On the Pi (real hardware)
 
