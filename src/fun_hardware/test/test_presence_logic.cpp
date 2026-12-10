@@ -5,12 +5,8 @@
 
 #include "fun_hardware/presence_logic.hpp"
 
-using fun_hardware::LetterboxInfo;
-using fun_hardware::PersonBox;
-using fun_hardware::PresenceConfig;
-using fun_hardware::PresenceFilter;
-using fun_hardware::ViewConfig;
-namespace level = fun_hardware::presence_level;
+using namespace fun_hardware;  // NOLINT: the library under test
+namespace level = presence_level;
 
 namespace
 {
@@ -63,7 +59,7 @@ TEST(DecodeYolox, NothingInAnEmptyOutput)
 {
   FakeOutput out;
   const LetterboxInfo lb{416, 0.65f, 640, 480};
-  EXPECT_TRUE(fun_hardware::decode_yolox(out.data.data(), ROWS, lb, 0.35f).empty());
+  EXPECT_TRUE(decode_yolox(out.data.data(), ROWS, lb, 0.35f).empty());
 }
 
 TEST(DecodeYolox, PersonInAStride8CellIsScaledBackToTheFrame)
@@ -77,7 +73,7 @@ TEST(DecodeYolox, PersonInAStride8CellIsScaledBackToTheFrame)
   r[4] = 0.9f;
   r[5] = 0.9f;
   const LetterboxInfo lb{416, 0.65f, 640, 480};
-  const auto boxes = fun_hardware::decode_yolox(out.data.data(), ROWS, lb, 0.35f);
+  const auto boxes = decode_yolox(out.data.data(), ROWS, lb, 0.35f);
   ASSERT_EQ(boxes.size(), 1u);
   EXPECT_NEAR(boxes[0].x1, 68 / 0.65, 0.01);
   EXPECT_NEAR(boxes[0].y1, 132 / 0.65, 0.01);
@@ -93,7 +89,7 @@ TEST(DecodeYolox, Stride16CellsComeAfterTheStride8Cells)
   r[4] = 1.0f;
   r[5] = 0.8f;
   const LetterboxInfo lb{416, 1.0f, 416, 416};
-  const auto boxes = fun_hardware::decode_yolox(out.data.data(), ROWS, lb, 0.35f);
+  const auto boxes = decode_yolox(out.data.data(), ROWS, lb, 0.35f);
   ASSERT_EQ(boxes.size(), 1u);
   EXPECT_FLOAT_EQ(boxes[0].x1, 72);
   EXPECT_FLOAT_EQ(boxes[0].y1, 40);
@@ -109,7 +105,7 @@ TEST(DecodeYolox, OtherClassesAreIgnored)
   r[5] = 0.1f;  // person
   r[6] = 0.95f;  // bicycle
   const LetterboxInfo lb{416, 1.0f, 416, 416};
-  EXPECT_TRUE(fun_hardware::decode_yolox(out.data.data(), ROWS, lb, 0.35f).empty());
+  EXPECT_TRUE(decode_yolox(out.data.data(), ROWS, lb, 0.35f).empty());
 }
 
 TEST(DecodeYolox, BoxesAreClampedToTheFrame)
@@ -122,7 +118,7 @@ TEST(DecodeYolox, BoxesAreClampedToTheFrame)
   r[4] = 1.0f;
   r[5] = 1.0f;
   const LetterboxInfo lb{416, 1.0f, 416, 416};
-  const auto boxes = fun_hardware::decode_yolox(out.data.data(), ROWS, lb, 0.35f);
+  const auto boxes = decode_yolox(out.data.data(), ROWS, lb, 0.35f);
   ASSERT_EQ(boxes.size(), 1u);
   EXPECT_FLOAT_EQ(boxes[0].x2, 416);
   EXPECT_FLOAT_EQ(boxes[0].y1, 0);
@@ -135,14 +131,14 @@ TEST(DecodeYolox, StopsAtRowCount)
   r[4] = 1.0f;
   r[5] = 1.0f;
   const LetterboxInfo lb{416, 1.0f, 416, 416};
-  EXPECT_TRUE(fun_hardware::decode_yolox(out.data.data(), 100, lb, 0.35f).empty());
+  EXPECT_TRUE(decode_yolox(out.data.data(), 100, lb, 0.35f).empty());
 }
 
 // --- nms ---
 
 TEST(Nms, OverlappingBoxesKeepTheBest)
 {
-  const auto kept = fun_hardware::nms(
+  const auto kept = nms(
     {box(0, 0, 100, 200, 0.6f), box(5, 5, 105, 205, 0.9f), box(300, 0, 400, 200, 0.5f)}, 0.5f);
   ASSERT_EQ(kept.size(), 2u);
   EXPECT_FLOAT_EQ(kept[0].score, 0.9f);
@@ -153,20 +149,20 @@ TEST(Nms, OverlappingBoxesKeepTheBest)
 
 TEST(Closeness, LargerOfWidthAndHeightFraction)
 {
-  EXPECT_FLOAT_EQ(fun_hardware::closeness(box(100, 100, 260, 340), 640, 480, 4), 0.5f);
-  EXPECT_FLOAT_EQ(fun_hardware::closeness(box(0, 200, 480, 320), 640, 480, 4), 0.75f);
+  EXPECT_FLOAT_EQ(closeness(box(100, 100, 260, 340), 640, 480, 4), 0.5f);
+  EXPECT_FLOAT_EQ(closeness(box(0, 200, 480, 320), 640, 480, 4), 0.75f);
 }
 
 TEST(Closeness, FillingTheViewTopToBottomIsOne)
 {
-  EXPECT_FLOAT_EQ(fun_hardware::closeness(box(250, 2, 350, 478), 640, 480, 4), 1.0f);
+  EXPECT_FLOAT_EQ(closeness(box(250, 2, 350, 478), 640, 480, 4), 1.0f);
   // Cut off at the bottom only (legs out of view): still the plain fraction
-  EXPECT_FLOAT_EQ(fun_hardware::closeness(box(250, 120, 350, 480), 640, 480, 4), 0.75f);
+  EXPECT_FLOAT_EQ(closeness(box(250, 120, 350, 480), 640, 480, 4), 0.75f);
 }
 
 TEST(Closeness, NoFrameIsZero)
 {
-  EXPECT_FLOAT_EQ(fun_hardware::closeness(box(0, 0, 10, 10), 0, 0, 4), 0.0f);
+  EXPECT_FLOAT_EQ(closeness(box(0, 0, 10, 10), 0, 0, 4), 0.0f);
 }
 
 // --- nearest_closeness ---
@@ -180,20 +176,20 @@ TEST(NearestCloseness, NearestPersonInTheMiddleCounts)
     box(0, 0, 60, 470),  // centre x 0.05: at the edge, ignored
     box(250, 0, 390, 470, 0.2f),  // weak, ignored
   };
-  EXPECT_FLOAT_EQ(fun_hardware::nearest_closeness(boxes, 640, 480, view), 0.8f);
+  EXPECT_FLOAT_EQ(nearest_closeness(boxes, 640, 480, view), 0.8f);
 }
 
 TEST(InView, StrongBoxesInTheMiddleOnly)
 {
   const ViewConfig view;  // min_score 0.4, middle 0.1..0.9
-  EXPECT_TRUE(fun_hardware::in_view(box(280, 0, 360, 100, 0.5f), 640, view));
-  EXPECT_FALSE(fun_hardware::in_view(box(280, 0, 360, 100, 0.3f), 640, view));
-  EXPECT_FALSE(fun_hardware::in_view(box(600, 0, 640, 100, 0.9f), 640, view));
+  EXPECT_TRUE(in_view(box(280, 0, 360, 100, 0.5f), 640, view));
+  EXPECT_FALSE(in_view(box(280, 0, 360, 100, 0.3f), 640, view));
+  EXPECT_FALSE(in_view(box(600, 0, 640, 100, 0.9f), 640, view));
 }
 
 TEST(NearestCloseness, NobodyIsZero)
 {
-  EXPECT_FLOAT_EQ(fun_hardware::nearest_closeness({}, 640, 480, ViewConfig{}), 0.0f);
+  EXPECT_FLOAT_EQ(nearest_closeness({}, 640, 480, ViewConfig{}), 0.0f);
 }
 
 // --- PresenceFilter (defaults: nearby 0.25, at_machine 0.6, hysteresis 0.05, enter 0.5 s,

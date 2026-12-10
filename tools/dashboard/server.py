@@ -11,6 +11,10 @@ only talks to the rest of the machine through ROS. See README.md in this folder.
   POST /api/publish   {"topic": "/teensy/lamp_0", "data": {"value": 30, "period_ms": 0}}
   POST /api/clip      {"clip_id": "sfx_ding", "loop": false}  or  {"cancel": true}
   GET  /api/show      every clip in clips.yaml, in the order of the show
+  GET  /api/camera.jpg  camera_node's newest debug picture (boxes drawn); 404 if there is none
+  GET  /api/camera/settings   camera_node's thresholds (nearby, at_machine, hysteresis)
+  POST /api/camera/calibrate  {"level": "nearby" | "at_machine"}: sets that threshold from where
+                              the person stands now, live and in camera.yaml
   POST /api/show      {"start": 0, "gap_sec": 1.0}  or  {"stop": true}: play them one after another
 
 SAFETY: this page can move real hardware. By default it only accepts connections from
@@ -18,9 +22,12 @@ the same computer. To use it on the Pi from a laptop, use an SSH tunnel (see REA
 """
 
 import argparse
+import datetime
 import json
 import os
 import queue
+import re
+import statistics
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,10 +42,12 @@ import yaml
 from rclpy.action import ActionClient
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from rcl_interfaces.msg import Log
+from rcl_interfaces.msg import Log, Parameter, ParameterType, ParameterValue
+from rcl_interfaces.srv import GetParameters, SetParameters
 from rosidl_runtime_py.convert import message_to_ordereddict
 from rosidl_runtime_py.set_message import set_message_fields
-from std_msgs.msg import Empty, String, UInt8, UInt32
+from sensor_msgs.msg import CompressedImage
+from std_msgs.msg import Empty, Float32, String, UInt8, UInt32
 
 from fun_interfaces.action import PlayClip
 from fun_interfaces.msg import (AnalogReading, ButtonEvent, KeyEvent, LampCommand, LedCommand,
@@ -47,9 +56,14 @@ from fun_interfaces.msg import (AnalogReading, ButtonEvent, KeyEvent, LampComman
 
 PAGE = Path(__file__).with_name('index.html')
 MAX_BODY = 4096
+CAMERA_WATCH_SEC = 5.0  # the camera picture is received this long after the page last asked
+CALIBRATE_SEC = 3.0  # calibration uses the closeness readings of this many seconds
+CALIBRATE_FACTOR = 0.9  # threshold = this x the closeness measured on the spot, so it counts there
+CAMERA_THRESHOLDS = ('nearby', 'at_machine', 'hysteresis')
 
 # ---------- the whole show's clips ----------
 CLIPS_YAML = Path(__file__).resolve().parents[2] / 'src' / 'fun_hardware' / 'config' / 'clips.yaml'
+CAMERA_YAML = CLIPS_YAML.with_name('camera.yaml')  # camera_node's settings, next to clips.yaml
 # Scenes in the order the show runs them, and the start of their clip IDs. Within a scene the
 # clips keep their order in clips.yaml. Clip IDs that match no scene come last, under "Other".
 SHOW_ORDER = [
@@ -107,7 +121,7 @@ def topic_table():
         '/teensy/source': String,     # "hall_1 sim" / "hall_1 real" / "all sim"
         '/teensy/sources': String,    # the simulated components, comma separated (1 per second)
         # The brain side.
-        '/presence': Presence,   # stand-in for the camera node
+        '/presence': Presence,   # by hand here; camera_node sends it when the camera is on
         '/audio/loop': SoundLoop,
         '/matrix/command': MatrixCommand,
     })
@@ -193,6 +207,18 @@ class DashboardNode(Node):
         self.clip_number = 0
         self.create_timer(1.0, self.send_status)
 
+        # The camera: closeness always; the picture only while a page shows it, because
+        # camera_node draws pictures only while something subscribes to them.
+        self.create_subscription(Float32, '/camera/closeness', self.on_closeness, 10)
+        self.closeness = []  # (time, closeness) of the last CALIBRATE_SEC, for calibration
+        self.closeness_lock = threading.Lock()
+        self.camera_get = self.create_client(GetParameters, '/camera/get_parameters')
+        self.camera_set = self.create_client(SetParameters, '/camera/set_parameters')
+        self.camera_jpeg = None  # the newest picture, kept only while a page watches
+        self.camera_wanted_until = 0.0
+        self.camera_sub = None
+        self.create_timer(0.5, self.update_camera_subscription)
+
     def on_message(self, topic, msg):
         data = message_to_ordereddict(msg)
         data.pop('stamp', None)
@@ -230,6 +256,86 @@ class DashboardNode(Node):
         listeners = max(0, self.pubs[topic].get_subscription_count() - 1)
         self.pubs[topic].publish(msg)
         return {'listeners': listeners}
+
+    # ---------- the camera picture ----------
+
+    def camera_picture(self):
+        """For each request from the page: keeps the picture coming for CAMERA_WATCH_SEC more."""
+        self.camera_wanted_until = time.monotonic() + CAMERA_WATCH_SEC
+        return self.camera_jpeg
+
+    def update_camera_subscription(self):
+        # Subscribing and unsubscribing here, in the ROS thread, not in the web server's threads.
+        wanted = time.monotonic() < self.camera_wanted_until
+        if wanted and self.camera_sub is None:
+            self.camera_sub = self.create_subscription(
+                CompressedImage, '/camera/debug_image', self.on_camera_picture, 1)
+        elif not wanted and self.camera_sub is not None:
+            self.destroy_subscription(self.camera_sub)
+            self.camera_sub = None
+            self.camera_jpeg = None
+
+    def on_camera_picture(self, msg):
+        self.camera_jpeg = bytes(msg.data)
+
+    # ---------- camera calibration ----------
+
+    def on_closeness(self, msg):
+        now = time.monotonic()
+        with self.closeness_lock:
+            self.closeness.append((now, msg.data))
+            self.closeness = [(t, c) for t, c in self.closeness if now - t <= CALIBRATE_SEC]
+        self.on_message('/camera/closeness', msg)
+
+    def call(self, client, request):
+        """A service call from a web server thread; the ROS thread completes it."""
+        if not client.service_is_ready():
+            raise ValueError('camera_node is not running')
+        done = threading.Event()
+        future = client.call_async(request)
+        future.add_done_callback(lambda _: done.set())
+        if not done.wait(3.0):
+            raise ValueError('camera_node did not answer')
+        return future.result()
+
+    def camera_settings(self):
+        reply = self.call(self.camera_get, GetParameters.Request(names=list(CAMERA_THRESHOLDS)))
+        return {name: round(v.double_value, 3) for name, v in zip(CAMERA_THRESHOLDS, reply.values)}
+
+    def calibrate(self, level):
+        """The person stands where `level` should begin: its threshold becomes what they measure."""
+        if level not in ('nearby', 'at_machine'):
+            raise ValueError('"level" must be "nearby" or "at_machine"')
+        now = time.monotonic()
+        with self.closeness_lock:
+            recent = [c for t, c in self.closeness if now - t <= CALIBRATE_SEC]
+        if len(recent) < 5:
+            raise ValueError(
+                f'no closeness readings in the last {CALIBRATE_SEC:g} s: is camera_node running?')
+        measured = statistics.median(recent)
+        if measured < 0.05:
+            raise ValueError('nobody seen: stand in the middle of the picture, facing the machine')
+        threshold = round(measured * CALIBRATE_FACTOR, 2)
+
+        value = ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=threshold)
+        request = SetParameters.Request(parameters=[Parameter(name=level, value=value)])
+        result = self.call(self.camera_set, request).results[0]
+        if not result.successful:
+            raise ValueError(f'camera_node refused {level} = {threshold}: {result.reason}')
+        settings = self.camera_settings()
+        reply = {'level': level, 'measured': round(measured, 3), 'threshold': threshold,
+                 'settings': settings}
+        try:
+            save_camera_threshold(CAMERA_YAML, level, threshold, measured)
+            reply['saved'] = str(CAMERA_YAML)
+        except (OSError, ValueError) as error:
+            reply['save_error'] = str(error)
+        if settings['at_machine'] <= settings['nearby'] + settings['hysteresis']:
+            reply['warning'] = (
+                f'at_machine ({settings["at_machine"]}) should be above nearby'
+                f' ({settings["nearby"]}) + hysteresis ({settings["hysteresis"]}): calibrate'
+                ' "at the machine" closer, or "nearby" farther away')
+        return reply
 
     # ---------- the /play_clip action ----------
 
@@ -357,6 +463,17 @@ class DashboardNode(Node):
         return outcome['state']
 
 
+def save_camera_threshold(path, name, value, measured):
+    """Writes `name: value` into camera.yaml, keeping its other lines and comments."""
+    text = path.read_text()
+    day = datetime.date.today().isoformat()
+    line = f'    {name}: {value}  # set on the dashboard {day}: closeness there {measured:.2f}'
+    text, count = re.subn(rf'^    {name}:.*$', line, text, count=1, flags=re.M)
+    if count != 1:
+        raise ValueError(f'no "{name}:" line in {path}')
+    path.write_text(text)
+
+
 def make_handler(node, hub, allowed_hosts):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -389,6 +506,17 @@ def make_handler(node, hub, allowed_hosts):
                 self.stream()
             elif self.path == '/api/show':
                 self.reply(200, node.show)
+            elif self.path == '/api/camera/settings':
+                try:
+                    self.reply(200, node.camera_settings())
+                except ValueError as error:
+                    self.reply(503, {'error': str(error)})
+            elif self.path.split('?')[0] == '/api/camera.jpg':
+                picture = node.camera_picture()
+                if picture is None:
+                    self.reply(404, {'error': 'no camera picture yet'})
+                else:
+                    self.reply(200, picture, 'image/jpeg')
             else:
                 self.reply(404, {'error': 'not found'})
 
@@ -443,6 +571,8 @@ def make_handler(node, hub, allowed_hosts):
                             raise ValueError('"clip_id" is required')
                         node.play_clip(clip_id, bool(request.get('loop', False)))
                     self.reply(200, {})
+                elif self.path == '/api/camera/calibrate':
+                    self.reply(200, node.calibrate(request.get('level')))
                 elif self.path == '/api/show':
                     if request.get('stop'):
                         node.stop_show()

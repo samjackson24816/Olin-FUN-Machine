@@ -81,6 +81,7 @@
   <span id="node-teensy" class="pill">teensy</span>
   <span id="node-brain" class="pill">brain</span>
   <span id="node-clip_player" class="pill">clip_player</span>
+  <span id="node-camera" class="pill">camera</span>
   <button id="all-sim" title="Simulate every component">All simulated</button>
   <button id="all-real" title="Every component real (outputs go to the machine)">All real</button>
   <button id="snapshot">Snapshot</button>
@@ -108,12 +109,38 @@
 
   <section>
     <h2>The show</h2>
-    <h3>Presence <span class="note">(camera stand-in, goes straight to the brain on /presence)</span></h3>
+    <h3>Presence <span class="note">(goes straight to the brain on /presence; with the camera on, camera_node also sends it)</span></h3>
     <div class="row" id="presence"></div>
     <h3>Raw Teensy line <span class="note">(for simulated components; e.g. BTN 4 1)</span></h3>
     <div class="row"><input id="sim-line" value="BTN 5 1" style="flex:1">
       <button id="sim-send">Send</button></div>
     <div class="row" id="sim-quick"></div>
+  </section>
+
+  <section>
+    <h2>Camera</h2>
+    <div class="row"><span class="name">Presence</span><span id="camera-level" class="pill">no message yet</span></div>
+    <div class="row"><span class="name">Closeness</span>
+      <div class="bar" style="position:relative"><div id="camera-bar"></div>
+        <div id="mark-nearby" title="nearby starts here" style="position:absolute; top:0; width:2px; background:var(--warn); display:none"></div>
+        <div id="mark-at_machine" title="at the machine starts here" style="position:absolute; top:0; width:2px; background:var(--bad); display:none"></div></div>
+      <span id="camera-num" style="width:40px; text-align:right">-</span></div>
+    <p class="note">How much of the picture the nearest person fills (0..1, not meters), from camera_node
+      (launch with camera:=true). Marks on the bar: <span style="color:var(--warn)">nearby</span> and
+      <span style="color:var(--bad)">at the machine</span> start there.</p>
+    <h3>Calibrate <span class="note">(one person in the picture: stand on the spot, face the machine, wait 3 s, click)</span></h3>
+    <div class="row"><button id="cal-nearby">I stand where NEARBY starts</button>
+      <span class="note">the farthest spot where the machine should call out ("Hey you there!")</span></div>
+    <div class="row"><button id="cal-at_machine">I stand where AT THE MACHINE starts</button>
+      <span class="note">close enough to press the big red button; walking back past here is "walked away"</span></div>
+    <div class="row"><span class="name">Thresholds</span><span id="camera-settings" class="note">-</span></div>
+    <p class="note">A click takes the closeness of the last 3 s on that spot, sets 90% of it as the threshold
+      (so standing there counts), applies it at once and saves it in fun_hardware/config/camera.yaml. Commit that file.</p>
+    <div class="row"><label><input type="checkbox" id="camera-show"> show the picture</label>
+      <span class="note" id="camera-note"></span></div>
+    <p class="note">The picture is drawn only while this box is ticked, and is never saved.
+      Green boxes count, grey ones are ignored (weak, or outside the yellow lines).</p>
+    <img id="camera-img" alt="camera picture" style="display:none; width:100%; max-width:640px; border-radius:6px">
   </section>
 
   <section>
@@ -152,7 +179,7 @@
     <div class="row">
       <label><input type="checkbox" id="show-log" checked> node logs</label>
       <label><input type="checkbox" id="show-msg" checked> ROS messages</label>
-      <label><input type="checkbox" id="show-slider"> slider and loop messages</label>
+      <label><input type="checkbox" id="show-slider"> slider, loop and camera messages</label>
       <button id="clear-log">Clear</button>
     </div>
     <div class="note"><span style="color:var(--accent)">blue</span> sent by this page ·
@@ -393,6 +420,66 @@ $('matrix-send').onclick = () => publish('/matrix/command', { mode: 2, layout: N
 $('matrix-off').onclick = () => publish('/matrix/command', { mode: 0 });
 $('clear-log').onclick = () => $('log').replaceChildren();
 
+// ---------- camera ----------
+const LEVELS = ['NOBODY', 'NEARBY', 'AT THE MACHINE'];
+let cameraTimer = null;
+function refreshCamera() {
+  const picture = new Image();
+  picture.onload = () => {
+    $('camera-img').src = picture.src;
+    $('camera-img').style.display = '';
+    $('camera-note').textContent = '';
+  };
+  picture.onerror = () => { $('camera-note').textContent = 'no picture (is camera_node running?)'; };
+  picture.src = '/api/camera.jpg?t=' + Date.now();
+}
+function showCameraSettings(settings) {
+  $('camera-settings').textContent = `nearby from ${settings.nearby}, at the machine from ${settings.at_machine}` +
+    ` (a level is left ${settings.hysteresis} below its threshold)`;
+  for (const level of ['nearby', 'at_machine']) {
+    $('mark-' + level).style.left = (100 * Math.min(1, settings[level])) + '%';
+    $('mark-' + level).style.height = '100%';
+    $('mark-' + level).style.display = '';
+  }
+}
+async function loadCameraSettings() {
+  try {
+    const response = await fetch('/api/camera/settings');
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    showCameraSettings(result);
+  } catch (error) {
+    $('camera-settings').textContent = error.message;
+  }
+}
+async function calibrate(level, spot) {
+  log('send', `calibrate: I stand where ${spot} starts`);
+  const result = await post('/api/camera/calibrate', { level });
+  if (!result) return;
+  log('reply', `${spot}: closeness there ${result.measured}, threshold set to ${result.threshold}` +
+    (result.saved ? `, saved in ${result.saved}` : ''));
+  if (result.save_error) log('warn', `set live but NOT saved: ${result.save_error}`);
+  if (result.warning) log('warn', result.warning);
+  showCameraSettings(result.settings);
+}
+$('cal-nearby').onclick = () => calibrate('nearby', 'NEARBY');
+$('cal-at_machine').onclick = () => calibrate('at_machine', 'AT THE MACHINE');
+loadCameraSettings();
+setInterval(loadCameraSettings, 5000);
+
+$('camera-show').onchange = () => {
+  clearInterval(cameraTimer);
+  cameraTimer = null;
+  if ($('camera-show').checked) {
+    refreshCamera();
+    cameraTimer = setInterval(refreshCamera, 500);
+  } else {
+    $('camera-img').style.display = 'none';
+    $('camera-img').removeAttribute('src');
+    $('camera-note').textContent = '';
+  }
+};
+
 // ---------- the whole show, clip by clip ----------
 let show = [];
 const showRow = index => $('show-clip-' + index);
@@ -474,15 +561,23 @@ function onMessage({ topic, data, time, replay }) {
     if (data.pressed) $('typed').textContent = ($('typed').textContent + data.key).slice(-24);
   }
   if (topic === '/teensy/done') log('msg', `finished: ${data.kind} ${data.id}`, time);
+  if (topic === '/camera/closeness') {
+    $('camera-bar').style.width = (100 * Math.min(1, data.data)) + '%';
+    $('camera-num').textContent = data.data.toFixed(2);
+  }
+  if (topic === '/presence') {
+    $('camera-level').textContent = LEVELS[data.level] ?? `level ${data.level}`;
+    $('camera-level').className = 'pill' + (data.level > 0 ? ' up' : '');
+  }
   if (last) last.textContent = 'last: ' + JSON.stringify(data);
-  const noisy = topic.includes('slider_') || topic === '/audio/loop';
+  const noisy = topic.includes('slider_') || topic === '/audio/loop' || topic === '/camera/closeness';
   if (!replay && $('show-msg').checked && (!noisy || $('show-slider').checked)) {
     log('msg', `${topic} ${JSON.stringify(data)}`, time);
   }
 }
 
 function onStatus({ nodes, clip_server }) {
-  for (const name of ['teensy', 'brain', 'clip_player']) {
+  for (const name of ['teensy', 'brain', 'clip_player', 'camera']) {
     const up = nodes.includes(name);
     $('node-' + name).className = 'pill ' + (up ? 'up' : 'down');
     $('node-' + name).textContent = `${name} ${up ? 'running' : 'not found'}`;
@@ -502,7 +597,7 @@ const events = new EventSource('/api/events');
 events.onopen = () => { $('link').className = 'pill up'; $('link').textContent = 'dashboard connected'; };
 events.onerror = () => {
   $('link').className = 'pill down'; $('link').textContent = 'dashboard offline';
-  for (const name of ['teensy', 'brain', 'clip_player']) {
+  for (const name of ['teensy', 'brain', 'clip_player', 'camera']) {
     $('node-' + name).className = 'pill'; $('node-' + name).textContent = name + ' ?';
   }
 };

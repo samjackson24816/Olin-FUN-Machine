@@ -5,6 +5,8 @@
 #
 # Usage: scripts/run_show.sh <teensy port> [name:=value ...]
 #   e.g. scripts/run_show.sh /dev/serial/by-id/usb-Teensyduino_... start_scene:=big_problem
+# The camera is on (camera_node tells the brain who is near the machine). CAMERA=0 in front of
+# the command turns it off; the arrival button (button 3) then stands in for it.
 
 set -euo pipefail
 
@@ -54,8 +56,11 @@ if [ "${KEEP_AUDIO_AWAKE:-1}" != 0 ]; then
   ) &
 fi
 
+CAMERA_ARG="camera:=true"
+if [ "${CAMERA:-1}" = 0 ]; then CAMERA_ARG="camera:=false"; fi
+
 # ROS setup does not work with 'set -u', so use a new shell.
 exec pixi run --frozen bash -c \
   'source install/setup.bash && exec ros2 launch fun_bringup scenes.launch.xml "$@"' \
   launch use_sim:=false matrix_hw:=true "port:=$PORT" "media_dir:=$PWD/clipped_footage" \
-  "audio_device:=$AUDIO_DEVICE" "$@"
+  "audio_device:=$AUDIO_DEVICE" "$CAMERA_ARG" "$@"

@@ -3,6 +3,11 @@
 #include <algorithm>
 #include <cmath>
 
+using std::clamp;
+using std::max;
+using std::min;
+using std::vector;
+
 namespace fun_hardware
 {
 
@@ -15,8 +20,8 @@ constexpr int STRIDES[] = {8, 16, 32};
 
 float iou(const PersonBox & a, const PersonBox & b)
 {
-  const float w = std::min(a.x2, b.x2) - std::max(a.x1, b.x1);
-  const float h = std::min(a.y2, b.y2) - std::max(a.y1, b.y1);
+  const float w = min(a.x2, b.x2) - max(a.x1, b.x1);
+  const float h = min(a.y2, b.y2) - max(a.y1, b.y1);
   if (w <= 0 || h <= 0) {
     return 0;
   }
@@ -27,10 +32,10 @@ float iou(const PersonBox & a, const PersonBox & b)
 }
 }  // namespace
 
-std::vector<PersonBox> decode_yolox(
+vector<PersonBox> decode_yolox(
   const float * rows, int row_count, const LetterboxInfo & letterbox, float min_score)
 {
-  std::vector<PersonBox> boxes;
+  vector<PersonBox> boxes;
   if (letterbox.scale <= 0) {
     return boxes;
   }
@@ -54,10 +59,10 @@ std::vector<PersonBox> decode_yolox(
         const float bw = std::exp(r[2]) * stride;
         const float bh = std::exp(r[3]) * stride;
         PersonBox box;
-        box.x1 = std::clamp((cx - bw / 2) / letterbox.scale, 0.0f, w);
-        box.y1 = std::clamp((cy - bh / 2) / letterbox.scale, 0.0f, h);
-        box.x2 = std::clamp((cx + bw / 2) / letterbox.scale, 0.0f, w);
-        box.y2 = std::clamp((cy + bh / 2) / letterbox.scale, 0.0f, h);
+        box.x1 = clamp((cx - bw / 2) / letterbox.scale, 0.0f, w);
+        box.y1 = clamp((cy - bh / 2) / letterbox.scale, 0.0f, h);
+        box.x2 = clamp((cx + bw / 2) / letterbox.scale, 0.0f, w);
+        box.y2 = clamp((cy + bh / 2) / letterbox.scale, 0.0f, h);
         box.score = score;
         boxes.push_back(box);
       }
@@ -66,12 +71,12 @@ std::vector<PersonBox> decode_yolox(
   return boxes;
 }
 
-std::vector<PersonBox> nms(std::vector<PersonBox> boxes, float iou_limit)
+vector<PersonBox> nms(vector<PersonBox> boxes, float iou_limit)
 {
   std::sort(
     boxes.begin(), boxes.end(),
     [](const PersonBox & a, const PersonBox & b) {return a.score > b.score;});
-  std::vector<PersonBox> kept;
+  vector<PersonBox> kept;
   for (const auto & box : boxes) {
     const bool covered = std::any_of(
       kept.begin(), kept.end(), [&](const PersonBox & k) {return iou(box, k) > iou_limit;});
@@ -92,7 +97,7 @@ float closeness(const PersonBox & box, int frame_width, int frame_height, int ed
   }
   const float w = (box.x2 - box.x1) / frame_width;
   const float h = (box.y2 - box.y1) / frame_height;
-  return std::clamp(std::max(w, h), 0.0f, 1.0f);
+  return clamp(max(w, h), 0.0f, 1.0f);
 }
 
 bool in_view(const PersonBox & box, int frame_width, const ViewConfig & view)
@@ -105,12 +110,12 @@ bool in_view(const PersonBox & box, int frame_width, const ViewConfig & view)
 }
 
 float nearest_closeness(
-  const std::vector<PersonBox> & boxes, int frame_width, int frame_height, const ViewConfig & view)
+  const vector<PersonBox> & boxes, int frame_width, int frame_height, const ViewConfig & view)
 {
   float nearest = 0;
   for (const auto & box : boxes) {
     if (in_view(box, frame_width, view)) {
-      nearest = std::max(nearest, closeness(box, frame_width, frame_height, view.edge_px));
+      nearest = max(nearest, closeness(box, frame_width, frame_height, view.edge_px));
     }
   }
   return nearest;

@@ -54,12 +54,18 @@
 #include "sensor_msgs/msg/compressed_image.hpp"
 #include "std_msgs/msg/float32.hpp"
 
-using fun_hardware::PersonBox;
-using fun_hardware::PresenceConfig;
-using fun_hardware::ViewConfig;
 using fun_interfaces::msg::Presence;
+using sensor_msgs::msg::CompressedImage;
+using std::string;
+using std::vector;
+using std::chrono::milliseconds;
+using std::this_thread::sleep_for;
+using std_msgs::msg::Float32;
+using Seconds = std::chrono::duration<double>;
 using namespace std::chrono_literals;
 
+namespace fun_hardware
+{
 namespace
 {
 
@@ -81,14 +87,14 @@ double tidy(float value)
 
 double steady_now()
 {
-  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  return Seconds(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 const char * level_name(int level)
 {
   switch (level) {
-    case fun_hardware::presence_level::NEARBY: return "NEARBY";
-    case fun_hardware::presence_level::AT_MACHINE: return "AT_MACHINE";
+    case presence_level::NEARBY: return "NEARBY";
+    case presence_level::AT_MACHINE: return "AT_MACHINE";
     default: return "NOBODY";
   }
 }
@@ -97,7 +103,7 @@ const char * level_name(int level)
 class Camera
 {
 public:
-  Camera(std::string device, int width, int height, rclcpp::Logger logger)
+  Camera(string device, int width, int height, rclcpp::Logger logger)
   : device_(std::move(device)), width_(width), height_(height), logger_(logger),
     thread_([this] {run();})
   {
@@ -112,7 +118,7 @@ public:
   // The newest frame and when it arrived (steady clock seconds). False before the first one.
   bool latest(cv::Mat & frame, double & stamp)
   {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::scoped_lock lock(mutex_);
     frame = frame_;  // shares the pixels: the reader never writes into a frame again
     stamp = stamp_;
     return !frame.empty();
@@ -156,7 +162,7 @@ private:
       warned = false;
       // A file is played at its own frame rate, like a camera would send it
       const double file_fps = is_device ? 0 : cap.get(cv::CAP_PROP_FPS);
-      const auto file_frame_time = std::chrono::milliseconds(
+      const auto file_frame_time = milliseconds(
         file_fps > 0 ? static_cast<int>(1000 / file_fps) : 33);
 
       int failures = 0;
@@ -164,17 +170,17 @@ private:
         cv::Mat frame;  // a new one each time: the last one may still be in use
         if (!cap.read(frame) || frame.empty()) {
           failures++;
-          std::this_thread::sleep_for(50ms);
+          sleep_for(50ms);
           continue;
         }
         failures = 0;
         {
-          std::lock_guard<std::mutex> lock(mutex_);
+          std::scoped_lock lock(mutex_);
           frame_ = frame;
           stamp_ = steady_now();
         }
         if (!is_device) {
-          std::this_thread::sleep_for(file_frame_time);
+          sleep_for(file_frame_time);
         }
       }
       if (running_ && is_device) {
@@ -184,14 +190,14 @@ private:
     }
   }
 
-  void sleep_while_running(std::chrono::milliseconds time)
+  void sleep_while_running(milliseconds time)
   {
     for (auto slept = 0ms; running_ && slept < time; slept += 100ms) {
-      std::this_thread::sleep_for(100ms);
+      sleep_for(100ms);
     }
   }
 
-  const std::string device_;
+  const string device_;
   const int width_;
   const int height_;
   rclcpp::Logger logger_;
@@ -206,12 +212,12 @@ private:
 class Detector
 {
 public:
-  explicit Detector(const std::string & model)
+  explicit Detector(const string & model)
   : net_(cv::dnn::readNet(model))
   {
   }
 
-  std::vector<PersonBox> people(const cv::Mat & frame)
+  vector<PersonBox> people(const cv::Mat & frame)
   {
     // Scale the frame into the top-left corner of a gray 416 x 416 square, as YOLOX was trained.
     const float scale = std::min(
@@ -228,9 +234,9 @@ public:
     if (out.dims != 3 || out.size[2] != OUTPUT_ROW || out.type() != CV_32F) {
       throw std::runtime_error("the model's output is not YOLOX's (1 x N x 85 floats)");
     }
-    const fun_hardware::LetterboxInfo letterbox{INPUT_SIZE, scale, frame.cols, frame.rows};
-    return fun_hardware::nms(
-      fun_hardware::decode_yolox(out.ptr<float>(), out.size[1], letterbox, DECODE_MIN_SCORE),
+    const LetterboxInfo letterbox{INPUT_SIZE, scale, frame.cols, frame.rows};
+    return nms(
+      decode_yolox(out.ptr<float>(), out.size[1], letterbox, DECODE_MIN_SCORE),
       NMS_IOU);
   }
 
@@ -246,11 +252,11 @@ public:
   CameraNode()
   : Node("camera")
   {
-    const auto device = declare_parameter<std::string>("device", DEFAULT_DEVICE);
+    const auto device = declare_parameter<string>("device", DEFAULT_DEVICE);
     const int width = declare_parameter<int>("width", 640);
     const int height = declare_parameter<int>("height", 480);
     rotate_ = declare_parameter<int>("rotate", 0);
-    auto model = declare_parameter<std::string>("model", "");
+    auto model = declare_parameter<string>("model", "");
     double detect_hz = declare_parameter<double>("detect_hz", 5.0);
     const int threads = declare_parameter<int>("threads", 2);
 
@@ -288,13 +294,13 @@ public:
       throw;
     }
 
-    filter_ = std::make_unique<fun_hardware::PresenceFilter>(presence_config());
+    filter_ = std::make_unique<PresenceFilter>(presence_config());
     presence_pub_ = create_publisher<Presence>("/presence", 10);
-    closeness_pub_ = create_publisher<std_msgs::msg::Float32>("/camera/closeness", 10);
-    debug_pub_ = create_publisher<sensor_msgs::msg::CompressedImage>("/camera/debug_image", 1);
+    closeness_pub_ = create_publisher<Float32>("/camera/closeness", 10);
+    debug_pub_ = create_publisher<CompressedImage>("/camera/debug_image", 1);
     camera_ = std::make_unique<Camera>(device, width, height, get_logger());
     timer_ = create_wall_timer(
-      std::chrono::duration<double>(1.0 / detect_hz), [this] {detect();});
+      Seconds(1.0 / detect_hz), [this] {detect();});
 
     RCLCPP_INFO(
       get_logger(), "Camera: detecting people up to %.1f times a second (%d threads), model %s",
@@ -348,7 +354,7 @@ private:
     }
 
     const double started = steady_now();
-    std::vector<PersonBox> boxes;
+    vector<PersonBox> boxes;
     try {
       boxes = detector_->people(upright);
     } catch (const std::exception & e) {
@@ -360,10 +366,10 @@ private:
     const ViewConfig view = view_config();
     filter_->set_config(presence_config());
     const float closeness =
-      fun_hardware::nearest_closeness(boxes, upright.cols, upright.rows, view);
+      nearest_closeness(boxes, upright.cols, upright.rows, view);
     const int level = filter_->update(closeness, now);
 
-    std_msgs::msg::Float32 closeness_msg;
+    Float32 closeness_msg;
     closeness_msg.data = closeness;
     closeness_pub_->publish(closeness_msg);
 
@@ -395,7 +401,7 @@ private:
   }
 
   void publish_debug_image(
-    const cv::Mat & frame, const std::vector<PersonBox> & boxes, const ViewConfig & view,
+    const cv::Mat & frame, const vector<PersonBox> & boxes, const ViewConfig & view,
     float closeness, int level, double now)
   {
     const double hz = get_parameter("debug_image_hz").as_double();
@@ -411,7 +417,7 @@ private:
       cv::line(img, cv::Point(x, 0), cv::Point(x, img.rows), yellow, 1);
     }
     for (const auto & box : boxes) {
-      const bool counts = fun_hardware::in_view(box, img.cols, view);
+      const bool counts = in_view(box, img.cols, view);
       const cv::Point top_left(static_cast<int>(box.x1), static_cast<int>(box.y1));
       cv::rectangle(
         img, top_left, cv::Point(static_cast<int>(box.x2), static_cast<int>(box.y2)),
@@ -425,7 +431,7 @@ private:
       cv::FONT_HERSHEY_SIMPLEX, 0.8, yellow, 2);
     cv::resize(img, img, cv::Size(img.cols / 2, img.rows / 2), 0, 0, cv::INTER_AREA);
 
-    sensor_msgs::msg::CompressedImage msg;
+    CompressedImage msg;
     msg.header.stamp = this->now();
     msg.header.frame_id = "camera";
     msg.format = "jpeg";
@@ -435,23 +441,25 @@ private:
 
   int rotate_ = 0;
   std::unique_ptr<Detector> detector_;
-  std::unique_ptr<fun_hardware::PresenceFilter> filter_;
+  std::unique_ptr<PresenceFilter> filter_;
   std::unique_ptr<Camera> camera_;
   rclcpp::Publisher<Presence>::SharedPtr presence_pub_;
-  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr closeness_pub_;
-  rclcpp::Publisher<sensor_msgs::msg::CompressedImage>::SharedPtr debug_pub_;
+  rclcpp::Publisher<Float32>::SharedPtr closeness_pub_;
+  rclcpp::Publisher<CompressedImage>::SharedPtr debug_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
   double last_stamp_ = -1;
   double last_debug_ = -1e9;
-  int published_level_ = fun_hardware::presence_level::NOBODY;  // the brain starts at NOBODY too
+  int published_level_ = presence_level::NOBODY;  // the brain starts at NOBODY too
   double detection_sec_ = 0;
   int timed_ = 0;  // detections timed so far; -1 = done
 };
 
+}  // namespace fun_hardware
+
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<CameraNode>());
+  rclcpp::spin(std::make_shared<fun_hardware::CameraNode>());
   rclcpp::shutdown();
   return 0;
 }

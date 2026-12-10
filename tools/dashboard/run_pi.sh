@@ -12,6 +12,8 @@
 # Options:
 #   --scene NAME first scene (with --brain), e.g. big_problem
 #   --sim LIST   components to simulate from the start, e.g. hall_1,btn_5 (switch them on the page)
+#   --camera     also run camera_node (who is near the machine; see the page's Camera panel),
+#                e.g. to calibrate it. The show (--brain) always has the camera on
 #   --no-build   skip the build
 #   --open       open the page in a browser on the Pi's monitor (off by default: it would cover the
 #                videos, and the page is normally viewed from another computer)
@@ -32,6 +34,7 @@ BUILD=1
 OPEN=0
 SCENE=
 SIM=
+CAMERA=0
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -43,6 +46,7 @@ while [ $# -gt 0 ]; do
     --scene) [ -n "${2:-}" ] || die "--scene needs a name"
              SCENE="$2"; shift ;;
     --sim) SIM="${2:-}"; shift ;;
+    --camera) CAMERA=1 ;;
     --no-build) BUILD=0 ;;
     --open) OPEN=1 ;;
     --no-open) OPEN=0 ;;
@@ -210,6 +214,10 @@ case "$MODE" in
         -p use_sim:=false -p num_leds:=4
     else
       echo "WARNING: button LEDs will NOT work: run 'pixi run setup-pi' once (sudo rule missing)." >&2
+    fi
+    if [ "$CAMERA" = 1 ]; then
+      start ros2 run fun_hardware camera_node --ros-args -r __node:=camera \
+        --params-file "$REPO/install/fun_hardware/share/fun_hardware/config/camera.yaml"
     fi
     ;;
   brain)
