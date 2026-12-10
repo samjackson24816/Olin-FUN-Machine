@@ -3,6 +3,7 @@
 #include <random>
 #include <vector>
 
+#include "fun_core/scene_logic.hpp"
 #include "rclcpp/logging.hpp"
 
 namespace fun_core
@@ -58,7 +59,7 @@ void BigProblemScene::on_hall(int id, bool sees_magnet)
   steps_.cancel();
   m_.cancel(nudge_timer_);
   m_.magnet(false);  // the lever falls off
-  m_.after(cfg_.release_delay_sec, [this] {next();});
+  m_.after(cfg_.release_delay_sec, [this] {m_.go_to(cfg_.next_scene);});
 }
 
 void BigProblemScene::start_idle()
@@ -77,24 +78,8 @@ void BigProblemScene::schedule_nudge()
 void BigProblemScene::play_nudge()
 {
   // A random idle line, never the same one twice in a row. Then the animation comes back.
-  std::uniform_int_distribution<int> pick(0, static_cast<int>(NUDGES.size()) - 1);
-  int index = pick(m_.rng());
-  if (index == last_nudge_) {
-    index = (index + 1) % static_cast<int>(NUDGES.size());
-  }
-  last_nudge_ = index;
-  m_.play(NUDGES[index], [this] {start_idle();});
-}
-
-void BigProblemScene::next()
-{
-  if (m_.has_scene(cfg_.next_scene)) {
-    m_.go_to(cfg_.next_scene);
-  } else {
-    RCLCPP_WARN(
-      m_.logger(), "Scene \"%s\" is not written yet. The show stops here.",
-      cfg_.next_scene.c_str());
-  }
+  last_nudge_ = pick_other(NUDGES.size(), last_nudge_, m_.rng());
+  m_.play(NUDGES[last_nudge_], [this] {start_idle();});
 }
 
 }  // namespace fun_core

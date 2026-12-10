@@ -15,7 +15,8 @@
 //   hardware_mapping  (string, "regular") how the panel is wired to the Pi's GPIO pins. Names
 //                                          from the rpi-rgb-led-matrix library: "regular"
 //                                          (wired straight to the GPIO header), "adafruit-hat",
-//                                          "adafruit-hat-pwm", ... Our panel is wired straight to
+//                                          "adafruit-hat-pwm", ... Our panel is wired straight to the
+//                                          header, so "regular"
 //   gpio_slowdown     (int, 2)            a Pi 4 usually needs 2..4; raise it if the panel flickers
 //                                          or shows garbage
 //   brightness        (int, 100)          percent, 1..100

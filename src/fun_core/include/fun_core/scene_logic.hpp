@@ -11,39 +11,6 @@
 namespace fun_core
 {
 
-// Turns raw distance-sensor readings (bigger = closer) into how present a person is:
-//   0 = nobody, 1 = someone nearby, 2 = someone right at the machine.
-// A level is entered at its threshold and left only `hysteresis` below it,
-// so a reading that wobbles around a threshold does not flicker between levels.
-class Presence
-{
-public:
-  Presence(int nearby, int close, int hysteresis)
-  : nearby_(nearby), close_(close), hysteresis_(hysteresis) {}
-
-  int update(int value)
-  {
-    if (level_ < 2 && value >= close_) {
-      level_ = 2;
-    } else if (level_ == 2 && value < close_ - hysteresis_) {
-      level_ = (value >= nearby_) ? 1 : 0;
-    } else if (level_ == 0 && value >= nearby_) {
-      level_ = 1;
-    } else if (level_ == 1 && value < nearby_ - hysteresis_) {
-      level_ = 0;
-    }
-    return level_;
-  }
-
-  int level() const {return level_;}
-
-private:
-  int nearby_;
-  int close_;
-  int hysteresis_;
-  int level_ = 0;
-};
-
 // Pick a random slider target that is at least `min_distance` away from `current`
 // and at least `edge_margin` away from both ends of 0..1023.
 // If no such spot exists, returns the allowed end farthest from `current`.

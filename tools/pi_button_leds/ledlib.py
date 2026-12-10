@@ -8,7 +8,7 @@ import math
 import threading
 import time
 
-NAMES = ['Yes', 'No', 'Blue', 'Spare']          # LED ids 0..3, as in firmware/teensy/pins.h
+NAMES = ['Yes', 'Blue', 'No', 'Spare']          # LED ids 0..3 in chain order, as on the machine
 PINS = ['D21', 'D18', 'D12', 'D13', 'D19', 'D10']  # D10 needs SPI enabled
 ORDERS = ['GRB', 'RGB']
 MODES = ['static', 'rainbow', 'chase', 'blink', 'breathe', 'test']
@@ -52,7 +52,7 @@ class SimPixels:
 
 
 class Strip:
-    def __init__(self, pin='D21', count=4, brightness=255, order='GRB', sim=False):
+    def __init__(self, pin='D21', count=4, brightness=255, order='RGB', sim=False):
         self.lock = threading.RLock()
         self.sim = sim
         self.pin, self.count, self.brightness, self.order = pin, count, brightness, order

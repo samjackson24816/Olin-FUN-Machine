@@ -3,6 +3,7 @@
 #include <random>
 #include <vector>
 
+#include "fun_core/scene_logic.hpp"
 #include "rclcpp/logging.hpp"
 
 namespace fun_core
@@ -60,13 +61,7 @@ void PressButtonScene::on_button(int id, bool pressed)
   pressed_ = true;
   RCLCPP_INFO(m_.logger(), "Press the Button: the big red button was pressed");
   steps_.cancel();
-  if (m_.has_scene(cfg_.next_scene)) {
-    m_.go_to(cfg_.next_scene);
-  } else {
-    RCLCPP_WARN(
-      m_.logger(), "Scene \"%s\" is not written yet. The show stops here.",
-      cfg_.next_scene.c_str());
-  }
+  m_.go_to(cfg_.next_scene);  // an unknown scene stops the show (Machine logs it)
 }
 
 void PressButtonScene::on_presence(int level)
@@ -91,13 +86,8 @@ void PressButtonScene::schedule_nudge()
 void PressButtonScene::play_nudge()
 {
   // A random nudge, never the same one twice in a row.
-  std::uniform_int_distribution<int> pick(0, static_cast<int>(NUDGES.size()) - 1);
-  int index = pick(m_.rng());
-  if (index == last_nudge_) {
-    index = (index + 1) % static_cast<int>(NUDGES.size());
-  }
-  last_nudge_ = index;
-  m_.play(NUDGES[index], [this] {schedule_nudge();});
+  last_nudge_ = pick_other(NUDGES.size(), last_nudge_, m_.rng());
+  m_.play(NUDGES[last_nudge_], [this] {schedule_nudge();});
 }
 
 }  // namespace fun_core

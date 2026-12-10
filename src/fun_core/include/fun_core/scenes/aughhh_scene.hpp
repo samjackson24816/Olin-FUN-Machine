@@ -12,6 +12,8 @@
 // The lever only counts as put back after it was seen away: the sensor may still see the magnet
 // for a moment right after the lever let go in A Big Problem.
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "fun_core/machine.hpp"
@@ -45,7 +47,6 @@ private:
   void play_nudge();
   void magnet_on();      // once per scene
   void finish(const char * line);  // one last line, then the next scene
-  void next();
 
   AughhhConfig cfg_;
   Steps steps_;
@@ -53,8 +54,7 @@ private:
   bool finished_ = false;    // the last line is playing: the scene is ending
   bool magnet_on_ = false;   // the magnet was turned back on in this scene
   int nudge_timer_ = -1;
-  size_t last_nudge_ = 0;
-  bool had_nudge_ = false;
+  size_t last_nudge_ = SIZE_MAX;  // none yet
 };
 
 }  // namespace fun_core

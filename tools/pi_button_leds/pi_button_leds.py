@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the four button NeoPixels (Yes, No, Blue, Spare) straight from a Raspberry Pi.
+"""Drive the four button NeoPixels (Yes, Blue, No, Spare) straight from a Raspberry Pi.
 
 Standalone: no ROS, no Teensy. Pi 3/4 on Raspberry Pi OS.
 
@@ -7,16 +7,18 @@ Setup (once, on the Pi):
     sudo pip3 install adafruit-circuitpython-neopixel rpi_ws281x adafruit-blinka
 
 Run (NeoPixels on the Pi need root for the PWM/DMA hardware):
-    sudo python3 pi_button_leds.py                 # guided test, GPIO18
-    sudo python3 pi_button_leds.py --pin D10       # SPI pin instead
+    sudo python3 pi_button_leds.py                 # guided test, GPIO21
+    sudo python3 pi_button_leds.py --pin D12       # another pin
     sudo python3 pi_button_leds.py --test colors   # one test only
     sudo python3 pi_button_leds.py --set 0 0 255 0 # LED 0 solid green for 10s (--hold N), then exit
 
-Wiring: data -> GPIO18 (board.D18, physical pin 12) through a 3.3V->5V level shifter
+Wiring: data -> GPIO21 (board.D21, physical pin 40) through a 3.3V->5V level shifter
 (e.g. 74AHCT125) if you can; common ground with the button power supply is REQUIRED.
 Do not power the pixels from the Pi's 3.3V pin.
 
-The Teensy used these same LED IDs (pins.h): 0 Yes, 1 No, 2 Blue, 3 Spare, chain order.
+LED IDs, chain order (as on the machine, see button_leds in scenes.launch.xml):
+0 Yes, 1 Blue, 2 No, 3 Spare. The pixels are RGB.
+The LED matrix also uses GPIO pins: D18 and D10 may collide with it.
 """
 
 import argparse
@@ -131,11 +133,11 @@ TESTS = {'each': test_each, 'colors': test_colors, 'chase': test_chase,
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument('--pin', default='D18', help='board pin name: D18 (PWM, default), D12, D10 (SPI), D21')
+    ap.add_argument('--pin', default='D21', help='board pin name: D21 (default, as wired), D12, D18, D10 (SPI)')
     ap.add_argument('--count', type=int, default=4, help='number of button LEDs (default 4)')
     ap.add_argument('--brightness', type=int, default=255, help='0..255 (default 255)')
-    ap.add_argument('--order', default='GRB', choices=['GRB', 'RGB', 'GRBW', 'RGBW'],
-                    help='pixel colour order (default GRB)')
+    ap.add_argument('--order', default='RGB', choices=['GRB', 'RGB', 'GRBW', 'RGBW'],
+                    help='pixel colour order (default RGB, as on the machine)')
     ap.add_argument('--test', choices=['all'] + list(TESTS), default='all')
     ap.add_argument('--set', nargs=4, type=int, metavar=('ID', 'R', 'G', 'B'),
                     help='set one LED, hold it for --hold seconds, then turn off')

@@ -8,7 +8,11 @@
 //      "Self Destruct Sequence Cancelled", LED matrix shows "STATUS GOOD" in green.
 //   5. Character comes back: "I think I figured out how to disab- oh..." Then the LED matrix shows
 //      "STATUS :(" in blue, a sad idle animation loops, and the next scene is "reconciliation".
+//
+// With short_ending (the "slider_demo" scene) step 5 is skipped: after "Self Destruct Sequence
+// Cancelled" the show goes straight to next_scene.
 
+#include <string>
 #include <vector>
 
 #include "fun_core/machine.hpp"
@@ -25,6 +29,8 @@ struct SlidersConfig
   int target_margin = 172;        // "on target" = within this much of the target: 172 each way is a zone 34% of the travel (0..1023) wide
   double hold_sec = 0.5;          // all sliders must stay on target this long
   double fade_in_sec = 1.5;       // how long the drone takes to fade in once the targets are picked
+  bool short_ending = false;      // stop after "Self Destruct Sequence Cancelled" (no return line)
+  std::string next_scene = "reconciliation";
 };
 
 class SlidersScene : public Scene

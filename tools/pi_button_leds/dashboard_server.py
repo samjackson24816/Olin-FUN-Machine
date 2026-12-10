@@ -76,7 +76,7 @@ def main():
     ap.add_argument('--pin', default='D21')
     ap.add_argument('--count', type=int, default=4)
     ap.add_argument('--brightness', type=int, default=255)
-    ap.add_argument('--order', default='GRB', choices=['GRB', 'RGB'])
+    ap.add_argument('--order', default='RGB', choices=['GRB', 'RGB'])  # the machine's pixels are RGB
     args = ap.parse_args()
 
     try:

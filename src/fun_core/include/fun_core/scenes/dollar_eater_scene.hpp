@@ -17,6 +17,8 @@
 //
 // To calibrate on the machine: motor_speed (sign = direction that pulls the bill in) and motor_ms.
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "fun_core/machine.hpp"
@@ -81,8 +83,7 @@ private:
   State state_ = State::ASKING;
   int nudge_timer_ = -1;
   int bill_timer_ = -1;
-  size_t last_nudge_ = 0;
-  bool had_nudge_ = false;
+  size_t last_nudge_ = SIZE_MAX;  // none yet
   bool bill_ready_ = false;      // the slot line is over: the dollar switch counts now
   bool rejected_shown_ = false;  // "REJECTED" is on the matrix, the countdown is not back yet
   int hold_timer_ = -1;

@@ -24,10 +24,9 @@ public:
   virtual double now_sec() = 0;
   virtual rclcpp::Logger logger() = 0;
 
-  // Start a clip, replacing the one playing now. Call `ended`once when this clip
-  // stops for any reason finished, failed, canceled, replaced, or the player is missing
-  // It can be called from inside play_clip()
-
+  // Start a clip, replacing the one playing now. Call `ended` once when this clip stops for
+  // any reason: finished, failed, canceled, replaced, or the player is missing.
+  // It may be called from inside play_clip().
   virtual void play_clip(const std::string & clip_id, bool loop, std::function<void()> ended) = 0;
   virtual void stop_clip() = 0;
   virtual void sound_loop(const std::string & clip_id, float volume) = 0;

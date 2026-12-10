@@ -6,3 +6,4 @@ log/
 code
 vscode_cli.tar.gz
 .vscode/
+__pycache__/

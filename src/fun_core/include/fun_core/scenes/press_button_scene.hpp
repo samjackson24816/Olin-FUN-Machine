@@ -11,6 +11,8 @@
 // "Walks away" is a presence change from AT_MACHINE to anything lower. Until the camera works the
 // brain's arrival button makes that change (see Brain, parameter arrival_button).
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "fun_core/machine.hpp"
@@ -49,7 +51,7 @@ private:
   bool was_at_machine_ = false;
   bool pressed_ = false;   // the big red button was pressed: the scene is ending
   int nudge_timer_ = -1;
-  int last_nudge_ = -1;
+  size_t last_nudge_ = SIZE_MAX;  // none yet
 };
 
 }  // namespace fun_core

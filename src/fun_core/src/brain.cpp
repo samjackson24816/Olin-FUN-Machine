@@ -15,7 +15,7 @@
 //   action client /play_clip (PlayClip)                           clip_player
 //
 // Parameters:
-//   start_scene      (string, "slider_demo") the scene to start with
+//   start_scene      (string, "press_button") the scene to start with
 //   start_delay_sec  (double, 1.0)      wait for the other nodes to connect before starting
 //   num_buttons, num_sliders, num_halls, num_lamps, num_actuators: must match teensy_node
 //   button_leds      (int[], [0,2,1,3]) button_leds[i] = the button (ID) that LED i sits in;
@@ -26,7 +26,8 @@
 //   magnet_hold_level (int, 102)        magnet hold level when a scene turns it on, 1..255.
 //                                       Read each time, so `ros2 param set` takes effect at the
 //                                       next magnet on
-//   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, sliders.*: see the scene Config structs
+//   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, sliders.*,
+//   reconciliation.*, lil_jokes.*: see the scene Config structs
 
 #include <algorithm>
 #include <chrono>
@@ -45,7 +46,6 @@
 #include "fun_core/scenes/lil_jokes_scene.hpp"
 #include "fun_core/scenes/loop_scene.hpp"
 #include "fun_core/scenes/press_button_scene.hpp"
-#include "fun_core/scenes/slider_demo_scene.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
 #include "fun_core/scenes/startup_scene.hpp"
 #include "fun_core/scenes/reconciliation_scene.hpp"
@@ -87,7 +87,7 @@ public:
   Brain()
   : Node("brain")
   {
-    const std::string start_scene = declare_parameter<std::string>("start_scene", "slider_demo");
+    const std::string start_scene = declare_parameter<std::string>("start_scene", "press_button");
     const double start_delay = declare_parameter<double>("start_delay_sec", 1.0);
     arrival_button_ = declare_parameter<int>("arrival_button", fun_core::btn::SPARE);
     declare_parameter<int>("magnet_hold_level", 102);
@@ -356,6 +356,7 @@ private:
     sliders.target_margin = declare_parameter<int>("sliders.target_margin", sliders.target_margin);
     sliders.hold_sec = declare_parameter<double>("sliders.hold_sec", sliders.hold_sec);
     sliders.fade_in_sec = declare_parameter<double>("sliders.fade_in_sec", sliders.fade_in_sec);
+    sliders.next_scene = declare_parameter<std::string>("sliders.next_scene", sliders.next_scene);
 
     fun_core::PressButtonConfig press;
     press.lamp_level = declare_parameter<int>("press_button.lamp_level", press.lamp_level);
@@ -437,9 +438,12 @@ private:
     machine_->add_scene("sliders", [sliders](fun_core::Machine & m) {
         return std::make_unique<fun_core::SlidersScene>(m, sliders);
       });
-    // Demo copy of sliders: ends after "Self Destruct Sequence Cancelled". The show points here for now.
-    machine_->add_scene("slider_demo", [sliders](fun_core::Machine & m) {
-        return std::make_unique<fun_core::SliderDemoScene>(m, sliders);
+    // Short version of sliders: ends after "Self Destruct Sequence Cancelled", then "loop".
+    fun_core::SlidersConfig demo = sliders;
+    demo.short_ending = true;
+    demo.next_scene = "loop";
+    machine_->add_scene("slider_demo", [demo](fun_core::Machine & m) {
+        return std::make_unique<fun_core::SlidersScene>(m, demo);
       });
     // "END" on the matrix; the spare button goes back to press_button.
     machine_->add_scene("loop", [](fun_core::Machine & m) {

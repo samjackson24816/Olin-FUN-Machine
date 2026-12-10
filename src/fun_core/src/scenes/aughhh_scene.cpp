@@ -77,8 +77,7 @@ void AughhhScene::schedule_nudge()
 void AughhhScene::play_nudge()
 {
   // A random idle line, never the same one twice in a row. Then the animation comes back.
-  last_nudge_ = pick_other(NUDGES.size(), had_nudge_ ? last_nudge_ : NUDGES.size(), m_.rng());
-  had_nudge_ = true;
+  last_nudge_ = pick_other(NUDGES.size(), last_nudge_, m_.rng());
   m_.play(NUDGES[last_nudge_], [this] {start_idle();});
 }
 
@@ -96,18 +95,7 @@ void AughhhScene::finish(const char * line)
   finished_ = true;
   steps_.cancel();
   m_.cancel(nudge_timer_);
-  m_.play(line, [this] {next();});  // replaces whatever is playing
-}
-
-void AughhhScene::next()
-{
-  if (m_.has_scene(cfg_.next_scene)) {
-    m_.go_to(cfg_.next_scene);
-  } else {
-    RCLCPP_WARN(
-      m_.logger(), "Scene \"%s\" is not written yet. The show stops here.",
-      cfg_.next_scene.c_str());
-  }
+  m_.play(line, [this] {m_.go_to(cfg_.next_scene);});  // replaces whatever is playing
 }
 
 }  // namespace fun_core
