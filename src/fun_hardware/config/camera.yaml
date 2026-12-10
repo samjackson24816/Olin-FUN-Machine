@@ -1,0 +1,23 @@
+# camera_node: who is near the machine (see the top of src/fun_hardware/src/camera_node.cpp).
+# The launch file loads this when started with camera:=true. Set the numbers on site:
+# watch "closeness" on the dashboard's Camera panel while someone stands where "nearby" and
+# "at the machine" should begin. Try values live with
+#   ros2 param set /camera at_machine 0.55
+# and write the ones that work here.
+camera:
+  ros__parameters:
+    device: /dev/v4l/by-id/usb-HD_USB_Camera_HD_USB_Camera_2020040501-video-index0
+    rotate: 90  # degrees clockwise to turn the picture upright (0, 90, 180, 270): mounted on its side
+    detect_hz: 5.0
+    threads: 2
+
+    # Closeness = how much of the picture the nearest person fills, 0..1 (not meters)
+    nearby: 0.45  # set on the dashboard 2026-12-09: closeness there 0.50
+    at_machine: 0.87  # set on the dashboard 2026-12-09: closeness there 0.97
+    hysteresis: 0.05
+    enter_sec: 0.5  # seen this long: counts as arrived
+    leave_sec: 3.0  # not seen this long: counts as gone (bending over the keypad is not leaving)
+
+    min_score: 0.4  # weaker detections are ignored
+    roi_left: 0.1  # only people whose box centre is in this part of the picture's width
+    roi_right: 0.9

@@ -55,6 +55,7 @@ Teensy port, such as a serial monitor. Do not run it during a firmware upload. W
 | Option | Effect |
 |---|---|
 | `--brain` | Run the whole stack, brain included |
+| `--camera` | Also run `camera_node` (the page's Camera panel), e.g. to calibrate it. `--brain` always has the camera on |
 | `--attach` | Only the dashboard, for a stack that is already running (e.g. `pixi run deploy`) |
 | `--no-build` | Skip the build |
 | `--open` | Open the page in a browser on the Pi's monitor (off by default) |
