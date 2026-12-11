@@ -4,11 +4,13 @@
 //      what's going on here", then "The blue button you have should move the hand". The blue
 //      button lights up and the idle animation loops.
 //   A blue press only counts while the blue LED is on (never during a line).
-//   1. Press: LED off, the hand moves forward for run1_ms while "ah here we go" plays. Once
-//      both are over: "What happened? ... Try pressing the button again", the LED comes back.
-//   2. Same, for run2_ms, with "Back on track smooth- AGAIN?", then "you know what to do".
-//   3. Same, for run3_ms (no line while it moves), then "it's definitely moving less now...
-//      mash that button".
+//   1. Press: LED off, the hand moves forward for run1_ms while "ah here we go" plays, stopping
+//      just before the line ends. Once the line is over: "What happened? ... Try pressing the
+//      button again", the LED comes back.
+//   2. Same, with "Back on track smooth- AGAIN!", but the hand stops right as he says "AGAIN!"
+//      (run2_ms into the clip). Once the line is over: "you know what to do".
+//   3. The hand moves for run3_ms (no line while it moves), then "it's definitely moving less
+//      now... mash that button".
 //   4. Mashing: each press turns the LED off (on again at release) and moves the hand a short
 //      random burst. chaos_after_sec after the first mash press the bursts also go backwards
 //      at random. finish_after_sec after the first mash press the mashing ends, pressing or not.
@@ -22,7 +24,7 @@
 // TODO: the script asks for a button noise on each press. There is no sound file yet, and a
 // clip would cut off the line playing (only one clip plays at a time).
 //
-// To calibrate on the machine: hand_speed, run1_ms..run3_ms, mash_min_ms, mash_max_ms.
+// To calibrate on the machine: hand_speed, run1_ms, run2_ms, run3_ms, mash_min_ms, mash_max_ms.
 
 #include <string>
 
@@ -36,9 +38,9 @@ namespace fun_core
 struct ArmedButtonConfig
 {
   int hand_speed = 150;          // 1..255, forward (extend). The mash bursts use it too
-  int run1_ms = 2000;            // how long the hand moves on press 1, 2 and 3
-  int run2_ms = 1000;
-  int run3_ms = 500;
+  int run1_ms = 2840;            // press 1: ~0.2 s before "ah here we go" ends (3.04 s clip)
+  int run2_ms = 2200;            // press 2: "AGAIN!" starts 2.2 s into back_on_track_AGAIN.mp4
+  int run3_ms = 500;             // press 3 (no line): how long the hand moves
   int mash_min_ms = 80;          // each mash press moves the hand this long...
   int mash_max_ms = 200;         // ...up to this long
   double chaos_after_sec = 4.0;  // from the first mash press: the bursts go both ways
@@ -68,9 +70,8 @@ private:
   enum class State {INTRO, WAIT_PRESS, MOVING, MASHING, FINISHING, DONE};
 
   void wait_for_press();  // the blue LED comes on, the idle animation loops
-  void start_run();       // presses 1..3: the hand moves and a line plays
-  void part_done();       // the hand's run or the line is over
-  void after_run();       // both are over: "what happened?" and so on
+  void start_run();       // presses 1..3: the hand moves (with a line on presses 1, 2)
+  void after_run();       // the run is over: "what happened?" and so on
   void mash(bool pressed);
   void finish();          // move until the green button
   void green_reached();
@@ -80,7 +81,6 @@ private:
   Steps steps_;
   State state_ = State::INTRO;
   int presses_ = 0;           // blue presses counted in stages 1..3
-  int parts_left_ = 0;        // the run and the line still going in a stage
   bool led_on_ = false;       // a blue press counts only while this is true
   bool chaos_ = false;        // the mash bursts go both ways
   int finish_timer_ = -1;     // green_timeout_sec ran out with no green press

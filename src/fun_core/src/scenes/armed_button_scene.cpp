@@ -80,22 +80,19 @@ void ArmedButtonScene::start_run()
   m_.button_led(btn::BLUE, 0, 0, 0);
   // TODO: button noise (see the header)
 
-  const int ms = presses_ == 1 ? cfg_.run1_ms : presses_ == 2 ? cfg_.run2_ms : cfg_.run3_ms;
-  m_.actuator(actuator::HAND, cfg_.hand_speed, ms);  // the Teensy stops it by itself: the abrupt stop
-  parts_left_ = 1;
-  m_.after(ms / 1000.0, [this] {part_done();});
-
-  const char * moving_line = presses_ == 1 ? HERE_WE_GO : presses_ == 2 ? AGAIN : nullptr;
-  if (moving_line) {
-    parts_left_++;
-    m_.play(moving_line, [this] {part_done();});
-  }  // press 3: no line, the idle animation keeps looping
-}
-
-void ArmedButtonScene::part_done()
-{
-  if (--parts_left_ == 0) {
-    after_run();
+  if (presses_ == 1) {
+    // "Ah here we go": the Teensy stops the hand run1_ms in, just before the line ends.
+    m_.actuator(actuator::HAND, cfg_.hand_speed, cfg_.run1_ms);
+    m_.play(HERE_WE_GO, [this] {after_run();});
+  } else if (presses_ == 2) {
+    // "Back on track, smooth- AGAIN!": the Teensy stops the hand right as he says "AGAIN!"
+    // (run2_ms into the clip), then the rest of the line plays out.
+    m_.actuator(actuator::HAND, cfg_.hand_speed, cfg_.run2_ms);
+    m_.play(AGAIN, [this] {after_run();});
+  } else {
+    // Press 3: no line, the idle animation keeps looping. The Teensy stops the hand by itself.
+    m_.actuator(actuator::HAND, cfg_.hand_speed, cfg_.run3_ms);
+    m_.after(cfg_.run3_ms / 1000.0, [this] {after_run();});
   }
 }
 
