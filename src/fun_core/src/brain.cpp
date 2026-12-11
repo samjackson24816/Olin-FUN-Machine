@@ -402,6 +402,10 @@ private:
     press.nudge_max_sec =
       declare_parameter<double>("press_button.nudge_max_sec", press.nudge_max_sec);
     press.next_scene = declare_parameter<std::string>("press_button.next_scene", press.next_scene);
+    press.leave_timeout_sec =
+      declare_parameter<double>("press_button.leave_timeout_sec", press.leave_timeout_sec);
+    press.leave_scene =
+      declare_parameter<std::string>("press_button.leave_scene", press.leave_scene);
 
     fun_core::StartupConfig startup;
     startup.alarm_sec = declare_parameter<double>("startup.alarm_sec", startup.alarm_sec);

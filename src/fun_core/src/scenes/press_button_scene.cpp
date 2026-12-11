@@ -67,13 +67,38 @@ void PressButtonScene::on_button(int id, bool pressed)
 void PressButtonScene::on_presence(int level)
 {
   const bool at_machine = level == presence::AT_MACHINE;
-  if (was_at_machine_ && !at_machine && !pressed_) {
-    RCLCPP_INFO(m_.logger(), "Press the Button: the person walked away");
-    steps_.cancel();
-    m_.cancel(nudge_timer_);
-    m_.play(DONT_LEAVE, [this] {start_opening();});  // then the opening lines start over
+  if (!pressed_) {
+    if (was_at_machine_ && !at_machine && !leaving_) {
+      RCLCPP_INFO(m_.logger(), "Press the Button: the person walked away");
+      leaving_ = true;
+      steps_.cancel();
+      m_.cancel(nudge_timer_);
+      m_.play(DONT_LEAVE, [this] {after_dont_leave();});
+    } else if (at_machine && leaving_ && leave_timer_ >= 0) {
+      // Back during the wait after "don't back away" (during the line, after_dont_leave sees it)
+      RCLCPP_INFO(m_.logger(), "Press the Button: the person came back");
+      m_.cancel(leave_timer_);
+      leave_timer_ = -1;
+      leaving_ = false;
+      start_opening();
+    }
   }
   was_at_machine_ = at_machine;
+}
+
+void PressButtonScene::after_dont_leave()
+{
+  if (m_.presence() == presence::AT_MACHINE) {
+    leaving_ = false;
+    start_opening();
+    return;
+  }
+  leave_timer_ = m_.after(cfg_.leave_timeout_sec, [this] {
+      leave_timer_ = -1;
+      RCLCPP_INFO(
+        m_.logger(), "Press the Button: the person is gone, back to %s", cfg_.leave_scene.c_str());
+      m_.go_to(cfg_.leave_scene);
+    });
 }
 
 void PressButtonScene::schedule_nudge()
