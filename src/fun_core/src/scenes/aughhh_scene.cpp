@@ -14,7 +14,7 @@ namespace
 // Clip IDs (several takes of one ID live in config/clips.yaml)
 const char * PUT_BACK = "ah_put_it_back";        // "AUGHHH Put it back! Put it back! Put it back!"
 const char * IDLE = "ah_idle";                    // looping pain animation while the person hesitates
-const char * THANKS = "ah_thanks";                // "whew, thanks"
+const char * THANKS = "ah_thanks";                // "Oh, we're saved."
 const char * FORGET = "ah_forget";                // "Forget about the lever"
 const std::vector<const char *> NUDGES = {
   "ah_nudge_why",          // "Ah why'd you do that?!"
