@@ -30,3 +30,10 @@ deploy = "scripts/deploy_and_run.sh"
 setup-pi = "sudo scripts/setup_pi.sh"
 # Compile the Teensy firmware and upload it.
 upload-teensy = "scripts/upload_teensy.sh"
+# The show as a service on the Pi (scripts/service/): starts at boot in the quiet reboot scene;
+# holding the spare button 5 s pulls, builds and restarts it.
+install-services = "scripts/service/install.sh"
+show-start = "systemctl --user start fun-show"
+show-stop = "systemctl --user stop fun-show"
+show-restart = "systemctl --user restart fun-show"
+show-logs = "journalctl --user -u fun-show -u fun-autobuild -f"

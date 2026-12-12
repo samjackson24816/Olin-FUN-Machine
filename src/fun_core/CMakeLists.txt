@@ -27,6 +27,7 @@ add_executable(brain
   src/scenes/lil_jokes_scene.cpp
   src/scenes/loop_scene.cpp
   src/scenes/press_button_scene.cpp
+  src/scenes/reboot_scene.cpp
   src/scenes/sliders_chord_scene.cpp
   src/scenes/sliders_scene.cpp
   src/scenes/startup_scene.cpp

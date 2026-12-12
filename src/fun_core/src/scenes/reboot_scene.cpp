@@ -1,0 +1,48 @@
+#include "fun_core/scenes/reboot_scene.hpp"
+
+#include "rclcpp/logging.hpp"
+
+namespace fun_core
+{
+
+RebootScene::RebootScene(Machine & machine, const RebootConfig & config)
+: Scene(machine), cfg_(config)
+{
+}
+
+void RebootScene::enter()
+{
+  m_.stop_clip();
+  m_.button_leds_off();
+  for (int i = 0; i < lamp::COUNT; i++) {
+    m_.lamp(i, 0);
+  }
+  m_.strip(0, 0, 0);
+  m_.matrix_off();
+  m_.countdown_clear();
+  const int w = cfg_.spare_level;
+  m_.button_led(btn::SPARE, w, w, w);
+  RCLCPP_INFO(
+    m_.logger(), "Reboot: waiting. Press the spare button to start the show (\"%s\")",
+    cfg_.next_scene.c_str());
+}
+
+void RebootScene::on_button(int id, bool pressed)
+{
+  if (id != btn::SPARE || done_) {
+    return;
+  }
+  if (pressed) {
+    spare_down_ = true;  // a press that began before this scene does not count
+    return;
+  }
+  if (!spare_down_) {
+    return;
+  }
+  done_ = true;
+  RCLCPP_INFO(m_.logger(), "Reboot: spare button pressed, starting the show");
+  m_.button_led(btn::SPARE, 0, 0, 0);
+  m_.go_to(cfg_.next_scene);  // an unknown scene stops the show (Machine logs it)
+}
+
+}  // namespace fun_core

@@ -2,6 +2,10 @@
 
 # Note: as off 12/5/26 this has been modified to be more comprehensive and should be checked over by Derek
 
+# Reboot (landing pad):
+
+Every time the machine starts (Pi boot, restart, or crash), it waits here first. Everything is quiet and dark except the spare button, which glows dim white. The machine can stay here as long as needed. Pressing and releasing the spare button starts the show at Intro. At any point in the show, holding the spare button for 5 seconds flashes it red, shows "RESTART" on the matrix, then pulls the latest code, rebuilds, and comes back here.
+
 # Intro:
 
 While the machine is idle and there is no one nearby. Have all the lights off (with the exception of the big red button dimly lit) and occasionally play some voicelines: “Hello?”, “ta ta ta”, “tsk hmm hm hmm”, \*whistle\*

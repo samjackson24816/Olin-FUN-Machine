@@ -15,7 +15,14 @@
 //   action client /play_clip (PlayClip)                           clip_player
 //
 // Parameters:
-//   start_scene      (string, "intro")        the scene to start with
+//   start_scene      (string, "intro")  the scene the show starts with. The brain always begins
+//                                       in "reboot" (quiet, spare button lit); pressing the
+//                                       spare button there goes to start_scene
+//   restart_button   (int, 3)           holding this button restart_hold_sec ends the brain,
+//   restart_hold_sec (double, 5.0)      which ends the whole launch (on_exit="shutdown"). The
+//                                       fun-show service then pulls, builds and starts it again
+//                                       (scripts/show_service.sh). 0 = off
+//   reboot.spare_level (int, 40)        the spare button's glow while in "reboot"
 //   start_delay_sec  (double, 1.0)      wait for the other nodes to connect before starting
 //   num_buttons, num_sliders, num_halls, num_lamps, num_actuators: must match teensy_node
 //   button_leds      (int[], [0,2,1,3]) button_leds[i] = the button (ID) that LED i sits in;
@@ -48,6 +55,7 @@
 #include "fun_core/scenes/lil_jokes_scene.hpp"
 #include "fun_core/scenes/loop_scene.hpp"
 #include "fun_core/scenes/press_button_scene.hpp"
+#include "fun_core/scenes/reboot_scene.hpp"
 #include "fun_core/scenes/sliders_chord_scene.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
 #include "fun_core/scenes/startup_scene.hpp"
@@ -93,6 +101,8 @@ public:
     const std::string start_scene = declare_parameter<std::string>("start_scene", "intro");
     const double start_delay = declare_parameter<double>("start_delay_sec", 1.0);
     arrival_button_ = declare_parameter<int>("arrival_button", fun_core::btn::SPARE);
+    restart_button_ = declare_parameter<int>("restart_button", fun_core::btn::SPARE);
+    restart_hold_sec_ = declare_parameter<double>("restart_hold_sec", 5.0);
     declare_parameter<int>("magnet_hold_level", 102);
 
     fun_core::MachineConfig cfg;
@@ -128,7 +138,7 @@ public:
 
 
     machine_ = std::make_unique<fun_core::Machine>(*this, cfg, std::random_device{}());
-    add_scenes();
+    add_scenes(start_scene);
 
 
     // Inputs: straight into the Machine, which keeps the latest values and tells the scene.
@@ -136,8 +146,15 @@ public:
       subs_.push_back(create_subscription<ButtonEvent>(
         "/teensy/btn_" + std::to_string(i), 10,
         [this, i](const ButtonEvent & msg) {
+          if (i == restart_button_) {
+            restart_down_at_ = msg.pressed ? now_sec() : -1.0;
+          }
+          if (restarting_) {
+            return;  // the show is ending: the scene gets no more inputs
+          }
           machine_->button_input(i, msg.pressed);
-          if (i == arrival_button_ && msg.pressed) {
+          // Not in the landing pad: there the spare button only starts the show.
+          if (i == arrival_button_ && msg.pressed && machine_->scene_name() != LANDING_SCENE) {
             // The stand-in for presence detection: each press is "arrived" or "left".
             const bool here = machine_->presence() == fun_core::presence::AT_MACHINE;
             RCLCPP_INFO(
@@ -170,9 +187,15 @@ public:
       "/presence", 10, [this](const Presence & msg) {machine_->presence_input(msg.level);}));
 
     start_at_ = now_sec() + start_delay;
-    start_scene_ = start_scene;
     tick_timer_ = create_wall_timer(20ms, [this] {tick();});
-    RCLCPP_INFO(get_logger(), "Starting with scene \"%s\" in %.1f s", start_scene.c_str(), start_delay);
+    RCLCPP_INFO(
+      get_logger(), "Starting in %.1f s with scene \"%s\"; the spare button there starts \"%s\"",
+      start_delay, LANDING_SCENE, start_scene.c_str());
+    if (restart_hold_sec_ > 0.0) {
+      RCLCPP_INFO(
+        get_logger(), "Hold button %d for %.1f s to restart (pull, build, start over)",
+        restart_button_, restart_hold_sec_);
+    }
   }
 
   // HARDWARE
@@ -325,8 +348,16 @@ public:
 
 private:
   // Every written scene, by name. A new scene is added here.
-  void add_scenes()
+  void add_scenes(const std::string & start_scene)
   {
+    // The landing pad the brain always starts in. Its spare button starts the show.
+    fun_core::RebootConfig reboot;
+    reboot.spare_level = declare_parameter<int>("reboot.spare_level", reboot.spare_level);
+    reboot.next_scene = start_scene;
+    machine_->add_scene(LANDING_SCENE, [reboot](fun_core::Machine & m) {
+        return std::make_unique<fun_core::RebootScene>(m, reboot);
+      });
+
     fun_core::ReconciliationConfig rec;
     rec.lamp_level = declare_parameter<int>("reconciliation.lamp_level", rec.lamp_level);
     rec.lamp_period_ms =
@@ -526,15 +557,44 @@ private:
 
   void tick()
   {
-    if (!start_scene_.empty()) {
+    if (restarting_) {
+      if (now_sec() >= restart_at_) {
+        RCLCPP_WARN(get_logger(), "Restart: stopping the brain (the launch stops with it)");
+        rclcpp::shutdown();
+      }
+      return;
+    }
+    if (restart_hold_sec_ > 0.0 && restart_down_at_ >= 0.0 &&
+      now_sec() - restart_down_at_ >= restart_hold_sec_)
+    {
+      begin_restart();
+      return;
+    }
+    if (!started_) {
       if (now_sec() < start_at_) {
         return;
       }
       request_snapshot();  // the scenes start with every input known
-      machine_->go_to(start_scene_);
-      start_scene_.clear();
+      machine_->go_to(LANDING_SCENE);
+      started_ = true;
     }
     machine_->tick();
+  }
+
+  // The restart button was held long enough. Show it (the button flashes red, the matrix says
+  // so), make the machine safe and quiet, then stop the brain a moment later.
+  void begin_restart()
+  {
+    RCLCPP_WARN(
+      get_logger(), "Restart: button %d held %.1f s, restarting the show",
+      restart_button_, restart_hold_sec_);
+    restarting_ = true;
+    restart_at_ = now_sec() + 1.5;  // long enough to see the red flash
+    machine_->stop_motion();
+    machine_->stop_clip();
+    machine_->button_leds_off();
+    machine_->button_led(restart_button_, 255, 0, 0);
+    machine_->matrix_text_fit("RESTART");
   }
 
   bool valid(int id, size_t count, const char * what)
@@ -557,9 +617,15 @@ private:
   }
 
   std::unique_ptr<fun_core::Machine> machine_;
-  std::string start_scene_;
+  static constexpr const char * LANDING_SCENE = "reboot";
+  bool started_ = false;
   int arrival_button_ = -1;
   double start_at_ = 0.0;
+  int restart_button_ = -1;
+  double restart_hold_sec_ = 0.0;
+  double restart_down_at_ = -1.0;  // when the restart button went down; -1 = it is up
+  bool restarting_ = false;
+  double restart_at_ = 0.0;
 
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subs_;
   std::vector<rclcpp::Publisher<LedCommand>::SharedPtr> led_pubs_;

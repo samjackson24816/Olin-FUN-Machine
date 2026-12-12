@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# The show, as a service (scripts/service/fun-show.service). Each run: pull, build, then run
+# the show on the real hardware. The brain always starts in the quiet "reboot" scene; the spare
+# button starts the show from there. When the show stops for any reason (holding the spare
+# button 5 s, a crash, a reboot) systemd runs this again, so it pulls, builds and starts over.
+#
+# Teensy firmware is NOT uploaded here (that needs 12 V off): use pixi run upload-teensy.
+# Logs: pixi run show-logs   (journalctl --user -u fun-show -f)
+
+# Wrapped in main so bash reads the whole file before running it: the pull may rewrite it.
+main() {
+  set -uo pipefail
+  cd "$(dirname "$0")/.." || exit 1
+  export PATH="$HOME/.local/bin:$HOME/.pixi/bin:$PATH"
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+  # mpv needs the desktop (Wayland) for the videos. At boot it comes up after this service.
+  local waited=0
+  until [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; do
+    [ $((waited % 15)) = 0 ] && log "waiting for the desktop (Wayland) to start"
+    sleep 1
+    waited=$((waited + 1))
+  done
+  # Just booted: give the desktop and the sound system a moment to settle.
+  local up
+  up="$(cut -d. -f1 /proc/uptime)"
+  if [ "$up" -lt 90 ]; then
+    log "just booted, waiting $((90 - up)) s for the desktop and sound to settle"
+    sleep $((90 - up))
+  fi
+
+  scripts/pull_and_build.sh --show || log "build failed: running the last build instead"
+  if [ ! -f install/setup.bash ]; then
+    log "nothing is built, trying again"
+    sleep 10
+    exit 1
+  fi
+
+  local port=""
+  waited=0
+  while true; do
+    for p in /dev/serial/by-id/usb-Teensyduino_*; do
+      [ -e "$p" ] && port="$p" && break
+    done
+    if [ -n "$port" ] && ! fuser -s "$port" 2>/dev/null; then
+      break
+    fi
+    if [ $((waited % 30)) = 0 ]; then
+      if [ -z "$port" ]; then
+        log "no Teensy found, waiting (check the USB cable)"
+      else
+        log "the Teensy port is in use by another program, waiting:"
+        fuser -v "$port" 2>&1 || true
+      fi
+    fi
+    port=""
+    sleep 1
+    waited=$((waited + 1))
+  done
+
+  log "starting the show $(git rev-parse --short HEAD) on $port (hold spare 5 s to restart)"
+  exec scripts/run_show.sh "$port"
+}
+
+log() { echo "[$(date "+%F %T")] $*"; }
+
+main "$@"

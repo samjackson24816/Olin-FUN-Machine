@@ -35,6 +35,12 @@ find_port() {
   [ -e "${ports[0]}" ] && echo "${ports[0]}"
 }
 
+# The show service (pixi run install-services) would fight this over the Teensy: stop it.
+if systemctl --user is-active --quiet fun-show 2>/dev/null; then
+  echo "== Stopping the fun-show service (start it again with: pixi run show-start)"
+  systemctl --user stop fun-show
+fi
+
 PORT="$(find_port)" || die "No Teensy found. Check the USB cable."
 if fuser -s "$PORT"; then
   die "Teensy port is in use. Close other programs using it."

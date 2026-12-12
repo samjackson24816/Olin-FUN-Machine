@@ -1,0 +1,16 @@
+# Installed by scripts/service/install.sh (pixi run install-services), which fills in REPO.
+[Unit]
+Description=Olin FUN Machine show: pull, build, run (hold the spare button 5 s to restart)
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=REPO/scripts/show_service.sh
+Restart=always
+RestartSec=2
+# ros2 launch shuts its nodes down cleanly on Ctrl+C (SIGINT).
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

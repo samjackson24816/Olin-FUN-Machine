@@ -5,7 +5,8 @@
 <launch>
   <arg name="use_sim" default="true" description="true = no Teensy, fake its lines on /teensy/sim_line"/>
   <arg name="port" default="/dev/ttyACM0" description="Teensy serial port"/>
-  <arg name="start_scene" default="intro" description="first scene. Written so far: intro, press_button, startup, big_problem, aughhh, dollar_eater, armed_button, sliders, sliders_chord, slider_demo, reconciliation, lil_jokes, loop"/>
+  <arg name="start_scene" default="intro" description="the scene the show starts with. The brain always waits first in the quiet reboot scene (spare button lit); pressing the spare button there starts this scene. Written so far: intro, press_button, startup, big_problem, aughhh, dollar_eater, armed_button, sliders, sliders_chord, slider_demo, reconciliation, lil_jokes, loop"/>
+  <arg name="restart_hold_sec" default="5.0" description="hold the spare button this long to restart: the brain stops and the whole launch with it. Under the fun-show service (scripts/show_service.sh) it then pulls, builds and starts again. 0 = off"/>
   <arg name="startup_next_scene" default="big_problem" description="scene after the Startup Sequence. Set it to slider_demo to demo without the scenes in between"/>
   <arg name="dollar_eater_next_scene" default="armed_button" description="scene after Dollar Eater (both answers)"/>
   <arg name="armed_button_next_scene" default="sliders_chord" description="scene after Armed Button. The Punch is not written yet, so the show goes straight to sliders_chord (a voice per slider), which ends with 'You don't need me', the sad idle, then reconciliation. sliders is the older one-voice version; slider_demo is its short version that stops at 'Self Destruct Sequence Cancelled'"/>
@@ -87,8 +88,11 @@
     <param from="$(find-pkg-share fun_hardware)/config/camera.yaml"/>
   </node>
 
-  <node pkg="fun_core" exec="brain" name="brain" output="screen">
+  <!-- on_exit="shutdown": when the brain stops (hold-to-restart, or a crash) the whole launch
+       stops, so the fun-show service starts everything again from the top. -->
+  <node pkg="fun_core" exec="brain" name="brain" output="screen" on_exit="shutdown">
     <param name="start_scene" value="$(var start_scene)"/>
+    <param name="restart_hold_sec" value="$(var restart_hold_sec)"/>
     <param name="start_delay_sec" value="$(var start_delay_sec)"/>
     <!-- The arrival button would fight the camera over /presence: off when the camera is on -->
     <param name="arrival_button"

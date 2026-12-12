@@ -1,0 +1,12 @@
+# Installed by scripts/service/install.sh (pixi run install-services), which fills in REPO.
+[Unit]
+Description=Pull and rebuild Olin-FUN-Machine on new commits
+
+[Service]
+ExecStart=REPO/scripts/service/autobuild.sh
+Restart=always
+RestartSec=10
+Nice=5
+
+[Install]
+WantedBy=default.target

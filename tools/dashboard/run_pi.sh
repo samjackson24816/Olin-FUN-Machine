@@ -109,6 +109,10 @@ stop_old() {
   fi
 }
 
+if [ "$MODE" != attach ] && systemctl --user is-active --quiet fun-show 2>/dev/null; then
+  echo "== Stopping the fun-show service (start it again with: pixi run show-start)"
+  systemctl --user stop fun-show
+fi
 if [ "$MODE" = attach ]; then
   stop_old "$DASHBOARD_PATTERN"   # --attach keeps the robot nodes running
 else
