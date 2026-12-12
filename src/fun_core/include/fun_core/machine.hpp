@@ -101,14 +101,15 @@ public:
   void matrix_off();
 
   // GLOBAL COUNTDOWN
-  // When it reaches 0 while running, the show goes to config.fail_scene.
+  // It keeps counting past 0 into negative time. When it reaches 0 while running, the show
+  // goes to config.fail_scene (if that scene exists).
   void countdown_start(double seconds);  // also shows it on the matrix
   void countdown_halve();                // also shows it
   void countdown_show();                 // show it again (e.g. after "REJECTED")
   void countdown_stop();                 // freeze it; the matrix is not changed
   void countdown_clear();                // no countdown at all (new show)
   bool countdown_running() const {return countdown_end_ >= 0.0;}
-  double countdown_remaining();          // seconds; frozen value once stopped; 0 if none
+  double countdown_remaining();          // seconds (negative past 0); frozen value once stopped; 0 if none
 
   // MOTION
   void magnet(bool on);
@@ -158,6 +159,7 @@ private:
 
   double countdown_end_ = -1.0;     // >= 0: running, ends at this now()
   double countdown_frozen_ = 0.0;   // remaining seconds once stopped
+  bool countdown_zero_reported_ = false;  // it has passed 0 (logged, fail_scene tried)
 
 
   std::vector<std::optional<bool>> buttons_;

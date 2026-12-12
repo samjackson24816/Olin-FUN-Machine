@@ -39,10 +39,10 @@ void Machine::tick()
   }
   run_ready();
 
-  if (countdown_running() && now() >= countdown_end_) {
-    countdown_end_ = -1.0;
-    countdown_frozen_ = 0.0;
-    RCLCPP_WARN(logger(), "Countdown reached 0");
+  // The countdown keeps running past 0 (it goes negative); this happens once per countdown.
+  if (countdown_running() && !countdown_zero_reported_ && now() >= countdown_end_) {
+    countdown_zero_reported_ = true;
+    RCLCPP_WARN(logger(), "Countdown reached 0, now counting negative");
     if (has_scene(cfg_.fail_scene)) {
       go_to(cfg_.fail_scene);
     } else {
@@ -272,6 +272,7 @@ void Machine::matrix_off()
 void Machine::countdown_start(double seconds)
 {
   countdown_end_ = now() + std::max(0.0, seconds);
+  countdown_zero_reported_ = false;
   RCLCPP_INFO(logger(), "Countdown: %.0f s", seconds);
   countdown_show();
 }
@@ -282,7 +283,9 @@ void Machine::countdown_halve()
     RCLCPP_WARN(logger(), "countdown_halve: no countdown running");
     return;
   }
-  countdown_end_ = now() + countdown_remaining() / 2.0;
+  if (countdown_remaining() > 0.0) {  // past 0 there is nothing left to halve
+    countdown_end_ = now() + countdown_remaining() / 2.0;
+  }
   RCLCPP_INFO(logger(), "Countdown halved: %.0f s left", countdown_remaining());
   countdown_show();
 }
@@ -309,12 +312,13 @@ void Machine::countdown_clear()
 {
   countdown_end_ = -1.0;
   countdown_frozen_ = 0.0;
+  countdown_zero_reported_ = false;
 }
 
 double Machine::countdown_remaining()
 {
   if (countdown_running()) {
-    return std::max(0.0, countdown_end_ - now());
+    return countdown_end_ - now();  // negative once it has passed 0
   }
   return countdown_frozen_;
 }

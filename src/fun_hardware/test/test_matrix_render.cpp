@@ -103,13 +103,17 @@ TEST(Countdown, Format)
   EXPECT_EQ(countdown_text(299.0), "4:59");
   EXPECT_EQ(countdown_text(7), "0:07");
   EXPECT_EQ(countdown_text(0), "0:00");
-  EXPECT_EQ(countdown_text(-3), "0:00");
+  EXPECT_EQ(countdown_text(-0.5), "0:00");  // first second past zero
+  EXPECT_EQ(countdown_text(-1), "-0:01");
+  EXPECT_EQ(countdown_text(-3), "-0:03");
+  EXPECT_EQ(countdown_text(-75), "-1:15");
 }
 
 TEST(Countdown, FitsOnThePanelWithoutScrolling)
 {
   EXPECT_LE(text_width(countdown_text(600)), 32);
   EXPECT_LE(text_width(countdown_text(99 * 60 + 59)), 32);
+  EXPECT_LE(text_width(countdown_text(-(99 * 60 + 59))), 32);
 }
 
 TEST(Layout, ShortTextIsCentredAndStill)

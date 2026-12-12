@@ -99,7 +99,8 @@ std::string text_tail(const std::string & text, int panel_w, Font font = Font::L
 void render_tail(Frame & frame, const std::string & text, Rgb color);
 
 // The countdown as shown on the panel, e.g. "10:00", "4:59", "0:07". Partial seconds round
-// up, so a fresh 5-minute countdown shows "5:00". Zero or less shows "0:00".
+// up, so a fresh 5-minute countdown shows "5:00". Past zero it goes negative: "0:00" for the
+// first second, then "-0:01", "-0:02", ...
 std::string countdown_text(double seconds_left);
 
 // All characters a font can draw, for the tests.

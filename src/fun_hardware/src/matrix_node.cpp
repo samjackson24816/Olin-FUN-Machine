@@ -7,7 +7,7 @@
 // typing (LAYOUT_TAIL). See MatrixCommand.msg. The countdown ticks by itself: the brain sends the time
 // it ends once, and this node redraws it every frame. To halve the timer or to show it again
 // after "REJECTED", the brain sends a new MODE_COUNTDOWN with the end time it wants.
-// When the countdown reaches zero it stays at "0:00".
+// When the countdown reaches zero it keeps going into negative time ("-0:01", ...).
 //
 // Parameters:
 //   use_sim           (bool, true)        true: print the panel in the log instead of lighting it

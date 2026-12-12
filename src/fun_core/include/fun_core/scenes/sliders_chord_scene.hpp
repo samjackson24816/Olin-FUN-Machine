@@ -12,6 +12,7 @@
 //   - All three on target: once no slider has moved for `chorus_delay_sec`, all three sing
 //     "yeees" together for `chorus_sec`, then the ending plays (ding, lines, next scene).
 //     Moving a slider during the chorus stops it; it comes back after the delay if still solved.
+//     Both default to 0: the ending plays the moment all three land on target.
 
 #include <string>
 #include <vector>
@@ -34,8 +35,8 @@ struct SlidersChordConfig
   double focus_others = 0.10;     // the sliders not being moved, relative to the one that is
   double active_sec = 0.7;        // a slider counts as "being moved" this long after it moves
   bool join_on_touch = true;      // each voice starts silent until its slider is first moved
-  double chorus_delay_sec = 0.25; // all on target and untouched this long -> the chorus
-  double chorus_sec = 3.0;        // how long the chorus sings before the ending
+  double chorus_delay_sec = 0.0;  // all on target and untouched this long -> the chorus (0 = at once)
+  double chorus_sec = 0.0;        // how long the chorus sings before the ending (0 = no chorus)
   double volume = 1.0;            // overall level of the six loops (0..1)
   bool short_ending = false;      // stop after "Self Destruct Sequence Cancelled" (no return line)
   std::string next_scene = "reconciliation";

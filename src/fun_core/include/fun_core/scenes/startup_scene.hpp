@@ -3,7 +3,8 @@
 //   1. The big red button was pressed: its light goes off. A loud alarm plays, every light in
 //      the machine flashes, a few marbles are released (solenoid).
 //   2. The LED matrix turns on with a bright red countdown of 10 minutes. If it
-//      reaches 0 the show goes to "fail" (the Machine does that).
+//      reaches 0 it keeps counting into negative time, and the show goes to "fail" if that
+//      scene exists (the Machine does that).
 //   3. After a few seconds the alarm and the flashing stop; the machine's lights stay on (the
 //      button's light does not).
 //   4. A "thank you" voice line and video plays, then the next scene ("big_problem").

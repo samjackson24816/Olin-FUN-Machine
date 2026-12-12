@@ -546,9 +546,9 @@ function matrixPixels() {
   const px = new Uint8Array(COLS * ROWS);
   if (!fonts || matrix.mode === 0) return px;
   const elapsed = serverNow() - matrix.shownAt;
-  if (matrix.mode === 1) {   // countdown: m:ss, rounded up; stays at 0:00
-    const left = matrix.end - serverNow(), total = left > 0 ? Math.ceil(left) : 0;
-    renderText(px, `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`, 0);
+  if (matrix.mode === 1) {   // countdown: m:ss, rounded up; goes negative past 0 (-0:01, ...)
+    const total = Math.ceil(matrix.end - serverNow()) || 0, mag = Math.abs(total);
+    renderText(px, `${total < 0 ? '-' : ''}${Math.floor(mag / 60)}:${String(mag % 60).padStart(2, '0')}`, 0);
   } else if (matrix.layout === 1 && matrix.block) {   // FIT: all at once
     const b = matrix.block, lineH = fontHeight(b.font) * b.scaleY;
     let y = (ROWS - b.h) >> 1;

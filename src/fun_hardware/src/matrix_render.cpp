@@ -400,9 +400,11 @@ void render_tail(Frame & frame, const std::string & text, Rgb color)
 
 std::string countdown_text(double seconds_left)
 {
-  const long total = seconds_left > 0 ? static_cast<long>(std::ceil(seconds_left)) : 0;
+  // Rounds up, so "0:00" shows for the first second past zero, then "-0:01", "-0:02", ...
+  const long total = static_cast<long>(std::ceil(seconds_left));
+  const long mag = total < 0 ? -total : total;
   char buf[32];
-  std::snprintf(buf, sizeof(buf), "%ld:%02ld", total / 60, total % 60);
+  std::snprintf(buf, sizeof(buf), "%s%ld:%02ld", total < 0 ? "-" : "", mag / 60, mag % 60);
   return buf;
 }
 
