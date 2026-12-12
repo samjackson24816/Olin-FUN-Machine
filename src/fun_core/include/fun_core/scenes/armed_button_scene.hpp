@@ -37,7 +37,7 @@ namespace fun_core
 
 struct ArmedButtonConfig
 {
-  int hand_speed = 150;          // 1..255, forward (extend). The mash bursts use it too
+  int hand_speed = 113;          // 1..255, forward (extend). The mash bursts use it too
   int run1_ms = 2840;            // press 1: ~0.2 s before "ah here we go" ends (3.04 s clip)
   int run2_ms = 2200;            // press 2: "AGAIN!" starts 2.2 s into back_on_track_AGAIN.mp4
   int run3_ms = 500;             // press 3 (no line): how long the hand moves

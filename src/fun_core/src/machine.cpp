@@ -290,6 +290,16 @@ void Machine::countdown_halve()
   countdown_show();
 }
 
+void Machine::countdown_set(double seconds)
+{
+  if (!countdown_running()) {
+    RCLCPP_WARN(logger(), "countdown_set: no countdown running");
+    return;
+  }
+  countdown_end_ = now() + seconds;
+  countdown_show();
+}
+
 void Machine::countdown_show()
 {
   if (!countdown_running()) {

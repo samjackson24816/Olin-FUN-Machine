@@ -1,7 +1,9 @@
 #pragma once
 // FROM THE SCRIPT (A Big Problem)
 //   1. "Now I don't mean to alarm you but the button may have started a self destruct sequence".
-//   2. "Uh let me try fixing it", and the timer is halved.
+//   2. "Uh let me try fixing it". Then, while an idle "fixing" animation plays over a fast
+//      clock ticking, the timer speeds up and drops to 5:00 in about 2.5 seconds. A buzzer
+//      sounds when it gets there.
 //   3. "AH! Uhh try pulling that small lever on the left!"
 //   4. While the person hesitates, a looping idle animation plays, and now and then one of the
 //      idle lines ("ahem! Timer, lever!", "You ever use a Bop It?").
@@ -25,6 +27,10 @@ struct BigProblemConfig
   double nudge_min_sec = 2.5;      // an idle line comes this long after the last line ended...
   double nudge_max_sec = 3.5;      // ...or up to this long
   double release_delay_sec = 0.3;  // lever pulled -> the next scene starts this much later
+  double drop_sec = 2.5;           // how long the timer takes to drop...
+  double drop_to_sec = 300.0;      // ...to this (5:00). Already at or below it: no drop
+  double drop_frame_sec = 0.05;    // the matrix is updated this often during the drop
+  double buzzer_sec = 2.05;        // length of the buzzer sound (it plays on the loop channel)
   std::string next_scene = "aughhh";
 };
 
@@ -35,8 +41,12 @@ public:
 
   void enter() override;
   void on_hall(int id, bool sees_magnet) override;
+  void exit() override;
 
 private:
+  Steps::Step drop_timer();  // the timer drops to drop_to_sec (fixing clip, ticking, buzzer)
+  void drop_frame();
+  void stop_drop();           // timer, ticking and buzzer off
   void start_idle();      // the looping animation, then an idle line after a pause
   void schedule_nudge();
   void play_nudge();
@@ -46,6 +56,12 @@ private:
   bool seated_ = false;    // the lever was seen in place (only then can it be pulled)
   bool pulled_ = false;    // the lever came off: the scene is ending
   int nudge_timer_ = -1;
+  int drop_timer_ = -1;
+  bool ticking_ = false;      // the fast ticking loop is on
+  bool buzzing_ = false;      // the buzzer is on
+  double drop_start_ = 0.0;   // when the drop started (Machine::now())
+  double drop_from_ = 0.0;    // time left on the countdown when it started
+  Steps::Next drop_done_;
   size_t last_nudge_ = SIZE_MAX;  // none yet
 };
 

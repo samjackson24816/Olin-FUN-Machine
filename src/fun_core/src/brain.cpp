@@ -429,6 +429,8 @@ private:
     big.nudge_max_sec = declare_parameter<double>("big_problem.nudge_max_sec", big.nudge_max_sec);
     big.release_delay_sec =
       declare_parameter<double>("big_problem.release_delay_sec", big.release_delay_sec);
+    big.drop_sec = declare_parameter<double>("big_problem.drop_sec", big.drop_sec);
+    big.drop_to_sec = declare_parameter<double>("big_problem.drop_to_sec", big.drop_to_sec);
     big.next_scene = declare_parameter<std::string>("big_problem.next_scene", big.next_scene);
 
     fun_core::AughhhConfig aughhh;

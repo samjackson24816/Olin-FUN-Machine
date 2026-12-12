@@ -105,6 +105,7 @@ public:
   // goes to config.fail_scene (if that scene exists).
   void countdown_start(double seconds);  // also shows it on the matrix
   void countdown_halve();                // also shows it
+  void countdown_set(double seconds);    // set the time left (keeps running); also shows it
   void countdown_show();                 // show it again (e.g. after "REJECTED")
   void countdown_stop();                 // freeze it; the matrix is not changed
   void countdown_clear();                // no countdown at all (new show)
