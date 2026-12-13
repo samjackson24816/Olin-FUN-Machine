@@ -4,7 +4,7 @@
 
 # Reboot (landing pad):
 
-Every time the machine starts (Pi boot, restart, or crash), it waits here first. Everything is quiet and dark except the spare button, which glows dim white. The machine can stay here as long as needed. Pressing and releasing the spare button starts the show at Intro. At any point in the show, holding the spare button for 5 seconds flashes it red, shows "RESTART" on the matrix, then pulls the latest code, rebuilds, and comes back here.
+Every time the machine starts (Pi boot, restart, or crash), it waits here first. Everything is quiet and dark except the spare button, which glows dim white. The machine can stay here as long as needed. Pressing and releasing the spare button starts the show at Intro. At any point in the show, holding the spare button for 5 seconds flashes it red, shows "RESTART" on the matrix, then pulls the latest code, rebuilds, and comes back here. While it pulls and rebuilds, the screen shows what it is doing (downloading, building, starting the show).
 
 # Intro:
 

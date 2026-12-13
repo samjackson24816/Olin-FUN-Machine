@@ -4,6 +4,9 @@
 # button starts the show from there. When the show stops for any reason (holding the spare
 # button 5 s, a crash, a reboot) systemd runs this again, so it pulls, builds and starts over.
 #
+# Until the show is up, the Pi's screen says what is happening (scripts/status_screen.sh):
+# starting up, downloading, building, waiting for the Teensy.
+#
 # Teensy firmware is NOT uploaded here (that needs 12 V off): use pixi run upload-teensy.
 # Logs: pixi run show-logs   (journalctl --user-unit fun-show -f)
 
@@ -26,12 +29,19 @@ main() {
   up="$(cut -d. -f1 /proc/uptime)"
   if [ "$up" -lt 90 ]; then
     log "just booted, waiting $((90 - up)) s for the desktop and sound to settle"
+    status "STARTING UP\\nPlease wait"
     sleep $((90 - up))
   fi
 
-  scripts/pull_and_build.sh --show || log "build failed: running the last build instead"
+  status "RESTARTING\\nChecking for new code"
+  if ! FUN_STATUS_SCREEN=1 scripts/pull_and_build.sh --show; then
+    log "build failed: running the last build instead"
+    status "BUILD FAILED\\nRunning the last good build"
+    sleep 5
+  fi
   if [ ! -f install/setup.bash ]; then
     log "nothing is built, trying again"
+    status "NOTHING BUILT\\nTrying again"
     sleep 10
     exit 1
   fi
@@ -48,9 +58,11 @@ main() {
     if [ $((waited % 30)) = 0 ]; then
       if [ -z "$port" ]; then
         log "no Teensy found, waiting (check the USB cable)"
+        status "NO TEENSY\\nCheck the USB cable"
       else
         log "the Teensy port is in use by another program, waiting:"
         fuser -v "$port" 2>&1 || true
+        status "TEENSY BUSY\\nAnother program has its port"
       fi
     fi
     port=""
@@ -59,9 +71,13 @@ main() {
   done
 
   log "starting the show $(git rev-parse --short HEAD) on $port (hold spare 5 s to restart)"
+  # The message stays until the show's own screen is up, then goes.
+  status "STARTING THE SHOW\\n$(git log -1 --format='%h  %s' | cut -c1-48)"
+  scripts/status_screen.sh stop 15
   exec scripts/run_show.sh "$port"
 }
 
 log() { echo "[$(date "+%F %T")] $*"; }
+status() { scripts/status_screen.sh show "$1"; }
 
 main "$@"

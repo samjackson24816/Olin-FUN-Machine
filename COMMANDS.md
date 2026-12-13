@@ -31,6 +31,10 @@ After `pixi run install-services`, the Pi runs the show by itself:
 - **Press and let go of the spare button** there to start the show (`intro`).
 - **Hold the spare button 5 s**, in any scene: the button flashes red, the matrix says RESTART,
   and the show stops, then pulls, builds and starts again in the reboot scene.
+- Until the show is up, the **Pi's screen says what is happening** in white text on black:
+  STARTING UP, RESTARTING, DOWNLOADING NEW CODE, BUILDING (with the commit), BUILD FAILED,
+  NO TEENSY, then STARTING THE SHOW (with the commit). If the screen is blank and the spare
+  button is not lit, the service is not running: check `pixi run show-logs`.
 - `fun-autobuild` also pulls and builds new commits every 30 s, so a restart is quick. It
   never restarts the show by itself.
 - Teensy firmware is not uploaded automatically (that needs 12 V off): `pixi run upload-teensy`.

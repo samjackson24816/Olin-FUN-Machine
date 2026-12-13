@@ -8,6 +8,9 @@
 #   --watch  build each new commit once, even if that build fails (no retry loop every 30 s)
 # Exit status: 0 = built or already up to date, 1 = the build failed.
 #
+# With FUN_STATUS_SCREEN=1 (set by show_service.sh) it also says what it is doing on the Pi's
+# screen (scripts/status_screen.sh). The background auto-builder leaves the screen alone.
+#
 # Local changes or local commits are never thrown away: the pull is skipped and the code that is
 # there is built.
 
@@ -30,6 +33,7 @@ main() {
   exec 9> "$state_dir/fun-machine-build.lock"
   if ! flock -n 9; then
     log "another pull/build is running, waiting for it"
+    status "UPDATING\\nWaiting for the background build"
     flock 9
   fi
 
@@ -44,6 +48,7 @@ main() {
   fi
 
   log "building ${head:0:7}"
+  status "BUILDING ${head:0:7}\\nThis can take a few minutes"
   echo "$head" > "$tried_file"
   if pixi run --frozen build; then
     echo "$head" > "$ok_file"
@@ -55,6 +60,10 @@ main() {
 }
 
 log() { echo "[$(date "+%F %T")] $*"; }
+status() {
+  [ "${FUN_STATUS_SCREEN:-0}" = 1 ] && scripts/status_screen.sh show "$1"
+  return 0
+}
 
 pull() {
   local branch local_sha remote_sha
@@ -77,6 +86,7 @@ pull() {
     return
   fi
   log "$branch: pulling ${local_sha:0:7} -> ${remote_sha:0:7}"
+  status "DOWNLOADING NEW CODE\\n${local_sha:0:7} -> ${remote_sha:0:7}"
   git merge --ff-only --quiet "origin/$branch" ||
     log "fast-forward failed (local changes in the way?), using the code that is here"
 }
