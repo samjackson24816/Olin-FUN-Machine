@@ -478,16 +478,17 @@ const stripDots = [];
 for (const id of ['strip-top', 'strip-bottom']) {
   for (let i = 0; i < STRIP_DOTS; i++) { const d = el('i'); $(id).append(d); stripDots.push(d); }
 }
+const CHASE_GROUP = 8;  // matches firmware/teensy/pins.h: LEDs on, then the same number off
 let strip = { mode: 0, r: 0, g: 0, b: 0 }, chaseStep = 0;
 function drawStrip() {
   const { mode, r, g, b } = strip, on = `rgb(${r},${g},${b})`, lit = !isOff(r, g, b);
   stripDots.forEach((d, i) => {
-    const show = lit && (mode === 0 || (i + chaseStep) % 4 < 2);
+    const show = lit && (mode === 0 || (i + chaseStep) % (2 * CHASE_GROUP) < CHASE_GROUP);
     d.style.background = show ? on : '';
     d.style.boxShadow = show ? `0 0 6px ${on}` : '';
   });
 }
-setInterval(() => { if (strip.mode === 1) { chaseStep = (chaseStep + 3) % 4; drawStrip(); } }, 120);
+setInterval(() => { if (strip.mode === 1) { chaseStep = (chaseStep + 2 * CHASE_GROUP - 1) % (2 * CHASE_GROUP); drawStrip(); } }, 120);
 
 // ---------- LED matrix: 32 x 16, drawn as matrix_node draws it ----------
 // A port of src/fun_hardware/src/matrix_render.cpp; the fonts come from that file (/api/matrix_font).

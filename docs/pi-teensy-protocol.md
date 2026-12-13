@@ -98,7 +98,7 @@ The wiring diagram shows about 200 strip LEDs; the real strip has 212, which is 
 | `LAMP <id> <v>` | "LAMP 0 30" | Lamp to a steady brightness, 0..255 |
 | `LAMPPULSE <id> <v> <period_ms>` | "LAMPPULSE 0 150 2000" | Lamp breathes from off to brightness `v` and back, until the next `LAMP`/`LAMPPULSE` for that ID. `period_ms` is 100..60000 |
 | `STRIP <r> <g> <b>` | "STRIP 0 255 0" | Whole strip to one colour. `STRIP 0 0 0` = off |
-| `STRIP CHASE <r> <g> <b>` | "STRIP CHASE 0 255 0" | Marquee: 2 LEDs on, 2 off, moving along the strip |
+| `STRIP CHASE <r> <g> <b>` | "STRIP CHASE 0 255 0" | Marquee: 8 LEDs on, 8 off, moving along the strip |
 | `MOTOR <id> <speed> <ms>` | "MOTOR 0 150 500" | Run the motor. `speed` -255..255 (the sign sets the direction), `ms` 0 or more, capped at 10000. Speed 0 or `ms` 0 stops it. |
 | `ACT <id> <speed> <ms>` | "ACT 0 100 200" | Same, for an actuator |
 | `MAGNET <level>` | "MAGNET 102" | Electromagnet on, with no time limit, holding at `level` (1..255, 255 = full power). `MAGNET 0` = off. See [Holding the lever](#holding-the-lever) |
