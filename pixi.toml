@@ -36,4 +36,5 @@ install-services = "scripts/service/install.sh"
 show-start = "systemctl --user start fun-show"
 show-stop = "systemctl --user stop fun-show"
 show-restart = "systemctl --user restart fun-show"
-show-logs = "journalctl --user -u fun-show -u fun-autobuild -f"
+# --user-unit, not --user: this Pi keeps no per-user journal files, so --user shows nothing.
+show-logs = "journalctl --user-unit fun-show --user-unit fun-autobuild -f"

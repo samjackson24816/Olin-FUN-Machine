@@ -5,7 +5,7 @@
 # button 5 s, a crash, a reboot) systemd runs this again, so it pulls, builds and starts over.
 #
 # Teensy firmware is NOT uploaded here (that needs 12 V off): use pixi run upload-teensy.
-# Logs: pixi run show-logs   (journalctl --user -u fun-show -f)
+# Logs: pixi run show-logs   (journalctl --user-unit fun-show -f)
 
 # Wrapped in main so bash reads the whole file before running it: the pull may rewrite it.
 main() {
