@@ -14,6 +14,8 @@ If the machine detects someone nearby, play voice lines to call out to them. May
 
 If the person approaches the machine, start the next section titled: Press the Button
 
+If the big red button is pressed during Intro (even if the camera has not seen anyone), skip Press the Button and go straight to Startup Sequence.
+
 # Press the Button:
 
 The machine still appears mostly powered off. The glowing red button should be pulsing at full brightness. The machine calls out the the person with the following voice lines:  

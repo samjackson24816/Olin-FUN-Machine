@@ -5,6 +5,8 @@
 //   2. Someone nearby: call out to them ("Hey you there!", "Person... thing... detected
 //      movement", "Help me"). The big red button pulses brighter and the lights come on faintly.
 //   3. The person comes up to the machine: next scene is "press_button".
+//   4. The big red button is pressed at any level (even if the camera sees nobody): skip
+//      "press_button" and go straight to press_scene ("startup").
 //
 // The levels come from /presence (camera_node, or the brain's arrival button without the camera).
 // Someone who is already AT_MACHINE when the scene starts (e.g. still there after the last show)
@@ -33,6 +35,7 @@ struct IntroConfig
   double call_min_sec = 3.0;        // pause between call-outs...
   double call_max_sec = 5.0;        // ...up to this long
   std::string next_scene = "press_button";
+  std::string press_scene = "startup";  // the big red button was pressed
 };
 
 class IntroScene : public Scene
@@ -41,6 +44,7 @@ public:
   IntroScene(Machine & machine, const IntroConfig & config);
 
   void enter() override;
+  void on_button(int id, bool pressed) override;
   void on_presence(int level) override;
 
 private:

@@ -404,6 +404,7 @@ private:
     intro.call_min_sec = declare_parameter<double>("intro.call_min_sec", intro.call_min_sec);
     intro.call_max_sec = declare_parameter<double>("intro.call_max_sec", intro.call_max_sec);
     intro.next_scene = declare_parameter<std::string>("intro.next_scene", intro.next_scene);
+    intro.press_scene = declare_parameter<std::string>("intro.press_scene", intro.press_scene);
 
     fun_core::SlidersChordConfig chord;
     chord.min_target_distance =

@@ -63,6 +63,17 @@ void IntroScene::enter()
   }
 }
 
+void IntroScene::on_button(int id, bool pressed)
+{
+  if (leaving_ || id != btn::BIG_RED || !pressed) {
+    return;
+  }
+  RCLCPP_INFO(m_.logger(), "Intro: the big red button was pressed");
+  leaving_ = true;
+  m_.cancel(line_timer_);
+  m_.go_to(cfg_.press_scene);  // an unknown scene stops the show (Machine logs it)
+}
+
 void IntroScene::on_presence(int level)
 {
   if (leaving_ || level == level_) {
