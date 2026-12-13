@@ -248,6 +248,7 @@ void SlidersChordScene::finish()
       play(RETURN_LINE),
   }, [this] {
       m_.matrix_text("STATUS :(", 0, 0, 255);  // blue
+      m_.strip(0, 0, 255);  // blue, like the status
       m_.play(SAD_IDLE, nullptr, true);  // keeps looping into the next scene
       m_.go_to(cfg_.next_scene);
     });

@@ -69,8 +69,17 @@ void ReconciliationScene::on_button(int id, bool pressed)
   RCLCPP_INFO(m_.logger(), "Reconciliation: start button pressed");
   m_.lamp(lamp::START, 0);
   state_ = State::INTRO;
-  entry_.clear();  // the matrix keeps "STATUS :(" until the idle animation starts (or a key)
-  steps_.run({play(START_SOUND), play(INTRO)}, [this] {intro_done();});
+  entry_.clear();  // the matrix keeps "STATUS :(" until the intro line starts (or a key)
+  steps_.run({
+      play(START_SOUND),
+      call([this] {
+        m_.strip(180, 180, 180);  // white for "Let's start over"
+        if (entry_.empty()) {
+          m_.matrix_off();  // "STATUS :(" goes away (keys typed already stay up)
+        }
+      }),
+      play(INTRO),
+    }, [this] {intro_done();});
 }
 
 void ReconciliationScene::intro_done()
