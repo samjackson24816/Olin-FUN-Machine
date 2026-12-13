@@ -107,12 +107,19 @@ void PunchScene::retract()
 
 void PunchScene::maybe_leave()
 {
-  if (lines_done_ && !retracting_) {
-    if (lever_out_) {
-      RCLCPP_WARN(m_.logger(), "The Punch: the lever is not back in place, the punch stays out");
-    }
-    m_.go_to(cfg_.next_scene);
+  if (!lines_done_ || retracting_) {
+    return;
   }
+  if (lever_out_) {
+    // The lever must be back in place (and the punch back in) before the next scene.
+    if (!waiting_for_lever_) {
+      waiting_for_lever_ = true;
+      RCLCPP_INFO(m_.logger(), "The Punch: waiting for the lever to be put back");
+      m_.play(IDLE, nullptr, true);
+    }
+    return;
+  }
+  m_.go_to(cfg_.next_scene);
 }
 
 void PunchScene::pulled()

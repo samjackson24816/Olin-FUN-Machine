@@ -16,9 +16,9 @@
 // moment, it counts straight away.
 //
 // The punch actuator goes back (back_speed for back_ms) only once the lever is back in place
-// after a pull (its hall sensor sees the magnet again). If that happens in this scene, the
-// next scene waits for the retract to finish (a scene change stops the actuators). If the
-// lever is not back by the end of the last line, the show goes on without retracting.
+// after a pull (its hall sensor sees the magnet again). The next scene only starts once the
+// lever is back in place and the retract is over (a scene change stops the actuators). Until
+// then, after the last line, the idle animation loops; it waits as long as it takes.
 //
 // To calibrate on the machine: punch_delay_sec, release_speed, release_ms, back_speed, back_ms.
 
@@ -72,6 +72,7 @@ private:
   bool retracting_ = false;  // the punch actuator is going back
   int punch_timer_ = -1;     // punch_delay_sec after the pull: the punch goes forward
   bool lines_done_ = false;  // the last line is over
+  bool waiting_for_lever_ = false;  // the lines are over, the lever is still out
   int ramble_timer_ = -1;
   size_t last_ramble_ = SIZE_MAX;  // none yet
 };
