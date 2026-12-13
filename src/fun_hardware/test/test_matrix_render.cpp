@@ -12,6 +12,7 @@ using fun_hardware::countdown_text;
 using fun_hardware::fit_text;
 using fun_hardware::Font;
 using fun_hardware::Frame;
+using fun_hardware::render_bars;
 using fun_hardware::render_block;
 using fun_hardware::render_tail;
 using fun_hardware::text_tail;
@@ -263,4 +264,27 @@ TEST(Frame, IgnoresPixelsOutside)
   EXPECT_EQ(lit_pixels(f), 0);
   f.set(3, 1, kRed);
   EXPECT_EQ(f.get(3, 1), kRed);
+}
+
+TEST(RenderBars, LeftRightBothNone)
+{
+  Frame f(32, 16);
+  render_bars(f, true, false, kRed);
+  EXPECT_EQ(lit_pixels(f), fun_hardware::BAR_WIDTH * 16);
+  EXPECT_EQ(f.get(0, 0), kRed);
+  EXPECT_EQ(f.get(fun_hardware::BAR_WIDTH - 1, 15), kRed);
+  EXPECT_EQ(f.get(fun_hardware::BAR_WIDTH, 0), Rgb{});
+  EXPECT_EQ(f.get(31, 0), Rgb{});
+
+  render_bars(f, false, true, kRed);
+  EXPECT_EQ(lit_pixels(f), fun_hardware::BAR_WIDTH * 16);
+  EXPECT_EQ(f.get(31, 15), kRed);
+  EXPECT_EQ(f.get(32 - fun_hardware::BAR_WIDTH, 0), kRed);
+  EXPECT_EQ(f.get(0, 0), Rgb{});
+
+  render_bars(f, true, true, kRed);
+  EXPECT_EQ(lit_pixels(f), 2 * fun_hardware::BAR_WIDTH * 16);
+
+  render_bars(f, false, false, kRed);
+  EXPECT_EQ(lit_pixels(f), 0);
 }

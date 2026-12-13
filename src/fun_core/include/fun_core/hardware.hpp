@@ -39,6 +39,7 @@ public:
   // r g b = 0 0 0: matrix_node's default colour.
   virtual void matrix_text(const std::string & text, int r, int g, int b, MatrixLayout layout) = 0;
   virtual void matrix_countdown(double seconds_left, int r, int g, int b) = 0;
+  virtual void matrix_bars(bool left, bool right, int r, int g, int b) = 0;  // full-height edge bars
   virtual void matrix_off() = 0;
 
   virtual void magnet(bool on) = 0;

@@ -98,6 +98,11 @@ std::string text_tail(const std::string & text, int panel_w, Font font = Font::L
 // Each character typed pushes the older ones to the left; the oldest drop off the edge.
 void render_tail(Frame & frame, const std::string & text, Rgb color);
 
+// Clears the frame and draws full-height bars, BAR_WIDTH pixels wide, at the left and/or
+// right edge (MODE_BARS).
+constexpr int BAR_WIDTH = 3;
+void render_bars(Frame & frame, bool left, bool right, Rgb color);
+
 // The countdown as shown on the panel, e.g. "10:00", "4:59", "0:07". Partial seconds round
 // up, so a fresh 5-minute countdown shows "5:00". Past zero it goes negative: "0:00" for the
 // first second, then "-0:01", "-0:02", ...

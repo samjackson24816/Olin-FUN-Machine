@@ -543,8 +543,16 @@ function fitText(text) {   // biggest first: glyphs 14, 10, 7 and 5 pixels tall
   }
   return null;
 }
+const BAR_WIDTH = 3;
 function matrixPixels() {
   const px = new Uint8Array(COLS * ROWS);
+  if (matrix.mode === 3) {   // bars: full height at the left and/or right edge (BAR_WIDTH in matrix_render.hpp)
+    for (let y = 0; y < ROWS; y++) for (let i = 0; i < BAR_WIDTH; i++) {
+      if (matrix.barLeft) px[y * COLS + i] = 1;
+      if (matrix.barRight) px[y * COLS + COLS - 1 - i] = 1;
+    }
+    return px;
+  }
   if (!fonts || matrix.mode === 0) return px;
   const elapsed = serverNow() - matrix.shownAt;
   if (matrix.mode === 1) {   // countdown: m:ss, rounded up; goes negative past 0 (-0:01, ...)
@@ -574,9 +582,16 @@ function drawMatrix() {
 }
 function setMatrix(m, time) {
   matrix = { mode: m.mode, layout: m.layout, text: m.text, r: m.r, g: m.g, b: m.b, shownAt: time,
+             barLeft: m.bar_left, barRight: m.bar_right,
              end: m.countdown_end ? m.countdown_end.sec + m.countdown_end.nanosec / 1e9 : 0 };
   if (m.mode === 2 && m.layout === 1 && fonts) matrix.block = fitText(m.text);   // too long even then: it scrolls
-  $('matrix-note').textContent = m.mode === 0 ? 'off' : m.mode === 1 ? 'countdown' : `text: "${m.text}"`;
+  $('matrix-note').textContent = matrixLabel(m);
+}
+function matrixLabel(m) {
+  if (m.mode === 0) return 'off';
+  if (m.mode === 1) return 'countdown';
+  if (m.mode === 3) return `bars: left ${m.bar_left ? 'on' : 'off'}, right ${m.bar_right ? 'on' : 'off'}`;
+  return `text: "${m.text}"`;
 }
 
 // ---------- screen and speaker: with --sim this page plays the clips for the brain ----------
@@ -712,7 +727,7 @@ function onMsg({ topic, data, time, replay }) {
     say(`LED strip ${lit ? (data.mode === 1 ? 'chase ' : '') + swatch(data.r, data.g, data.b) : 'off'}`);
   } else if (topic === '/matrix/command') {
     setMatrix(data, time);
-    say(`Matrix: ${data.mode === 0 ? 'off' : data.mode === 1 ? 'countdown' : '"' + esc(data.text) + '"'}`);
+    say(`Matrix: ${data.mode === 2 ? '"' + esc(data.text) + '"' : matrixLabel(data)}`);
   } else if ((m = topic.match(/^\/teensy\/act_(\d)$/))) {
     runAct(+m[1], data.speed, data.duration_ms, time);
     const name = ACTS[+m[1]];

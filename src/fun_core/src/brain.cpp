@@ -319,6 +319,18 @@ public:
     matrix_pub_->publish(msg);
   }
 
+  void matrix_bars(bool left, bool right, int r, int g, int b) override
+  {
+    MatrixCommand msg;
+    msg.mode = MatrixCommand::MODE_BARS;
+    msg.bar_left = left;
+    msg.bar_right = right;
+    msg.r = byte(r);
+    msg.g = byte(g);
+    msg.b = byte(b);
+    matrix_pub_->publish(msg);
+  }
+
   void matrix_off() override
   {
     MatrixCommand msg;

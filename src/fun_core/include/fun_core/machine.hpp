@@ -105,6 +105,8 @@ public:
   void matrix_text(const std::string & text, int r = 0, int g = 0, int b = 0);  // 0 0 0 = red
   void matrix_text_fit(const std::string & text, int r = 0, int g = 0, int b = 0);
   void matrix_text_typing(const std::string & text, int r = 0, int g = 0, int b = 0);
+  // Full-height bars at the left and/or right edge of the matrix (nothing else shown).
+  void matrix_bars(bool left, bool right, int r = 255, int g = 255, int b = 255);
   void matrix_off();
 
   // GLOBAL COUNTDOWN

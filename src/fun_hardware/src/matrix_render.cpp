@@ -418,4 +418,19 @@ std::string font_characters(Font font)
   return chars;
 }
 
+void render_bars(Frame & frame, bool left, bool right, Rgb color)
+{
+  frame.clear();
+  for (int y = 0; y < frame.height(); y++) {
+    for (int i = 0; i < BAR_WIDTH; i++) {
+      if (left) {
+        frame.set(i, y, color);
+      }
+      if (right) {
+        frame.set(frame.width() - 1 - i, y, color);
+      }
+    }
+  }
+}
+
 }  // namespace fun_hardware

@@ -285,6 +285,13 @@ void Machine::matrix_text_typing(const std::string & text, int r, int g, int b)
   hw_.matrix_text(text, r, g, b, MatrixLayout::TAIL);
 }
 
+void Machine::matrix_bars(bool left, bool right, int r, int g, int b)
+{
+  RCLCPP_INFO(logger(), "LED matrix bars: left %s, right %s", left ? "on" : "off",
+    right ? "on" : "off");
+  hw_.matrix_bars(left, right, r, g, b);
+}
+
 void Machine::matrix_off()
 {
   hw_.matrix_off();
