@@ -195,6 +195,20 @@ clip_player:
         - armed_button/button_sfx/button_sound_18.mp3
         - armed_button/button_sfx/button_sound_19.mp3
 
+      # --- The Punch ---
+      pu_lever_on_right:  # "My gut is saying the big lever on the right is our ticket out..."
+        - the_punch/I_think_lever_on_right_1.mp4
+        - the_punch/I_think_lever_on_right_2.mp4
+      pu_idle: the_punch/idle_waiting_lever.mp4     # loops
+      pu_ramble_short: the_punch/lever_ramble_short.mp4  # "...emergency shut off... big lever"
+      pu_ramble_long: the_punch/lever_ramble_long.mp4
+      pu_did_it_get_you:  # "HAH! Did it get you? Really?"
+        - the_punch/HA_did_it_get_you_1.mp4
+        - the_punch/HA_did_it_get_you_2.mp4
+      pu_doesnt_matter:  # "Actually doesn't really matter"
+        - the_punch/actually_it_sdoesnt_matter_1.mp4
+        - the_punch/actually_it_sdoesnt_matter_2.mp4
+
       # --- Lil' Jokes ---
       lj_bonus_content:  # "We made strides... bonus content" (he walks off screen)
         - lil_jokes/we_made_strides_bonus_content_1.mp4

@@ -33,7 +33,7 @@
 //   magnet_hold_level (int, 102)        magnet hold level when a scene turns it on, 1..255.
 //                                       Read each time, so `ros2 param set` takes effect at the
 //                                       next magnet on
-//   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, armed_button.*, sliders.*,
+//   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, armed_button.*, punch.*, sliders.*,
 //   sliders_chord.*, reconciliation.*, lil_jokes.*: see the scene Config structs
 
 #include <algorithm>
@@ -55,6 +55,7 @@
 #include "fun_core/scenes/lil_jokes_scene.hpp"
 #include "fun_core/scenes/loop_scene.hpp"
 #include "fun_core/scenes/press_button_scene.hpp"
+#include "fun_core/scenes/punch_scene.hpp"
 #include "fun_core/scenes/reboot_scene.hpp"
 #include "fun_core/scenes/sliders_chord_scene.hpp"
 #include "fun_core/scenes/sliders_scene.hpp"
@@ -527,6 +528,15 @@ private:
       declare_parameter<double>("armed_button.marble_gap_sec", armed.marble_gap_sec);
     armed.next_scene = declare_parameter<std::string>("armed_button.next_scene", armed.next_scene);
 
+    fun_core::PunchConfig punch;
+    punch.release_speed = declare_parameter<int>("punch.release_speed", punch.release_speed);
+    punch.release_ms = declare_parameter<int>("punch.release_ms", punch.release_ms);
+    punch.idle_min_sec = declare_parameter<double>("punch.idle_min_sec", punch.idle_min_sec);
+    punch.idle_max_sec = declare_parameter<double>("punch.idle_max_sec", punch.idle_max_sec);
+    punch.buttons_sec = declare_parameter<double>("punch.buttons_sec", punch.buttons_sec);
+    punch.give_up_sec = declare_parameter<double>("punch.give_up_sec", punch.give_up_sec);
+    punch.next_scene = declare_parameter<std::string>("punch.next_scene", punch.next_scene);
+
     machine_->add_scene("intro", [intro](fun_core::Machine & m) {
         return std::make_unique<fun_core::IntroScene>(m, intro);
       });
@@ -547,6 +557,9 @@ private:
       });
     machine_->add_scene("armed_button", [armed](fun_core::Machine & m) {
         return std::make_unique<fun_core::ArmedButtonScene>(m, armed);
+      });
+    machine_->add_scene("punch", [punch](fun_core::Machine & m) {
+        return std::make_unique<fun_core::PunchScene>(m, punch);
       });
     machine_->add_scene("sliders", [sliders](fun_core::Machine & m) {
         return std::make_unique<fun_core::SlidersScene>(m, sliders);

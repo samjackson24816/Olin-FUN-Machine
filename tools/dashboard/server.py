@@ -91,6 +91,7 @@ SHOW_ORDER = [
     ('AUGHHH', ('ah_',)),
     ('Dollar Eater', ('de_',)),
     ('Armed Button', ('ab_',)),
+    ('The Punch', ('pu_',)),
     ('Sliders', ('sliders_', 'sfx_')),
 ]
 IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.bmp', '.webp')
