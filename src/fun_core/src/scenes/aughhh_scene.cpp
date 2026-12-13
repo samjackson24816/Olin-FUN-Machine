@@ -29,9 +29,8 @@ AughhhScene::AughhhScene(Machine & machine, const AughhhConfig & config)
 
 void AughhhScene::enter()
 {
-  // Not right away: the lever needs time to fall clear, or the magnet grabs it back.
+  // The magnet stays off until the hall sensor sees the lever back in place (on_hall).
   magnet_on_ = false;
-  m_.after(cfg_.magnet_delay_sec, [this] {magnet_on();});
   lever_away_ = !m_.hall(hall::DROP_LEVER).value_or(true);
 
   steps_.run({play(PUT_BACK)}, [this] {start_idle();});
@@ -54,10 +53,14 @@ void AughhhScene::on_hall(int id, bool sees_magnet)
     lever_away_ = true;
     return;
   }
-  if (!lever_away_ || finished_) {
+  if (!lever_away_) {
+    return;  // still the moment right after it let go
+  }
+  magnet_on();  // back in place: grab it and hold it
+  if (finished_) {
     return;
   }
-  RCLCPP_INFO(m_.logger(), "AUGHHH: the lever is back on");
+  RCLCPP_INFO(m_.logger(), "AUGHHH: the lever is back on, magnet on");
   finish(THANKS);
 }
 
@@ -85,13 +88,17 @@ void AughhhScene::magnet_on()
 {
   if (!magnet_on_) {
     magnet_on_ = true;
-    m_.magnet(true);  // back on, so the lever can grab it
+    m_.magnet(true);  // the firmware grabs at full power for a moment, then holds
   }
 }
 
 void AughhhScene::finish(const char * line)
 {
-  magnet_on();  // timers end with the scene, so make sure it is on before leaving
+  // Leaving: on only if the lever is in place (e.g. it never left). Otherwise it stays off;
+  // the next A Big Problem turns it on again.
+  if (m_.hall(hall::DROP_LEVER).value_or(false)) {
+    magnet_on();
+  }
   finished_ = true;
   steps_.cancel();
   m_.cancel(nudge_timer_);

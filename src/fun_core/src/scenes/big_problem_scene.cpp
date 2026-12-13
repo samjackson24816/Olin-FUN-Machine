@@ -19,9 +19,6 @@ const char * TRY_LEVER = "bp_try_lever";      // "AH! Uhh try pulling that small
 const char * IDLE = "bp_idle";                // looping animation while the person hesitates
 const char * IDLE_FIXING = "bp_idle_fixing";  // looping animation while the timer drops
 const char * TICKING = "bp_fast_ticking";     // looping sound while the timer drops
-// Buzzer when the timer gets to 5:00. It plays on the sound loop channel (and is stopped after
-// buzzer_sec) so it goes over the fixing animation: a clip would replace it and blank the screen.
-const char * BUZZER = "bp_time_halved";
 const std::vector<const char *> NUDGES = {
   "bp_nudge_ahem",  // "ahem! Timer, lever!"
   "bp_nudge_bop",   // "You ever use a Bop It?"
@@ -61,12 +58,16 @@ void BigProblemScene::on_hall(int id, bool sees_magnet)
     return;
   }
   pulled_ = true;
-  RCLCPP_INFO(m_.logger(), "A Big Problem: the lever is being pulled, magnet off");
+  RCLCPP_INFO(m_.logger(), "A Big Problem: the lever is being pulled, magnet off in %.1f s",
+    cfg_.magnet_off_delay_sec);
   steps_.cancel();
   stop_drop();
   m_.cancel(nudge_timer_);
-  m_.magnet(false);  // the lever falls off
-  m_.after(cfg_.release_delay_sec, [this] {m_.go_to(cfg_.next_scene);});
+  m_.after(cfg_.magnet_off_delay_sec, [this] {
+      RCLCPP_INFO(m_.logger(), "A Big Problem: magnet off");
+      m_.magnet(false);  // the lever falls off
+      m_.after(cfg_.release_delay_sec, [this] {m_.go_to(cfg_.next_scene);});
+    });
 }
 
 void BigProblemScene::exit()
@@ -104,18 +105,12 @@ void BigProblemScene::drop_frame()
     drop_timer_ = m_.after(cfg_.drop_frame_sec, [this] {drop_frame();});
     return;
   }
-  RCLCPP_INFO(m_.logger(), "A Big Problem: timer at %.0f s, buzzer", m_.countdown_remaining());
-  m_.sound_loop(TICKING, 0.0f);
-  ticking_ = false;
-  m_.sound_loop(BUZZER, 1.0f);
-  buzzing_ = true;
-  drop_timer_ = m_.after(cfg_.buzzer_sec, [this] {
-        drop_timer_ = -1;
-        stop_drop();
-        auto next = std::move(drop_done_);
-        drop_done_ = nullptr;
-        next();  // the fixing animation stays up until the next line replaces it
-      });
+  RCLCPP_INFO(m_.logger(), "A Big Problem: timer at %.0f s", m_.countdown_remaining());
+  drop_timer_ = -1;
+  stop_drop();
+  auto next = std::move(drop_done_);
+  drop_done_ = nullptr;
+  next();  // the fixing animation stays up until the next line replaces it
 }
 
 void BigProblemScene::stop_drop()
@@ -126,16 +121,14 @@ void BigProblemScene::stop_drop()
     m_.sound_loop(TICKING, 0.0f);
     ticking_ = false;
   }
-  if (buzzing_) {
-    m_.sound_loop(BUZZER, 0.0f);
-    buzzing_ = false;
-  }
 }
 
 void BigProblemScene::start_idle()
 {
   m_.play(IDLE, nullptr, true);
-  schedule_nudge();
+  if (!pulled_) {  // no more idle lines while waiting for the magnet to let go
+    schedule_nudge();
+  }
 }
 
 void BigProblemScene::schedule_nudge()

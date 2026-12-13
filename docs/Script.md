@@ -43,12 +43,12 @@ Play the following voice line and video: “AH\! Uhh try pulling that small leve
 
 If the person hesitates, play the following idle voicelines: “lever\! On your left\!”, “You ever use a Bop It?”, “ahem\! Timer, lever\!”
 
-As soon as the person starts pulling the lever, release the electromagnet holding it on causing the lever to fall off. Play the next sequence: AUGHHH
+When the person starts pulling the lever, wait 2.5 seconds, then release the electromagnet holding it on causing the lever to fall off. Play the next sequence: AUGHHH
 
 # AUGHHH:
 
 Play the voiceline and video: “AUGHHH Put it back\! Put it back\! Put it back\!”   
-Turn the electromagnet back on.
+Keep the electromagnet off. Turn it back on only when the hall sensor detects the lever back in place (then the firmware grabs it and holds it).
 
 If the person hesitates in putting the lever back on cycle through the following voice lines and videos: “Ah why’d you do that?\!”, “put it back on”
 

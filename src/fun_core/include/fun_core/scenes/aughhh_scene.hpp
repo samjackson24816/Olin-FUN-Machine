@@ -1,13 +1,14 @@
 #pragma once
 // FROM THE SCRIPT (AUGHHH)
-//   1. "AUGHHH Put it back! Put it back! Put it back!" The electromagnet goes back on after
-//      magnet_delay_sec, so the lever has time to fall clear (the firmware would grab it back).
+//   1. "AUGHHH Put it back! Put it back! Put it back!" The electromagnet stays off (A Big Problem
+//      turned it off), so it cannot grab the lever back while it falls.
 //   2. While the person hesitates, a looping pain animation plays, and now and then one of the
 //      lines "Ah why'd you do that?!" / "put it back on".
-//   3. The lever goes back on (its hall sensor sees the magnet again): "whew, thanks", then the
-//      next scene ("dollar_eater").
+//   3. The lever goes back on (its hall sensor sees it again): only now the electromagnet turns
+//      on (the firmware grabs it at full power, then holds), "whew, thanks", then the next
+//      scene ("dollar_eater").
 //   4. If the lever is not back after 30 or 40 seconds (random): "Forget about the lever", then
-//      the next scene.
+//      the next scene. The magnet stays off unless the hall sensor sees the lever in place.
 //
 // The lever only counts as put back after it was seen away: the sensor may still see the magnet
 // for a moment right after the lever let go in A Big Problem.
@@ -25,7 +26,6 @@ namespace fun_core
 
 struct AughhhConfig
 {
-  double magnet_delay_sec = 5.0;  // magnet back on this long after the scene starts
   double nudge_min_sec = 2.5;     // an idle line comes this long after the last line ended...
   double nudge_max_sec = 3.5;    // ...or up to this long
   double give_up_min_sec = 30.0;  // no lever by now (counted from the start of the scene)...
@@ -45,7 +45,7 @@ private:
   void start_idle();      // the looping animation, then an idle line after a pause
   void schedule_nudge();
   void play_nudge();
-  void magnet_on();      // once per scene
+  void magnet_on();      // once per scene, only with the lever in place
   void finish(const char * line);  // one last line, then the next scene
 
   AughhhConfig cfg_;

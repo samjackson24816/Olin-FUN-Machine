@@ -7,10 +7,12 @@ StartLimitIntervalSec=0
 Type=exec
 ExecStart=REPO/scripts/show_service.sh
 Restart=always
-RestartSec=2
-# ros2 launch shuts its nodes down cleanly on Ctrl+C (SIGINT).
-KillSignal=SIGINT
-TimeoutStopSec=20
+RestartSec=1
+# SIGTERM, not SIGINT: the keep-awake noise bed (an mpv that run_show.sh starts in the
+# background) ignores SIGINT, as bash makes background jobs do, so a SIGINT stop waited out the
+# whole timeout. The ROS nodes, ros2 launch and sudo all shut down cleanly on SIGTERM too.
+KillSignal=SIGTERM
+TimeoutStopSec=8
 
 [Install]
 WantedBy=default.target

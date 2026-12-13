@@ -458,6 +458,8 @@ private:
     big.line_gap_sec = declare_parameter<double>("big_problem.line_gap_sec", big.line_gap_sec);
     big.nudge_min_sec = declare_parameter<double>("big_problem.nudge_min_sec", big.nudge_min_sec);
     big.nudge_max_sec = declare_parameter<double>("big_problem.nudge_max_sec", big.nudge_max_sec);
+    big.magnet_off_delay_sec =
+      declare_parameter<double>("big_problem.magnet_off_delay_sec", big.magnet_off_delay_sec);
     big.release_delay_sec =
       declare_parameter<double>("big_problem.release_delay_sec", big.release_delay_sec);
     big.drop_sec = declare_parameter<double>("big_problem.drop_sec", big.drop_sec);
@@ -465,8 +467,6 @@ private:
     big.next_scene = declare_parameter<std::string>("big_problem.next_scene", big.next_scene);
 
     fun_core::AughhhConfig aughhh;
-    aughhh.magnet_delay_sec =
-      declare_parameter<double>("aughhh.magnet_delay_sec", aughhh.magnet_delay_sec);
     aughhh.nudge_min_sec = declare_parameter<double>("aughhh.nudge_min_sec", aughhh.nudge_min_sec);
     aughhh.nudge_max_sec = declare_parameter<double>("aughhh.nudge_max_sec", aughhh.nudge_max_sec);
     aughhh.give_up_min_sec =
