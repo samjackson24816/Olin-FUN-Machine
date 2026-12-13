@@ -114,7 +114,7 @@ clip_player:
         - aughhh/put_it_back_on_2.mp4
         - aughhh/put_it_back_on_3.mp4
         - aughhh/put_it_back_on_4.mp4
-      ah_thanks: aughhh/oh_were_saved.mp4
+      ah_thanks: aughhh/thank_goodness.mp4
       ah_forget:
         - aughhh/forget_about_the_lever_1.mp4
         - aughhh/forget_about_the_lever_2.mp4
@@ -130,7 +130,7 @@ clip_player:
       de_no_weak:
         - dollar_eater/no_weak_1.mp4
         - dollar_eater/no_weak_2.mp4
-      de_yes_saved: dollar_eater/thank_goodness_1.mp4
+      de_yes_saved: dollar_eater/thank_goodness_2.mp4
       de_put_in_slot: dollar_eater/can_you_put_dollar_into_slot.mp4
       de_idle: dollar_eater/idle_animation_dollar.mp4   # loops
       de_nudge_fives_tens:

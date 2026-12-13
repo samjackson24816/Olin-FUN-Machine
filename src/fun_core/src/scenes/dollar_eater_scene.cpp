@@ -14,7 +14,7 @@ namespace
 // Clip IDs (several takes of one ID live in config/clips.yaml)
 const char * ASK = "de_ask";                    // "Hey do you have a dollar?"
 const char * NO_WEAK = "de_no_weak";            // "No? WEAK"
-const char * YES_SAVED = "de_yes_saved";        // "Oh, thank goodness."
+const char * YES_SAVED = "de_yes_saved";        // "Oh, we're saved."
 const char * PUT_IN_SLOT = "de_put_in_slot";    // "ok can you put one crisp US dollar into the money slot"
 const char * BILL_IDLE = "de_idle";             // looping animation while waiting for the bill
 const char * PROCESSING = "sfx_processing";     // machine processing noises (loops)
