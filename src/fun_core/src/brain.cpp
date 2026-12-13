@@ -503,6 +503,8 @@ private:
       declare_parameter<double>("armed_button.chaos_after_sec", armed.chaos_after_sec);
     armed.finish_after_sec =
       declare_parameter<double>("armed_button.finish_after_sec", armed.finish_after_sec);
+    armed.backward_chance =
+      declare_parameter<double>("armed_button.backward_chance", armed.backward_chance);
     armed.finish_max_ms = declare_parameter<int>("armed_button.finish_max_ms", armed.finish_max_ms);
     armed.green_timeout_sec =
       declare_parameter<double>("armed_button.green_timeout_sec", armed.green_timeout_sec);

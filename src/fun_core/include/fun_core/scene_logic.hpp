@@ -64,19 +64,22 @@ inline size_t pick_other(size_t n, size_t last, std::mt19937 & rng)
 }
 
 // One mash press in the Armed Button scene: how long the hand moves (ms) and which way.
-// Before the chaos starts it always goes forward; after, forward or backward at random.
+// Before the chaos starts it always goes forward; after, backward with backward_chance (0..1).
 struct MashBurst
 {
   int ms;
   bool backward;
 };
 
-inline MashBurst mash_burst(int min_ms, int max_ms, bool chaos, std::mt19937 & rng)
+inline MashBurst mash_burst(
+  int min_ms, int max_ms, bool chaos, double backward_chance,
+  std::mt19937 & rng)
 {
   const int lo = std::max(0, min_ms);
   const int hi = std::max(lo, max_ms);
   const int ms = std::uniform_int_distribution<int>(lo, hi)(rng);
-  const bool backward = chaos && std::uniform_int_distribution<int>(0, 1)(rng) == 1;
+  const double p = std::clamp(backward_chance, 0.0, 1.0);
+  const bool backward = chaos && std::bernoulli_distribution(p)(rng);
   return {ms, backward};
 }
 

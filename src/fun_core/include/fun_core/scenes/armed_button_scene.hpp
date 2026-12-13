@@ -13,7 +13,8 @@
 //      now... mash that button".
 //   4. Mashing: each press turns the LED off (on again at release) and moves the hand a short
 //      random burst. chaos_after_sec after the first mash press the bursts also go backwards
-//      at random. finish_after_sec after the first mash press the mashing ends, pressing or not.
+//      (backward_chance of them). finish_after_sec after the first mash press the mashing ends,
+//      pressing or not. If the hand presses the green button while mashing, it skips to 5.
 //   5. LED off for good, the hand moves forward until the green button is pressed, then
 //      stops and goes straight back all the way in. Victory jingle, a few marbles,
 //      "...Reading comprehension tsk tsk". The next scene comes once that line is over and
@@ -44,7 +45,8 @@ struct ArmedButtonConfig
   int mash_min_ms = 80;          // each mash press moves the hand this long...
   int mash_max_ms = 200;         // ...up to this long
   double chaos_after_sec = 4.0;  // from the first mash press: the bursts go both ways
-  double finish_after_sec = 6.0; // from the first mash press: the mashing is over
+  double finish_after_sec = 12.0; // from the first mash press: the mashing is over
+  double backward_chance = 0.3;  // after the chaos starts: the share of bursts that go back
   int finish_max_ms = 10000;     // the last run, until the green button (firmware cap 10000)
   double green_timeout_sec = 0.0; // no green press by then: go on anyway. 0 = wait forever
   int retract_speed = 255;       // after the green button: back in, at this speed...
@@ -83,6 +85,8 @@ private:
   int presses_ = 0;           // blue presses counted in stages 1..3
   bool led_on_ = false;       // a blue press counts only while this is true
   bool chaos_ = false;        // the mash bursts go both ways
+  int chaos_timer_ = -1;      // chaos_after_sec from the first mash press
+  int mash_timer_ = -1;       // finish_after_sec from the first mash press
   int finish_timer_ = -1;     // green_timeout_sec ran out with no green press
   int end_parts_left_ = 0;    // the last line and the retract still going
 };

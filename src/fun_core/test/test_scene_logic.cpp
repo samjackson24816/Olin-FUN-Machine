@@ -71,7 +71,7 @@ TEST(MashBurst, InRangeAndForwardUntilTheChaos)
 {
   std::mt19937 rng(3);
   for (int n = 0; n < 200; n++) {
-    const auto b = mash_burst(80, 200, false, rng);
+    const auto b = mash_burst(80, 200, false, 1.0, rng);
     EXPECT_GE(b.ms, 80);
     EXPECT_LE(b.ms, 200);
     EXPECT_FALSE(b.backward);
@@ -83,15 +83,15 @@ TEST(MashBurst, ChaosGoesBothWays)
   std::mt19937 rng(5);
   int backward = 0;
   for (int n = 0; n < 200; n++) {
-    backward += mash_burst(80, 200, true, rng).backward ? 1 : 0;
+    backward += mash_burst(80, 200, true, 0.3, rng).backward ? 1 : 0;
   }
-  EXPECT_GT(backward, 50);   // about half
-  EXPECT_LT(backward, 150);
+  EXPECT_GT(backward, 30);   // about 60 of 200
+  EXPECT_LT(backward, 90);
 }
 
 TEST(MashBurst, SwappedLimitsStillWork)
 {
   std::mt19937 rng(9);
-  const auto b = mash_burst(200, 80, false, rng);
+  const auto b = mash_burst(200, 80, false, 0.3, rng);
   EXPECT_EQ(b.ms, 200);  // min > max: the max is raised to the min
 }

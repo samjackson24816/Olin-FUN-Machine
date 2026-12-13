@@ -56,7 +56,8 @@ void ArmedButtonScene::wait_for_press()
 void ArmedButtonScene::on_button(int id, bool pressed)
 {
   if (id == btn::GREEN) {
-    if (pressed && state_ == State::FINISHING) {
+    // Mashing can bump the green button before the time is up: that ends it too.
+    if (pressed && (state_ == State::MASHING || state_ == State::FINISHING)) {
       green_reached();
     }
     return;
@@ -113,10 +114,11 @@ void ArmedButtonScene::mash(bool pressed)
     // The first mash press starts the clock. It runs out whether they keep mashing or not.
     presses_++;
     RCLCPP_INFO(m_.logger(), "Armed Button: mashing");
-    m_.after(cfg_.chaos_after_sec, [this] {chaos_ = true;});
-    m_.after(cfg_.finish_after_sec, [this] {finish();});
+    chaos_timer_ = m_.after(cfg_.chaos_after_sec, [this] {chaos_ = true;});
+    mash_timer_ = m_.after(cfg_.finish_after_sec, [this] {finish();});
   }
-  const MashBurst burst = mash_burst(cfg_.mash_min_ms, cfg_.mash_max_ms, chaos_, m_.rng());
+  const MashBurst burst = mash_burst(
+    cfg_.mash_min_ms, cfg_.mash_max_ms, chaos_, cfg_.backward_chance, m_.rng());
   m_.actuator(actuator::HAND, burst.backward ? -cfg_.hand_speed : cfg_.hand_speed, burst.ms);
 }
 
@@ -141,7 +143,14 @@ void ArmedButtonScene::finish()
 
 void ArmedButtonScene::green_reached()
 {
+  if (state_ == State::MASHING) {
+    RCLCPP_INFO(m_.logger(), "Armed Button: the hand hit the green button while mashing");
+  }
   state_ = State::DONE;
+  led_on_ = false;
+  m_.button_led(btn::BLUE, 0, 0, 0);
+  m_.cancel(chaos_timer_);
+  m_.cancel(mash_timer_);
   m_.cancel(finish_timer_);
   RCLCPP_INFO(m_.logger(), "Armed Button: green button pressed, the hand goes back in");
   // Back in straight away. The next scene waits for this run too: a scene change stops it.
