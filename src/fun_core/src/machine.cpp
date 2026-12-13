@@ -218,6 +218,11 @@ void Machine::sound_loop(const std::string & clip_id, float volume)
   hw_.sound_loop(clip_id, std::clamp(volume, 0.0f, 1.0f));
 }
 
+void Machine::sound_effect(const std::string & clip_id)
+{
+  hw_.sound_effect(clip_id);
+}
+
 void Machine::button_led(int button, int r, int g, int b)
 {
   for (size_t i = 0; i < cfg_.button_leds.size(); i++) {

@@ -20,6 +20,7 @@ const char * YOU_KNOW = "ab_you_know";          // "you know what to do"       (
 const char * MOVING_LESS = "ab_moving_less";    // "...moving less now... mash that button" (press 3, after)
 const char * VICTORY = "sfx_victory";           // victory jingle
 const char * REREAD = "ab_reread_manual";       // "...press the green button inside... tsk tsk"
+const char * BUTTON_SFX = "ab_button_sfx";      // button noise, on every blue press (sound effect)
 
 constexpr int BLUE_R = 0;
 constexpr int BLUE_G = 0;
@@ -65,6 +66,9 @@ void ArmedButtonScene::on_button(int id, bool pressed)
   if (id != btn::BLUE) {
     return;
   }
+  if (pressed) {
+    m_.sound_effect(BUTTON_SFX);  // every press, on top of the line; cuts off the last one
+  }
   if (state_ == State::MASHING) {
     mash(pressed);
   } else if (state_ == State::WAIT_PRESS && pressed && led_on_) {
@@ -79,7 +83,6 @@ void ArmedButtonScene::start_run()
   state_ = State::MOVING;
   led_on_ = false;
   m_.button_led(btn::BLUE, 0, 0, 0);
-  // TODO: button noise (see the header)
 
   if (presses_ == 1) {
     // "Ah here we go": the Teensy stops the hand run1_ms in, just before the line ends.

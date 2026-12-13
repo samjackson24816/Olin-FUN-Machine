@@ -174,7 +174,26 @@ clip_player:
       ab_reread_manual:  # "...press the green button inside the machine... tsk tsk"
         - armed_button/rereading_the_manual_1.mp4
         - armed_button/rereading_the_manual_2.mp4
-      # sfx_button: no button noise yet
+      ab_button_sfx:  # every blue press (a sound effect, on top of the line playing)
+        - armed_button/button_sfx/button_sound.mp3
+        - armed_button/button_sfx/button_sound_2.mp3
+        - armed_button/button_sfx/button_sound_3.mp3
+        - armed_button/button_sfx/button_sound_4.mp3
+        - armed_button/button_sfx/button_sound_5.mp3
+        - armed_button/button_sfx/button_sound_6.mp3
+        - armed_button/button_sfx/button_sound_7.mp3
+        - armed_button/button_sfx/button_sound_8.mp3
+        - armed_button/button_sfx/button_sound_9.mp3
+        - armed_button/button_sfx/button_sound_10.mp3
+        - armed_button/button_sfx/button_sound_11.mp3
+        - armed_button/button_sfx/button_sound_12.mp3
+        - armed_button/button_sfx/button_sound_13.mp3
+        - armed_button/button_sfx/button_sound_14.mp3
+        - armed_button/button_sfx/button_sound_15.mp3
+        - armed_button/button_sfx/button_sound_16.mp3
+        - armed_button/button_sfx/button_sound_17.mp3
+        - armed_button/button_sfx/button_sound_18.mp3
+        - armed_button/button_sfx/button_sound_19.mp3
 
       # --- Lil' Jokes ---
       lj_bonus_content:  # "We made strides... bonus content" (he walks off screen)

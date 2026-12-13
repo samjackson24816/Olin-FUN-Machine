@@ -66,8 +66,8 @@ from std_msgs.msg import Empty, Float32, String, UInt8, UInt32
 
 from fun_interfaces.action import PlayClip
 from fun_interfaces.msg import (AnalogReading, ButtonEvent, KeyEvent, LampCommand, LedCommand,
-                                MatrixCommand, Presence, RunDone, SoundLoop, StripCommand,
-                                TimedRun)
+                                MatrixCommand, Presence, RunDone, SoundEffect, SoundLoop,
+                                StripCommand, TimedRun)
 
 PAGE = Path(__file__).with_name('index.html')
 MACHINE_PAGE = Path(__file__).with_name('machine.html')
@@ -184,6 +184,7 @@ def topic_table():
         # The brain side.
         '/presence': Presence,   # by hand here; camera_node sends it when the camera is on
         '/audio/loop': SoundLoop,
+        '/audio/sfx': SoundEffect,
         '/matrix/command': MatrixCommand,
     })
     return table

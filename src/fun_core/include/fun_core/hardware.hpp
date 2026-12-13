@@ -30,6 +30,7 @@ public:
   virtual void play_clip(const std::string & clip_id, bool loop, std::function<void()> ended) = 0;
   virtual void stop_clip() = 0;
   virtual void sound_loop(const std::string & clip_id, float volume) = 0;
+  virtual void sound_effect(const std::string & clip_id) = 0;  // cuts off the previous one
 
   virtual void button_led(int led, int r, int g, int b) = 0;  // LED index on button_led_node
   virtual void lamp(int id, int value, int period_ms) = 0;

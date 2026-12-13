@@ -7,6 +7,7 @@
 // Real playback uses two long-lived mpv processes (MpvSession), started with the node:
 //   screen  one fullscreen window for videos (with their sound) and pictures
 //   voice   no window, for sounds (.mp3, .wav)
+//   sfx     no window, for /audio/sfx sound effects (on top of the clip)
 // A clip is loaded into the one that fits it, so a new clip takes ~0.1 s to appear and the
 // picture never jumps in size or shows the desktop. The screen is black when nothing plays.
 // Before the first clip each session is "primed": mpv sets up its video / audio output once at
@@ -24,6 +25,8 @@
 //   played on top of the clip (e.g. the Sliders scene's "noooo" / "yeesss" drones).
 //   Every loop is its own mpv process. A volume change goes to that mpv through its IPC
 //   socket, so the loop keeps its position. Volume 0 stops the loop.
+// Topic   /audio/sfx   (fun_interfaces/SoundEffect)  one-shot sound effects on top of the clip
+//   (e.g. the Armed Button's button noise). One at a time: a new one cuts off the one playing.
 //
 // Clip ID -> file (example: config/clips.yaml):
 //   1. Parameter clips.<clip_id>: a path, absolute or relative to media_dir. A list of paths
@@ -65,6 +68,7 @@
 #include "fun_hardware/media_process.hpp"
 #include "fun_hardware/mpv_session.hpp"
 #include "fun_interfaces/action/play_clip.hpp"
+#include "fun_interfaces/msg/sound_effect.hpp"
 #include "fun_interfaces/msg/sound_loop.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
@@ -75,6 +79,7 @@ using fun_hardware::ClipLibrary;
 using fun_hardware::MediaProcess;
 using fun_hardware::MpvSession;
 using fun_interfaces::action::PlayClip;
+using fun_interfaces::msg::SoundEffect;
 using fun_interfaces::msg::SoundLoop;
 using GoalHandle = rclcpp_action::ServerGoalHandle<PlayClip>;
 using Strings = std::vector<std::string>;
@@ -134,6 +139,8 @@ public:
 
     loop_sub_ = create_subscription<SoundLoop>(
       "/audio/loop", 10, [this](const SoundLoop & msg) {set_loop(msg);});
+    sfx_sub_ = create_subscription<SoundEffect>(
+      "/audio/sfx", 10, [this](const SoundEffect & msg) {play_sfx(msg.clip_id);});
 
     timer_ = create_wall_timer(20ms, [this] {update();});
     if (use_sim_) {
@@ -144,6 +151,7 @@ public:
         media_dir.c_str());
       start_screen();
       start_voice();
+      start_sfx();
       warm_up();
     }
   }
@@ -263,6 +271,23 @@ private:
     }
   }
 
+  // Sound effects get their own mpv, so they never stop the clip. Loading a new one into it
+  // replaces the one playing, which is the cut-off we want.
+  void start_sfx()
+  {
+    const std::string socket = socket_path("sfx");
+    Strings cmd = base_command();
+    cmd.insert(
+      cmd.end(), {"--idle=yes", "--no-video", "--force-window=no", "--keep-open=no",
+        "--input-ipc-server=" + socket});
+    cmd.insert(cmd.end(), mpv_args_.begin(), mpv_args_.end());
+    std::string error;
+    sfx_ = MpvSession::start(cmd, socket, false, error);
+    if (!sfx_) {
+      RCLCPP_ERROR(get_logger(), "[mpv] cannot start the sound effect player: %s", error.c_str());
+    }
+  }
+
   // The session for a channel, started again if it is not running.
   MpvSession * session(Channel channel)
   {
@@ -302,6 +327,9 @@ private:
     }
     if (voice_ && !audio.empty()) {
       voice_->prime(audio);
+    }
+    if (sfx_ && !audio.empty()) {
+      sfx_->prime(audio);
     }
   }
 
@@ -408,6 +436,7 @@ private:
     reap_stopped();
     check_loops();
     pump_sessions();
+    pump_sfx();
     update_slot(current_);
     update_slot(backdrop_);
   }
@@ -554,6 +583,49 @@ private:
     }
   }
 
+  // ---------------------------------------------------------------- sound effects
+
+  void play_sfx(const std::string & clip_id)
+  {
+    if (use_sim_) {
+      RCLCPP_INFO(get_logger(), "[SIM] sound effect: %s", clip_id.c_str());
+      return;
+    }
+    const auto file = library_.find(clip_id);
+    if (!file.found()) {
+      RCLCPP_ERROR(
+        get_logger(), "[mpv] cannot play sound effect %s: %s", clip_id.c_str(), file.error.c_str());
+      return;
+    }
+    if (!sfx_) {
+      start_sfx();
+    }
+    if (!sfx_) {
+      return;
+    }
+    sfx_->load(file.path, false);  // cuts off the one playing, if any
+    RCLCPP_INFO(get_logger(), "[mpv] sound effect: %s (%s)", clip_id.c_str(), file.path.c_str());
+  }
+
+  // Nobody waits for a sound effect to end: only notice if its mpv died.
+  void pump_sfx()
+  {
+    if (!sfx_) {
+      return;
+    }
+    for (const auto & event : sfx_->poll()) {
+      if (event.type == MpvSession::Event::Type::ENDED && event.reason == "error") {
+        RCLCPP_ERROR(get_logger(), "[mpv] a sound effect failed");
+      }
+    }
+    if (!sfx_->alive()) {
+      RCLCPP_ERROR(
+        get_logger(), "[mpv] the sound effect player stopped (%s); it starts again with the next one",
+        sfx_->exit_info().c_str());
+      sfx_.reset();
+    }
+  }
+
   // ---------------------------------------------------------------- sound loops
 
   // Ask a process to quit. Its exit is only reaped, never reported to anyone.
@@ -690,6 +762,7 @@ private:
   rclcpp_action::Server<PlayClip>::SharedPtr server_;
   std::unique_ptr<MpvSession> screen_;   // videos and pictures (mpv mode)
   std::unique_ptr<MpvSession> voice_;    // sounds (mpv mode)
+  std::unique_ptr<MpvSession> sfx_;      // sound effects on top (mpv mode)
   std::optional<Clip> current_;   // the video or sound playing now
   std::optional<Clip> backdrop_;  // the picture under it, if any
   Backdrop backdrop_rules_;       // which picture to show again when the video on top ends
@@ -698,6 +771,7 @@ private:
   int loop_count_ = 0;
   std::vector<std::unique_ptr<MediaProcess>> stopping_;  // stopped loops, not yet exited
   rclcpp::Subscription<SoundLoop>::SharedPtr loop_sub_;
+  rclcpp::Subscription<SoundEffect>::SharedPtr sfx_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

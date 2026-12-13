@@ -22,8 +22,9 @@
 //      It waits for the green button as long as it takes (green_timeout_sec = 0). With a
 //      timeout, it goes on without the green button after that long (logged).
 //
-// TODO: the script asks for a button noise on each press. There is no sound file yet, and a
-// clip would cut off the line playing (only one clip plays at a time).
+// Every blue press in the scene (any stage, LED on or not) plays a random button noise
+// (ab_button_sfx) as a sound effect, on top of the line playing. Never the same take twice in
+// a row, and a new press cuts off the noise still playing.
 //
 // To calibrate on the machine: hand_speed, run1_ms, run2_ms, run3_ms, mash_min_ms, mash_max_ms.
 

@@ -11,7 +11,7 @@
 //   publishes  /teensy/lamp_N, /teensy/strip, /teensy/magnet, /teensy/motor_N,
 //              /teensy/act_N, /teensy/solenoid, /teensy/snapshot  to teensy_node
 //   publishes  /button_leds/led_N                                 to button_led_node
-//   publishes  /audio/loop (SoundLoop), /matrix/command (MatrixCommand)
+//   publishes  /audio/loop (SoundLoop), /audio/sfx (SoundEffect), /matrix/command (MatrixCommand)
 //   action client /play_clip (PlayClip)                           clip_player
 //
 // Parameters:
@@ -69,6 +69,7 @@
 #include "fun_interfaces/msg/matrix_command.hpp"
 #include "fun_interfaces/msg/presence.hpp"
 #include "fun_interfaces/msg/run_done.hpp"
+#include "fun_interfaces/msg/sound_effect.hpp"
 #include "fun_interfaces/msg/sound_loop.hpp"
 #include "fun_interfaces/msg/strip_command.hpp"
 #include "fun_interfaces/msg/timed_run.hpp"
@@ -88,6 +89,7 @@ using fun_interfaces::msg::LedCommand;
 using fun_interfaces::msg::MatrixCommand;
 using fun_interfaces::msg::Presence;
 using fun_interfaces::msg::RunDone;
+using fun_interfaces::msg::SoundEffect;
 using fun_interfaces::msg::SoundLoop;
 using fun_interfaces::msg::StripCommand;
 using fun_interfaces::msg::TimedRun;
@@ -133,6 +135,7 @@ public:
     solenoid_pub_ = create_publisher<std_msgs::msg::UInt32>("/teensy/solenoid", 10);
     snapshot_pub_ = create_publisher<std_msgs::msg::Empty>("/teensy/snapshot", 10);
     loop_pub_ = create_publisher<SoundLoop>("/audio/loop", 10);
+    sfx_pub_ = create_publisher<SoundEffect>("/audio/sfx", 10);
     matrix_pub_ = create_publisher<MatrixCommand>("/matrix/command", 10);
     clip_client_ = rclcpp_action::create_client<PlayClip>(this, "/play_clip");
 
@@ -241,6 +244,13 @@ public:
     msg.clip_id = clip_id;
     msg.volume = volume;
     loop_pub_->publish(msg);
+  }
+
+  void sound_effect(const std::string & clip_id) override
+  {
+    SoundEffect msg;
+    msg.clip_id = clip_id;
+    sfx_pub_->publish(msg);
   }
 
   void button_led(int led, int r, int g, int b) override
@@ -640,6 +650,7 @@ private:
   rclcpp::Publisher<std_msgs::msg::UInt32>::SharedPtr solenoid_pub_;
   rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr snapshot_pub_;
   rclcpp::Publisher<SoundLoop>::SharedPtr loop_pub_;
+  rclcpp::Publisher<SoundEffect>::SharedPtr sfx_pub_;
   rclcpp::Publisher<MatrixCommand>::SharedPtr matrix_pub_;
   rclcpp_action::Client<PlayClip>::SharedPtr clip_client_;
   rclcpp::TimerBase::SharedPtr tick_timer_;

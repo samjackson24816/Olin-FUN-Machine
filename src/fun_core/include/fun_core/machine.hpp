@@ -84,6 +84,9 @@ public:
   bool line_playing() const {return line_playing_;}  // a non-looping clip is playing
   // Looping sound with a live volume, on top of the clip. volume 0 = stop.
   void sound_loop(const std::string & clip_id, float volume);
+  // One-shot sound effect on top of the clip (the clip keeps playing). A new one cuts off the
+  // one still playing. Takes are picked at random, never the same one twice in a row.
+  void sound_effect(const std::string & clip_id);
 
   // LIGHTS
   void button_led(int button, int r, int g, int b);  // the LED inside btn::*; 0 0 0 = off
