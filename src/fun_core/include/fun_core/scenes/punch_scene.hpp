@@ -1,13 +1,13 @@
 #pragma once
 // FROM THE SCRIPT (The Punch)
 //   1. "My gut is saying the big lever on the right is our ticket out of this mess". Then the
-//      lever and the punching arm are released: the punch actuator runs release_speed for
-//      release_ms (negative speed = backwards).
+//      lever counts as released: from now on a pull counts.
 //   2. While waiting for the lever, he rambles: "I mean if I were trying to make an emergency
 //      shut off I'd probably make it a big lever...", alternating with the idle animation
 //      (looping) for a few seconds between rambles.
 //   3. The lever is pulled (its hall sensor, Lever 1, stops seeing the magnet): the rambling
-//      is cut off, "HAH! Did it get you? Really?", the yes/no buttons light up for
+//      is cut off and, punch_delay_sec after the pull, the punch actuator runs forward
+//      (release_speed) for release_ms. "HAH! Did it get you? Really?", the yes/no buttons light up for
 //      buttons_sec, then "Actually doesn't really matter", then the next scene.
 //   4. If the lever is not pulled within give_up_sec (counted from the start of the scene),
 //      the show goes on with step 3 anyway (logged). 0 = wait forever.
@@ -15,7 +15,12 @@
 // A pull only counts once the lever is released. If the lever already reads pulled at that
 // moment, it counts straight away.
 //
-// To calibrate on the machine: release_speed, release_ms.
+// The punch actuator goes back (back_speed for back_ms) only once the lever is back in place
+// after a pull (its hall sensor sees the magnet again). If that happens in this scene, the
+// next scene waits for the retract to finish (a scene change stops the actuators). If the
+// lever is not back by the end of the last line, the show goes on without retracting.
+//
+// To calibrate on the machine: punch_delay_sec, release_speed, release_ms, back_speed, back_ms.
 
 #include <cstddef>
 #include <cstdint>
@@ -30,8 +35,11 @@ namespace fun_core
 
 struct PunchConfig
 {
-  int release_speed = 255;        // punch actuator, -255..255; positive = forward (extend)
-  int release_ms = 3000;          // how long it runs (firmware cap 10000)
+  double punch_delay_sec = 0.3;   // after the lever is pulled, wait this long, then...
+  int release_speed = 255;        // ...the punch actuator goes forward (extend), 1..255...
+  int release_ms = 1200;          // ...for this long
+  int back_speed = 255;           // backward once the lever is back in place, 1..255...
+  int back_ms = 1300;             // ...for this long
   double idle_min_sec = 4.0;      // idle animation between rambles, this long...
   double idle_max_sec = 7.0;      // ...up to this long
   double buttons_sec = 1.0;       // the yes/no buttons stay lit this long after "HAH!"
@@ -49,15 +57,21 @@ public:
   void on_hall(int id, bool sees_magnet) override;
 
 private:
-  void release();      // free the lever and the punching arm, then start waiting
+  void release();      // the lever counts as released: start waiting for a pull
   void idle();         // the idle animation loops, then the next ramble
   void ramble();
   void pulled();       // the lever was pulled (or the wait gave up)
+  void retract();      // the lever is back in place: the punch actuator goes back
+  void maybe_leave();  // the next scene, once the last line and the retract are over
 
   PunchConfig cfg_;
   Steps steps_;
   bool waiting_ = false;  // the lever is released: a pull counts
   bool done_ = false;     // the pull happened: the scene is ending
+  bool lever_out_ = false;   // the lever was pulled and is not back in place yet
+  bool retracting_ = false;  // the punch actuator is going back
+  int punch_timer_ = -1;     // punch_delay_sec after the pull: the punch goes forward
+  bool lines_done_ = false;  // the last line is over
   int ramble_timer_ = -1;
   size_t last_ramble_ = SIZE_MAX;  // none yet
 };

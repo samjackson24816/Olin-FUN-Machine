@@ -48,11 +48,11 @@ void PunchScene::exit()
 
 void PunchScene::release()
 {
-  RCLCPP_INFO(m_.logger(), "The Punch: releasing the lever and the punching arm");
-  m_.actuator(actuator::PUNCH, cfg_.release_speed, cfg_.release_ms);
+  RCLCPP_INFO(m_.logger(), "The Punch: the lever is released, waiting for a pull");
   waiting_ = true;
   if (m_.hall(hall::PUNCH_LEVER) == false) {
     RCLCPP_INFO(m_.logger(), "The Punch: the lever is already pulled");
+    lever_out_ = true;
     pulled();
     return;
   }
@@ -75,15 +75,54 @@ void PunchScene::ramble()
 
 void PunchScene::on_hall(int id, bool sees_magnet)
 {
-  if (id != hall::PUNCH_LEVER || sees_magnet || !waiting_ || done_) {
+  if (id != hall::PUNCH_LEVER) {
+    return;
+  }
+  if (sees_magnet) {
+    if (lever_out_) {
+      lever_out_ = false;
+      retract();
+    }
+    return;
+  }
+  if (!waiting_ || done_) {
     return;
   }
   RCLCPP_INFO(m_.logger(), "The Punch: lever pulled");
+  lever_out_ = true;
   pulled();
+}
+
+void PunchScene::retract()
+{
+  RCLCPP_INFO(m_.logger(), "The Punch: the lever is back in place, the punch goes back");
+  m_.cancel(punch_timer_);  // back before the punch even started: it does not go out
+  m_.actuator(actuator::PUNCH, -cfg_.back_speed, cfg_.back_ms);
+  retracting_ = true;
+  m_.after(cfg_.back_ms / 1000.0, [this] {
+      retracting_ = false;
+      maybe_leave();
+    });
+}
+
+void PunchScene::maybe_leave()
+{
+  if (lines_done_ && !retracting_) {
+    if (lever_out_) {
+      RCLCPP_WARN(m_.logger(), "The Punch: the lever is not back in place, the punch stays out");
+    }
+    m_.go_to(cfg_.next_scene);
+  }
 }
 
 void PunchScene::pulled()
 {
+  if (lever_out_) {
+    punch_timer_ = m_.after(cfg_.punch_delay_sec, [this] {
+        RCLCPP_INFO(m_.logger(), "The Punch: punch!");
+        m_.actuator(actuator::PUNCH, cfg_.release_speed, cfg_.release_ms);
+      });
+  }
   done_ = true;
   waiting_ = false;
   m_.cancel(ramble_timer_);
@@ -101,7 +140,10 @@ void PunchScene::pulled()
       m_.button_led(btn::NO, 0, 0, 0);
     }),
     play(DOESNT_MATTER),
-  }, [this] {m_.go_to(cfg_.next_scene);});
+  }, [this] {
+      lines_done_ = true;
+      maybe_leave();
+    });
 }
 
 }  // namespace fun_core

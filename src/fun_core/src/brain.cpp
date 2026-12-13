@@ -529,8 +529,12 @@ private:
     armed.next_scene = declare_parameter<std::string>("armed_button.next_scene", armed.next_scene);
 
     fun_core::PunchConfig punch;
+    punch.punch_delay_sec =
+      declare_parameter<double>("punch.punch_delay_sec", punch.punch_delay_sec);
     punch.release_speed = declare_parameter<int>("punch.release_speed", punch.release_speed);
     punch.release_ms = declare_parameter<int>("punch.release_ms", punch.release_ms);
+    punch.back_speed = declare_parameter<int>("punch.back_speed", punch.back_speed);
+    punch.back_ms = declare_parameter<int>("punch.back_ms", punch.back_ms);
     punch.idle_min_sec = declare_parameter<double>("punch.idle_min_sec", punch.idle_min_sec);
     punch.idle_max_sec = declare_parameter<double>("punch.idle_max_sec", punch.idle_max_sec);
     punch.buttons_sec = declare_parameter<double>("punch.buttons_sec", punch.buttons_sec);
