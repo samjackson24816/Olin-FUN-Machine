@@ -39,7 +39,7 @@ struct DollarEaterConfig
   double bill_timeout_sec = 90.0; // YES but no bill by now (counted from the end of the slot line):
                                  // "huh shame" and on. 0 = wait forever
   double eat_sec = 4.0;          // from the bill going in to the rejection
-  double reject_sec = 3.0;       // how long the red lights and "REJECTED" stay before "huh shame"
+  double reject_sec = 2.0;       // how long the red lights and "REJECTED" stay before "huh shame"
   double reject_hold_sec = 5.0;  // how long "REJECTED" stays on the matrix after "huh shame" starts
                                  // (then the countdown comes back). 0 = it goes when the clip starts
 
