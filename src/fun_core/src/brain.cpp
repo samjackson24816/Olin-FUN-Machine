@@ -30,6 +30,8 @@
 //   arrival_button   (int, 3)           until the camera works: pressing this button toggles
 //                                       presence between AT_MACHINE ("I arrived") and NOBODY
 //                                       ("I left"). -1 = off. A /presence message still works.
+//   punch_hold_speed (int, 255)         outside the punch scene the punch actuator always pulls
+//                                       back at this speed (its limit switch stops it). 0 = off
 //   magnet_hold_level (int, 102)        magnet hold level when a scene turns it on, 1..255.
 //                                       Read each time, so `ros2 param set` takes effect at the
 //                                       next magnet on
@@ -113,6 +115,7 @@ public:
     cfg.num_sliders = declare_parameter<int>("num_sliders", cfg.num_sliders);
     cfg.num_halls = declare_parameter<int>("num_halls", cfg.num_halls);
     cfg.num_actuators = declare_parameter<int>("num_actuators", cfg.num_actuators);
+    cfg.punch_hold_speed = declare_parameter<int>("punch_hold_speed", cfg.punch_hold_speed);
     const int num_lamps = declare_parameter<int>("num_lamps", fun_core::lamp::COUNT);
     const auto leds = declare_parameter<std::vector<int64_t>>(
       "button_leds", std::vector<int64_t>(cfg.button_leds.begin(), cfg.button_leds.end()));

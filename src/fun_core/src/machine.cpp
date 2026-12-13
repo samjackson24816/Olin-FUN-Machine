@@ -56,6 +56,22 @@ void Machine::tick()
   if (scene_) {
     scene_->tick();
   }
+  hold_punch_back();
+}
+
+void Machine::hold_punch_back()
+{
+  // A timed run lasts at most 10 s on the Teensy (MAX_RUN_MS), so it is sent again before it
+  // ends. A new run replaces the old one without a gap.
+  constexpr int RUN_MS = 10000;
+  constexpr double RESEND_SEC = 9.0;
+  if (cfg_.punch_hold_speed <= 0 || scene_name_.empty() || scene_name_ == cfg_.punch_scene ||
+    !pending_scene_.empty() || now() < punch_hold_next_)
+  {
+    return;
+  }
+  hw_.actuator(actuator::PUNCH, -cfg_.punch_hold_speed, RUN_MS);
+  punch_hold_next_ = now() + RESEND_SEC;
 }
 
 void Machine::switch_scene()
@@ -361,6 +377,7 @@ void Machine::solenoid(int ms)
 
 void Machine::stop_motion()
 {
+  punch_hold_next_ = 0.0;  // the pull-back starts again on the next tick (outside punch_scene)
   for (int i = 0; i < cfg_.num_motors; i++) {
     hw_.motor(i, 0, 0);
   }

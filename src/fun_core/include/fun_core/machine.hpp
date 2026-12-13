@@ -31,6 +31,10 @@ struct MachineConfig
   // Scenes address LEDs by button
   std::vector<int> button_leds = {btn::YES, btn::BLUE, btn::NO, btn::SPARE};  // as wired (checked)
   std::string fail_scene = "fail";  // where the show goes when the countdown reaches 0
+  // Outside punch_scene the punch actuator always pulls back at this speed (its limit switch
+  // stops it once it is in), so a punch that got stuck out goes back in. 0 = off.
+  int punch_hold_speed = 255;
+  std::string punch_scene = "punch";
 };
 
 class Machine
@@ -132,6 +136,7 @@ public:
 private:
   void switch_scene();
   void run_ready();  // finished clips, then due timers
+  void hold_punch_back();  // outside punch_scene: keep the punch actuator pulling back
   bool accepting() const {return scene_ && pending_scene_.empty();}
 
   struct Timer
@@ -159,6 +164,7 @@ private:
   std::vector<std::function<void()>> posted_;
   std::map<int, Timer> timers_;
   int next_timer_id_ = 1;
+  double punch_hold_next_ = 0.0;  // now() when the pull-back run is sent again
 
 
   double countdown_end_ = -1.0;     // >= 0: running, ends at this now()

@@ -8,6 +8,8 @@
 //    switch happens on the next tick.
 //  - When a scene ends, the motor and both actuators are stopped. The magnet, the lights,
 //    the matrix and the clip playing are left as they are, so a scene can hand them on.
+//  - In every scene but "punch", the punch actuator keeps pulling back (punch_hold_speed in
+//    MachineConfig); its limit switch stops it once it is in.
 
 #include <string>
 
