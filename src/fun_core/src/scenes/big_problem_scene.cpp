@@ -19,7 +19,8 @@ const char * TRY_LEVER = "bp_try_lever";      // "AH! Uhh try pulling that small
 const char * IDLE = "bp_idle";                // looping animation while the person hesitates
 const char * IDLE_FIXING = "bp_idle_fixing";  // looping animation while the timer drops
 const char * TICKING = "bp_fast_ticking";     // looping sound while the timer drops
-const char * SPARKS = "sfx_electric_sparks";  // the lever falls off (sound effect)
+const char * SPARKS = "bp_electric_sparks";  // loops from the lever coming off until it is back
+const char * ARM_FALL = "sfx_arm_fall";       // the lever falls off (sound effect, once)
 const std::vector<const char *> NUDGES = {
   "bp_nudge_ahem",  // "ahem! Timer, lever!"
   "bp_nudge_bop",   // "You ever use a Bop It?"
@@ -35,7 +36,6 @@ void BigProblemScene::enter()
 {
   m_.keep_strip();  // the machine's lights stay on from the Startup
   m_.magnet(true);  // holds the lever on
-  seated_ = m_.hall(hall::DROP_LEVER).value_or(false);
 
   steps_.run({
     play(ALARM_YOU),
@@ -45,31 +45,40 @@ void BigProblemScene::enter()
     wait(cfg_.line_gap_sec),
     play(TRY_LEVER),
   }, [this] {start_idle();});
+
+  if (!m_.hall(hall::DROP_LEVER).value_or(true)) {  // known to be away, not just unknown
+    lever_off("the lever is already off");
+  }
 }
 
 void BigProblemScene::on_hall(int id, bool sees_magnet)
 {
-  if (id != hall::DROP_LEVER) {
+  // Any time from the start of the scene, the lever's sensor losing it means it is coming off.
+  // The lever coming back during the wait for the magnet changes nothing: the magnet still lets
+  // go (and the Machine stops the sparks until it falls).
+  if (id != hall::DROP_LEVER || sees_magnet || pulled_) {
     return;
   }
-  if (sees_magnet) {
-    seated_ = true;
-    return;
-  }
-  if (!seated_ || pulled_) {
-    return;
-  }
+  lever_off("the lever came off or is being pulled");
+}
+
+void BigProblemScene::lever_off(const char * why)
+{
   pulled_ = true;
-  RCLCPP_INFO(m_.logger(), "A Big Problem: the lever is being pulled, magnet off in %.1f s",
+  RCLCPP_INFO(m_.logger(), "A Big Problem: %s, magnet off in %.1f s", why,
     cfg_.magnet_off_delay_sec);
+  m_.sound_effect(ARM_FALL);  // on top of the line or idle clip playing now
+  m_.lever_off_loop(SPARKS);  // until the lever is back, here or in AUGHHH
   steps_.cancel();
   stop_drop();
   m_.cancel(nudge_timer_);
   m_.after(cfg_.magnet_off_delay_sec, [this] {
       RCLCPP_INFO(m_.logger(), "A Big Problem: magnet off");
       m_.magnet(false);  // the lever falls off
-      // On top of the idle clip, and it keeps going into the next scene's first line.
-      m_.sound_effect(SPARKS);
+      if (!m_.lever_off_loop_playing()) {  // it went back while waiting: it falls now
+        m_.sound_effect(ARM_FALL);
+        m_.lever_off_loop(SPARKS);
+      }
       m_.after(cfg_.release_delay_sec, [this] {m_.go_to(cfg_.next_scene);});
     });
 }

@@ -10,6 +10,9 @@
 //   4. If the lever is not back after 30 or 40 seconds (random): "Forget about the lever", then
 //      the next scene. The magnet stays off unless the hall sensor sees the lever in place.
 //
+// The electric sparks from A Big Problem keep looping here until the lever is back (the Machine
+// stops them then; see Machine::lever_off_loop). Leaving without the lever stops them too.
+//
 // The lever only counts as put back after it was seen away: the sensor may still see the magnet
 // for a moment right after the lever let go in A Big Problem.
 

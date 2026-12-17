@@ -93,6 +93,16 @@ public:
   // one still playing. Takes are picked at random, never the same one twice in a row.
   void sound_effect(const std::string & clip_id);
 
+  // LEVER-OFF LOOP
+  // A sound loop (full volume) that plays until the small lever (hall::DROP_LEVER) is put back:
+  // its hall sensor sees the lever again after having seen it away. That stops it in whatever
+  // scene is running then. It carries on into the next scene only if that scene's enter() calls
+  // keep_lever_off_loop(); any other scene change stops it, so it never drones on. Starting it
+  // again while it plays changes nothing (it keeps its place); another clip replaces it.
+  void lever_off_loop(const std::string & clip_id);
+  void keep_lever_off_loop() {lever_loop_kept_ = true;}
+  bool lever_off_loop_playing() const {return !lever_loop_.empty();}
+
   // LIGHTS
   void button_led(int button, int r, int g, int b);  // the LED inside btn::*; 0 0 0 = off
   void button_leds_off();
@@ -160,6 +170,7 @@ private:
   void hold_punch_back();  // outside punch_scene: keep the punch actuator pulling back
   void presence_detection(bool on);  // tell the hardware, if it changed
   void lights_off_unless_set();  // after enter(): see scene.hpp
+  void stop_lever_off_loop();
   bool accepting() const {return scene_ && pending_scene_.empty();}
 
   struct Timer
@@ -210,6 +221,12 @@ private:
   // nullopt = not known (before the first scene): the first scene start clears it, in case
   // clip_player still shows text from an earlier brain.
   std::optional<std::string> screen_text_;
+
+  // lever_off_loop(): the clip looping ("" = none), the lever was seen away since it started,
+  // and the scene starting now keeps it.
+  std::string lever_loop_;
+  bool lever_loop_away_ = false;
+  bool lever_loop_kept_ = false;
 };
 
 }  // namespace fun_core

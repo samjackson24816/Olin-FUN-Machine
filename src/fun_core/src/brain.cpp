@@ -511,6 +511,8 @@ private:
       declare_parameter<std::string>("press_button.leave_scene", press.leave_scene);
 
     fun_core::StartupConfig startup;
+    startup.power_on_max_sec =
+      declare_parameter<double>("startup.power_on_max_sec", startup.power_on_max_sec);
     startup.alarm_sec = declare_parameter<double>("startup.alarm_sec", startup.alarm_sec);
     startup.flash_period_sec =
       declare_parameter<double>("startup.flash_period_sec", startup.flash_period_sec);

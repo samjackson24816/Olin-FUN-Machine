@@ -81,6 +81,7 @@ clip_player:
       pb_nudge_cant_miss: press_the_button/big_button_cant_miss_it.m4a
 
       # --- Startup Sequence ---
+      startup_power_on: startup_sequence/power_on.wav   # right before the alarm (the alarm waits for it)
       startup_alarm:                       # loops until the thank-you line replaces it
         - startup_sequence/alarm_sound_DEMO_1.wav
         - startup_sequence/alarm_sound_DEMO_2.wav
@@ -99,7 +100,8 @@ clip_player:
       bp_idle: a_big_problem/idle_waiting_lever.mp4
       bp_idle_fixing: a_big_problem/idle_fixing.mp4     # loops while the timer drops
       bp_fast_ticking: a_big_problem/fast_clock_ticking.mp3   # loops while the timer drops
-      sfx_electric_sparks: a_big_problem/electric_sparks.wav  # the lever falls off (sound effect). First 3 s of the 61 s original, faded out
+      bp_electric_sparks: a_big_problem/electric_sparks_loop.wav  # loops while the lever is off (Machine::lever_off_loop). 8 s of the 61 s original (2.0-10.3 s), end crossfaded into the start so it loops without a click
+      sfx_arm_fall: a_big_problem/arm_fall.wav      # the lever falls off (sound effect, with the sparks)
       bp_nudge_ahem:
         - a_big_problem/ahem_lever_1.mp4
         - a_big_problem/ahem_lever_2.mp4

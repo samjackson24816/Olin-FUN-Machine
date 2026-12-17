@@ -7,8 +7,15 @@
 //   4. While the person hesitates, a looping idle animation plays, and now and then one of the
 //      idle lines ("ahem! Timer, lever!", "You ever use a Bop It?").
 //   5. When the lever starts to move (its hall sensor loses the magnet), the electromagnet lets
-//      go magnet_off_delay_sec later, so the lever falls off, with an electric sparks sound
-//      effect. After a short delay: the next scene, "aughhh".
+//      go magnet_off_delay_sec later, so the lever falls off. After a short delay: the next
+//      scene, "aughhh".
+//
+// The lever counts as coming off any time from the start of the scene (during the lines, the
+// timer drop or the idle), and also if the sensor already reads it away when the scene starts.
+// Each of these takes step 5. At that moment the arm-fall sound plays once (a sound effect), and
+// electric sparks start looping (Machine::lever_off_loop) until the lever is back in place,
+// which is usually in "aughhh". If the lever goes back during the wait for the magnet, the
+// sparks stop, and both sounds start again when the magnet lets go and it falls.
 
 #include <cstddef>
 #include <cstdint>
@@ -50,11 +57,11 @@ private:
   void start_idle();      // the looping animation, then an idle line after a pause
   void schedule_nudge();
   void play_nudge();
+  void lever_off(const char * why);  // step 5: fall sound, sparks, magnet off later, next scene
 
   BigProblemConfig cfg_;
   Steps steps_;
-  bool seated_ = false;    // the lever was seen in place (only then can it be pulled)
-  bool pulled_ = false;    // the lever came off: the scene is ending
+  bool pulled_ = false;    // the lever came off (or is being pulled): the scene is ending
   int nudge_timer_ = -1;
   int drop_timer_ = -1;
   bool ticking_ = false;      // the fast ticking loop is on

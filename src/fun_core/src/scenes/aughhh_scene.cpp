@@ -30,6 +30,7 @@ AughhhScene::AughhhScene(Machine & machine, const AughhhConfig & config)
 void AughhhScene::enter()
 {
   m_.keep_strip();  // the machine's lights stay on from the Startup
+  m_.keep_lever_off_loop();  // A Big Problem's sparks go on until the lever is back
   // The magnet stays off until the hall sensor sees the lever back in place (on_hall).
   magnet_on_ = false;
   lever_away_ = !m_.hall(hall::DROP_LEVER).value_or(true);

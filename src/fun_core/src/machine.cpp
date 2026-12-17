@@ -93,11 +93,13 @@ void Machine::switch_scene()
   // From here on, what the new scene sets (or keeps)
   strip_set_ = matrix_set_ = screen_text_set_ = false;
   lamp_set_.assign(lamp_set_.size(), false);
+  lever_loop_kept_ = false;
   auto it = factories_.find(name);
   if (it == factories_.end()) {
     RCLCPP_WARN(logger(), "Scene \"%s\" is not written yet. The show stops here.", name.c_str());
     presence_detection(false);
     lights_off_unless_set();
+    stop_lever_off_loop();
     return;
   }
   RCLCPP_INFO(logger(), "===== Scene: %s =====", name.c_str());
@@ -105,6 +107,9 @@ void Machine::switch_scene()
   presence_detection(scene_->uses_presence());
   scene_->enter();
   lights_off_unless_set();
+  if (!lever_loop_kept_) {
+    stop_lever_off_loop();
+  }
 }
 
 void Machine::lights_off_unless_set()
@@ -203,6 +208,14 @@ void Machine::hall_input(int id, bool sees_magnet)
     return;
   }
   halls_[id] = sees_magnet;
+  if (id == hall::DROP_LEVER && !lever_loop_.empty()) {
+    if (!sees_magnet) {
+      lever_loop_away_ = true;
+    } else if (lever_loop_away_) {
+      RCLCPP_INFO(logger(), "The lever is back: %s stops", lever_loop_.c_str());
+      stop_lever_off_loop();
+    }
+  }
   if (accepting()) {
     scene_->on_hall(id, sees_magnet);
   }
@@ -276,6 +289,29 @@ void Machine::stop_clip()
 void Machine::sound_loop(const std::string & clip_id, float volume)
 {
   hw_.sound_loop(clip_id, std::clamp(volume, 0.0f, 1.0f));
+}
+
+void Machine::lever_off_loop(const std::string & clip_id)
+{
+  lever_loop_kept_ = true;  // the scene that starts it keeps it
+  if (clip_id == lever_loop_) {
+    return;
+  }
+  stop_lever_off_loop();
+  lever_loop_ = clip_id;
+  lever_loop_away_ = !hall(hall::DROP_LEVER).value_or(true);
+  RCLCPP_INFO(logger(), "Lever-off loop: %s (until the lever is back)", clip_id.c_str());
+  hw_.sound_loop(clip_id, 1.0f);
+}
+
+void Machine::stop_lever_off_loop()
+{
+  if (lever_loop_.empty()) {
+    return;
+  }
+  hw_.sound_loop(lever_loop_, 0.0f);
+  lever_loop_.clear();
+  lever_loop_away_ = false;
 }
 
 void Machine::sound_effect(const std::string & clip_id)

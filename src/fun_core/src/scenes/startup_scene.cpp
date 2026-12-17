@@ -5,6 +5,7 @@ namespace fun_core
 
 namespace
 {
+const char * POWER_ON = "startup_power_on";  // power-on sound, right before the alarm
 const char * ALARM = "startup_alarm";    // loud alarm, loops until the thank-you line replaces it
 // "Oh hooray! You actually did it?!" (two takes)
 const char * THANKS = "startup_thanks";
@@ -19,7 +20,18 @@ void StartupScene::enter()
 {
   m_.lamp(lamp::BIG_RED, 0);  // the button's light goes off
   m_.button_leds_off();
-  m_.play(ALARM, nullptr, true);
+  // The power-on sound, then the alarm. If the sound hangs, the alarm starts anyway.
+  m_.play(POWER_ON, [this] {start_alarm();});
+  m_.after(cfg_.power_on_max_sec, [this] {start_alarm();});
+}
+
+void StartupScene::start_alarm()
+{
+  if (alarm_started_) {
+    return;
+  }
+  alarm_started_ = true;
+  m_.play(ALARM, nullptr, true);  // replaces the power-on sound if it is still going
 
   flashing_ = true;
   flash();
