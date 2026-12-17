@@ -74,7 +74,7 @@ if(BUILD_TESTING)
     src/machine.cpp src/steps.cpp src/scenes/lil_jokes_scene.cpp)
   target_include_directories(test_machine_lights PRIVATE include)
   target_link_libraries(test_machine_lights rclcpp::rclcpp)
-  # The electric sparks loop: A Big Problem starts it, it lasts until the lever is back
+  # The small lever: magnet levels, the drop, the sparks and the reattach (A Big Problem, AUGHHH)
   ament_add_gtest(test_lever_off_loop test/test_lever_off_loop.cpp
     src/machine.cpp src/steps.cpp src/scenes/big_problem_scene.cpp src/scenes/aughhh_scene.cpp
     src/scenes/startup_scene.cpp)

@@ -30,9 +30,10 @@ AughhhScene::AughhhScene(Machine & machine, const AughhhConfig & config)
 void AughhhScene::enter()
 {
   m_.keep_strip();  // the machine's lights stay on from the Startup
-  m_.keep_lever_off_loop();  // A Big Problem's sparks go on until the lever is back
-  // The magnet stays off until the hall sensor sees the lever back in place (on_hall).
-  magnet_on_ = false;
+  // A Big Problem's lever drop goes on here (sparks, then watching for the lever): see
+  // Machine::lever_off. The magnet stays off until the lever is put back.
+  m_.keep_lever_off();
+  m_.magnet(MagnetPower::OFF);
   lever_away_ = !m_.hall(hall::DROP_LEVER).value_or(true);
 
   steps_.run({play(PUT_BACK)}, [this] {start_idle();});
@@ -46,24 +47,32 @@ void AughhhScene::enter()
     });
 }
 
+void AughhhScene::on_lever_back()
+{
+  // The Machine has stopped the sparks, set the magnet to FULL and played the reattached sound
+  if (finished_) {
+    return;
+  }
+  RCLCPP_INFO(m_.logger(), "AUGHHH: the lever is back on");
+  finish(THANKS);
+}
+
 void AughhhScene::on_hall(int id, bool sees_magnet)
 {
-  if (id != hall::DROP_LEVER) {
+  // Only when the scene was started on its own (no lever drop from A Big Problem going on):
+  // the lever seen away, then back, counts as put back.
+  if (id != hall::DROP_LEVER || m_.lever_off_active()) {
     return;
   }
   if (!sees_magnet) {
     lever_away_ = true;
     return;
   }
-  if (!lever_away_) {
-    return;  // still the moment right after it let go
-  }
-  magnet_on();  // back in place: grab it and hold it
-  if (finished_) {
+  if (!lever_away_ || finished_) {
     return;
   }
-  RCLCPP_INFO(m_.logger(), "AUGHHH: the lever is back on, magnet on");
-  finish(THANKS);
+  m_.magnet(MagnetPower::FULL);
+  on_lever_back();
 }
 
 void AughhhScene::start_idle()
@@ -86,21 +95,9 @@ void AughhhScene::play_nudge()
   m_.play(NUDGES[last_nudge_], [this] {start_idle();});
 }
 
-void AughhhScene::magnet_on()
-{
-  if (!magnet_on_) {
-    magnet_on_ = true;
-    m_.magnet(true);  // the firmware grabs at full power for a moment, then holds
-  }
-}
-
 void AughhhScene::finish(const char * line)
 {
-  // Leaving: on only if the lever is in place (e.g. it never left). Otherwise it stays off;
-  // the next A Big Problem turns it on again.
-  if (m_.hall(hall::DROP_LEVER).value_or(false)) {
-    magnet_on();
-  }
+  // The magnet stays as it is (FULL if the lever is back); the next scene sets it to rest.
   finished_ = true;
   steps_.cancel();
   m_.cancel(nudge_timer_);

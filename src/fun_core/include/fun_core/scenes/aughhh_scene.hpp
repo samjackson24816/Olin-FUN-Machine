@@ -1,20 +1,21 @@
 #pragma once
 // FROM THE SCRIPT (AUGHHH)
 //   1. "AUGHHH Put it back! Put it back! Put it back!" The electromagnet stays off (A Big Problem
-//      turned it off), so it cannot grab the lever back while it falls.
+//      cut it), so it cannot grab the lever back while it falls.
 //   2. While the person hesitates, a looping pain animation plays, and now and then one of the
 //      lines "Ah why'd you do that?!" / "put it back on".
-//   3. The lever goes back on (its hall sensor sees it again): only now the electromagnet turns
-//      on (the firmware grabs it at full power, then holds), "whew, thanks", then the next
-//      scene ("dollar_eater").
+//   3. The lever goes back on: "whew, thanks", then the next scene ("dollar_eater").
 //   4. If the lever is not back after 30 or 40 seconds (random): "Forget about the lever", then
-//      the next scene. The magnet stays off unless the hall sensor sees the lever in place.
+//      the next scene. The magnet stays off.
 //
-// The electric sparks from A Big Problem keep looping here until the lever is back (the Machine
-// stops them then; see Machine::lever_off_loop). Leaving without the lever stops them too.
+// The lever drop from A Big Problem carries on here (Machine::lever_off): the electric sparks
+// loop after the fall-off sound, and 1.5 s later the Machine starts watching for the lever.
+// When it is back, the Machine stops the sparks, sets the magnet to FULL for the rest of this
+// scene, plays the reattached sound, and calls on_lever_back() (step 3). Leaving without the
+// lever stops the sparks too; the next scene puts the magnet back to rest.
 //
-// The lever only counts as put back after it was seen away: the sensor may still see the magnet
-// for a moment right after the lever let go in A Big Problem.
+// Started on its own (no lever drop going on), the lever seen away and then back counts as put
+// back: magnet FULL and step 3, without the sounds.
 
 #include <cstddef>
 #include <cstdint>
@@ -43,19 +44,18 @@ public:
 
   void enter() override;
   void on_hall(int id, bool sees_magnet) override;
+  void on_lever_back() override;
 
 private:
   void start_idle();      // the looping animation, then an idle line after a pause
   void schedule_nudge();
   void play_nudge();
-  void magnet_on();      // once per scene, only with the lever in place
   void finish(const char * line);  // one last line, then the next scene
 
   AughhhConfig cfg_;
   Steps steps_;
-  bool lever_away_ = false;  // the lever was seen away from the magnet
+  bool lever_away_ = false;  // the lever was seen away (only used when started on its own)
   bool finished_ = false;    // the last line is playing: the scene is ending
-  bool magnet_on_ = false;   // the magnet was turned back on in this scene
   int nudge_timer_ = -1;
   size_t last_nudge_ = SIZE_MAX;  // none yet
 };

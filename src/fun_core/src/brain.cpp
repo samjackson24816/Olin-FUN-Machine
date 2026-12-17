@@ -36,9 +36,10 @@
 //                                       ("I left"). -1 = off. A /presence message still works.
 //   punch_hold_speed (int, 255)         outside the punch scene the punch actuator always pulls
 //                                       back at this speed (its limit switch stops it). 0 = off
-//   magnet_hold_level (int, 102)        magnet hold level when a scene turns it on, 1..255.
+//   magnet_hold_level (int, 102)        the magnet's resting level (MagnetPower::REST), 1..255:
+//                                       every scene uses it unless it sets another. FULL = 255.
 //                                       Read each time, so `ros2 param set` takes effect at the
-//                                       next magnet on
+//                                       next scene start
 //   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, armed_button.*, punch.*, sliders.*,
 //   sliders_chord.*, reconciliation.*, lil_jokes.*: see the scene Config structs
 
@@ -371,11 +372,17 @@ public:
     screen_text_pub_->publish(msg);
   }
 
-  void magnet(bool on) override
+  void magnet(fun_core::MagnetPower power) override
   {
     std_msgs::msg::UInt8 msg;
     const int64_t hold = get_parameter("magnet_hold_level").as_int();
-    msg.data = on ? static_cast<uint8_t>(std::clamp<int64_t>(hold, 1, 255)) : 0;
+    switch (power) {
+      case fun_core::MagnetPower::OFF: msg.data = 0; break;
+      case fun_core::MagnetPower::REST:
+        msg.data = static_cast<uint8_t>(std::clamp<int64_t>(hold, 1, 255));
+        break;
+      case fun_core::MagnetPower::FULL: msg.data = 255; break;
+    }
     magnet_pub_->publish(msg);
   }
 
@@ -534,6 +541,9 @@ private:
       declare_parameter<double>("big_problem.magnet_off_delay_sec", big.magnet_off_delay_sec);
     big.release_delay_sec =
       declare_parameter<double>("big_problem.release_delay_sec", big.release_delay_sec);
+    big.arm_fall_sec = declare_parameter<double>("big_problem.arm_fall_sec", big.arm_fall_sec);
+    big.reattach_watch_after_sec = declare_parameter<double>(
+      "big_problem.reattach_watch_after_sec", big.reattach_watch_after_sec);
     big.drop_sec = declare_parameter<double>("big_problem.drop_sec", big.drop_sec);
     big.drop_to_sec = declare_parameter<double>("big_problem.drop_to_sec", big.drop_to_sec);
     big.next_scene = declare_parameter<std::string>("big_problem.next_scene", big.next_scene);

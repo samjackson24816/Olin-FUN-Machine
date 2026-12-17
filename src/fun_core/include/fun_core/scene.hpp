@@ -6,8 +6,10 @@
 //    from Machine::tick() or straight from an input. A scene never sees two at once.
 //  - After go_to(), the scene gets no more inputs, clip callbacks or timers, even before the
 //    switch happens on the next tick.
-//  - When a scene ends, the motor and both actuators are stopped. The magnet and the clip
-//    playing are left as they are, so a scene can hand them on.
+//  - When a scene ends, the motor and both actuators are stopped. The clip playing is left as
+//    it is, so a scene can hand it on.
+//  - When a scene starts, the magnet goes to its resting level (MagnetPower::REST) unless
+//    enter() sets it or keeps it (Machine::keep_magnet()).
 //  - When a scene starts, the LED strip, each lamp, the LED matrix and the screen text go off,
 //    except the ones enter() sets itself (so there is no off-then-on flicker) or keeps on
 //    purpose with Machine::keep_strip(), keep_lamp(), keep_matrix() or keep_screen_text()
@@ -51,6 +53,9 @@ public:
   // A timed run ended by itself: kind "MOTOR", "ACT" or "SOLENOID". Not sent when a run is
   // stopped or replaced.
   virtual void on_run_done(const std::string & /*kind*/, int /*id*/) {}
+  // The dropped lever was put back (see Machine::lever_off). The Machine has already stopped
+  // the sparks, set the magnet to FULL and played the reattached sound.
+  virtual void on_lever_back() {}
 
 protected:
   Machine & m_;

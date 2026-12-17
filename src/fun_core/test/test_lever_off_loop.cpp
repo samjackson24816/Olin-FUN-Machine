@@ -1,11 +1,14 @@
-// Unit tests for the lever-off loop (the electric sparks): A Big Problem starts it when the small
-// lever comes off, at any time from the start of the scene; it carries on into AUGHHH and stops
-// when the lever is back, or when a scene that does not keep it starts. The arm-fall sound plays
-// with it. Also: Startup's power-on sound with its first video.
+// Unit tests for the small lever (hall::DROP_LEVER) in A Big Problem and AUGHHH:
+//   magnet at rest in every scene, FULL in A Big Problem; the lever only counts once he has said
+//   to pull it; not detected -> 2 s -> magnet OFF and the fall-off sound; the sparks loop once
+//   that sound is over; 1.5 s later it watches for the lever; put back -> sparks off, magnet
+//   FULL for the rest of the scene, the reattached sound, "thanks".
+// Also: Startup's power-on sound with its first video.
 // Run: colcon test --packages-select fun_core
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <string>
@@ -23,11 +26,19 @@ namespace fun_core
 namespace
 {
 
-const char * SPARKS = "bp_electric_sparks";
-const char * ARM_FALL = "sfx_arm_fall";
+const std::string SPARKS_ON = "bp_electric_sparks on";
+const std::string SPARKS_OFF = "bp_electric_sparks off";
+const std::string ARM_FALL = "sfx_arm_fall";
+const std::string REATTACHED = "sfx_lever_reattached";
 
-// Records clips, sound loops, sound effects and magnet commands, in order. Clips only end when
-// the test calls clip_ended.
+// Default timing (BigProblemConfig): magnet cut 2.0 s after the lever is no longer detected, the
+// next scene 0.3 s after the cut, sparks 1.41 s after the cut, watching 1.5 s after that.
+const double CUT = 2.0;
+const double SPARKS = CUT + 1.41;
+const double WATCH = SPARKS + 1.5;
+
+// Records clips, sound loops, sound effects and magnet levels, in order. Clips only end when
+// the test calls end_clip().
 class FakeHardware : public Hardware
 {
 public:
@@ -52,7 +63,12 @@ public:
   void matrix_countdown(double, int, int, int) override {}
   void matrix_bars(bool, bool, int, int, int) override {}
   void matrix_off() override {}
-  void magnet(bool on) override {sent.push_back(on ? "magnet on" : "magnet off");}
+  void magnet(MagnetPower power) override
+  {
+    sent.push_back(
+      power == MagnetPower::OFF ? "magnet off" :
+      power == MagnetPower::REST ? "magnet rest" : "magnet full");
+  }
   void motor(int, int, int) override {}
   void actuator(int, int, int) override {}
   void solenoid(int) override {}
@@ -73,10 +89,10 @@ public:
   void enter() override {}
 };
 
-class LeverOffLoop : public ::testing::Test
+class Lever : public ::testing::Test
 {
 protected:
-  LeverOffLoop()
+  Lever()
   : machine(hw, MachineConfig{}, 1)
   {
     machine.add_scene("big_problem", [](Machine & m) {
@@ -100,18 +116,45 @@ protected:
   // Move the clock to `t`, one 20 ms tick at a time.
   void run_to(double t)
   {
-    while (hw.time < t) {
+    while (hw.time < t - 1e-9) {
       hw.time += 0.02;
       machine.tick();
     }
   }
 
-  // The sound loop commands only.
-  std::vector<std::string> loops() const
+  // The clip playing ends by itself.
+  void end_clip()
+  {
+    auto ended = std::move(hw.clip_ended);
+    hw.clip_ended = nullptr;
+    ASSERT_TRUE(ended);
+    ended();
+    machine.tick();
+  }
+
+  // A Big Problem, through its lines, until he has said to pull the lever. Returns that time.
+  double to_pull_the_lever()
+  {
+    go("big_problem");
+    end_clip();  // "Now I don't mean to alarm you"
+    run_to(hw.time + 0.6);
+    end_clip();  // "Uh let me try fixing it" (no countdown running: no drop)
+    run_to(hw.time + 0.6);
+    end_clip();  // "Try pulling that small lever on the left"
+    return hw.time;
+  }
+
+  bool sent(const std::string & what) const
+  {
+    return std::find(hw.sent.begin(), hw.sent.end(), what) != hw.sent.end();
+  }
+
+  // The magnet commands only.
+  std::vector<std::string> magnet() const
   {
     std::vector<std::string> out;
     for (const auto & s : hw.sent) {
-      if (s.rfind(SPARKS, 0) == 0) {
+      if (s.rfind("magnet ", 0) == 0) {
         out.push_back(s);
       }
     }
@@ -122,86 +165,133 @@ protected:
   Machine machine;
 };
 
-TEST_F(LeverOffLoop, PulledDuringTheLinesSparksUntilBackInAughhh)
+TEST_F(Lever, TheWholeSequence)
+{
+  machine.hall_input(hall::DROP_LEVER, true);
+  to_pull_the_lever();
+  EXPECT_EQ(magnet(), (std::vector<std::string>{"magnet full"}));  // from the start of the scene
+
+  hw.sent.clear();
+  const double t0 = hw.time;
+  machine.hall_input(hall::DROP_LEVER, false);  // no longer detected
+  run_to(t0 + CUT - 0.1);  // hands off the lever
+  EXPECT_TRUE(hw.sent.empty());
+
+  run_to(t0 + CUT + 0.02);  // the cut
+  EXPECT_EQ(hw.sent, (std::vector<std::string>{"magnet off", ARM_FALL}));
+
+  run_to(t0 + CUT + 0.4);
+  EXPECT_EQ(machine.scene_name(), "aughhh");
+  EXPECT_FALSE(sent(SPARKS_ON));  // the fall-off sound is still playing
+  run_to(t0 + SPARKS + 0.04);
+  EXPECT_TRUE(sent(SPARKS_ON));
+  EXPECT_EQ(magnet(), (std::vector<std::string>{"magnet off"}));  // AUGHHH keeps it off
+
+  machine.hall_input(hall::DROP_LEVER, true);   // put back too soon: ignored for now...
+  machine.hall_input(hall::DROP_LEVER, false);  // ...and taken off again
+  run_to(t0 + WATCH + 0.1);  // watching, the lever is away
+  EXPECT_FALSE(sent(SPARKS_OFF));
+
+  hw.sent.clear();
+  machine.hall_input(hall::DROP_LEVER, true);  // put back
+  EXPECT_EQ(hw.sent,
+    (std::vector<std::string>{SPARKS_OFF, "magnet full", REATTACHED, "play ah_thanks"}));
+
+  hw.sent.clear();
+  end_clip();  // "thanks" ends: the next scene (not written here) puts the magnet back to rest
+  machine.tick();
+  EXPECT_EQ(magnet(), (std::vector<std::string>{"magnet rest"}));
+}
+
+TEST_F(Lever, PutBackBeforeTheWatchCountsWhenItBegins)
+{
+  machine.hall_input(hall::DROP_LEVER, true);
+  const double t0 = to_pull_the_lever();
+  machine.hall_input(hall::DROP_LEVER, false);
+  run_to(t0 + SPARKS + 0.04);
+  EXPECT_TRUE(sent(SPARKS_ON));
+
+  hw.sent.clear();
+  machine.hall_input(hall::DROP_LEVER, true);  // put back 0.5 s into the sparks
+  run_to(t0 + SPARKS + 1.0);
+  EXPECT_TRUE(hw.sent.empty());  // not watching yet
+  run_to(t0 + WATCH + 0.04);     // the watch begins and it is still there
+  EXPECT_EQ(hw.sent,
+    (std::vector<std::string>{SPARKS_OFF, "magnet full", REATTACHED, "play ah_thanks"}));
+}
+
+TEST_F(Lever, IgnoredUntilHeSaysToPullIt)
 {
   machine.hall_input(hall::DROP_LEVER, true);
   go("big_problem");
-  run_to(1.0);  // still on the first line
-  hw.sent.clear();
-
-  machine.hall_input(hall::DROP_LEVER, false);  // comes off before anyone asked
-  EXPECT_EQ(hw.sent, (std::vector<std::string>{ARM_FALL, std::string(SPARKS) + " on"}));
-  EXPECT_TRUE(machine.lever_off_loop_playing());
-
-  run_to(1.0 + 2.5 + 0.1);  // magnet_off_delay_sec
-  EXPECT_EQ(hw.sent.back(), "magnet off");  // no second fall sound: it already fell
-  run_to(1.0 + 2.5 + 0.3 + 0.1);  // release_delay_sec
-  EXPECT_EQ(machine.scene_name(), "aughhh");
-  EXPECT_TRUE(machine.lever_off_loop_playing());  // kept across the scene change
-  EXPECT_EQ(loops(), (std::vector<std::string>{std::string(SPARKS) + " on"}));
-
-  machine.hall_input(hall::DROP_LEVER, true);  // put back
-  EXPECT_FALSE(machine.lever_off_loop_playing());
-  EXPECT_EQ(loops(),
-    (std::vector<std::string>{std::string(SPARKS) + " on", std::string(SPARKS) + " off"}));
-}
-
-TEST_F(LeverOffLoop, AlreadyOffAtTheStartCounts)
-{
-  machine.hall_input(hall::DROP_LEVER, false);
-  go("big_problem");
-  EXPECT_EQ(loops(), (std::vector<std::string>{std::string(SPARKS) + " on"}));
-  run_to(3.0);
-  EXPECT_EQ(machine.scene_name(), "aughhh");
-}
-
-TEST_F(LeverOffLoop, UnknownLeverAtTheStartDoesNotCount)
-{
-  go("big_problem");  // no hall reading yet
+  machine.hall_input(hall::DROP_LEVER, false);  // pulled during the first line
   run_to(5.0);
-  EXPECT_TRUE(loops().empty());
+  EXPECT_FALSE(sent("magnet off"));
+  EXPECT_FALSE(sent(ARM_FALL));
+
+  // Still away once he has said it: that counts as no longer detected
+  end_clip();
+  run_to(hw.time + 0.6);
+  end_clip();
+  run_to(hw.time + 0.6);
+  end_clip();
+  const double t0 = hw.time;
+  run_to(t0 + CUT - 0.1);
+  EXPECT_FALSE(sent("magnet off"));
+  run_to(t0 + CUT + 0.02);
+  EXPECT_TRUE(sent("magnet off"));
+  EXPECT_TRUE(sent(ARM_FALL));
+}
+
+TEST_F(Lever, UnknownLeverDoesNotCount)
+{
+  to_pull_the_lever();  // no hall reading at all
+  run_to(hw.time + 10.0);
+  EXPECT_FALSE(sent("magnet off"));
   EXPECT_EQ(machine.scene_name(), "big_problem");
 }
 
-TEST_F(LeverOffLoop, BackDuringTheWaitStopsThenTheFallStartsItAgain)
+TEST_F(Lever, EveryOtherSceneRestsTheMagnet)
 {
-  machine.hall_input(hall::DROP_LEVER, true);
+  go("quiet");
   go("big_problem");
-  machine.hall_input(hall::DROP_LEVER, false);  // pulled
-  machine.hall_input(hall::DROP_LEVER, true);   // let go: springs back onto the magnet
-  EXPECT_FALSE(machine.lever_off_loop_playing());
-  hw.sent.clear();
-  run_to(2.6);  // magnet off: it falls now
-  EXPECT_EQ(hw.sent,
-    (std::vector<std::string>{"magnet off", ARM_FALL, std::string(SPARKS) + " on"}));
-  EXPECT_TRUE(machine.lever_off_loop_playing());
-  // The sensor still reading it for a moment does not stop it; only away, then back.
-  machine.hall_input(hall::DROP_LEVER, true);
-  EXPECT_TRUE(machine.lever_off_loop_playing());
-  machine.hall_input(hall::DROP_LEVER, false);
-  machine.hall_input(hall::DROP_LEVER, true);
-  EXPECT_FALSE(machine.lever_off_loop_playing());
+  go("quiet");
+  EXPECT_EQ(magnet(), (std::vector<std::string>{"magnet rest", "magnet full", "magnet rest"}));
 }
 
-TEST_F(LeverOffLoop, ASceneThatDoesNotKeepItStopsIt)
+TEST_F(Lever, ASceneThatDoesNotKeepItStopsTheSparks)
 {
   machine.hall_input(hall::DROP_LEVER, true);
-  go("big_problem");
+  const double t0 = to_pull_the_lever();
   machine.hall_input(hall::DROP_LEVER, false);
+  run_to(t0 + SPARKS + 0.04);
+  EXPECT_TRUE(sent(SPARKS_ON));
+
+  hw.sent.clear();
   go("quiet");  // e.g. a restart, a skip, or AUGHHH giving up on the lever
-  EXPECT_FALSE(machine.lever_off_loop_playing());
-  EXPECT_EQ(loops(),
-    (std::vector<std::string>{std::string(SPARKS) + " on", std::string(SPARKS) + " off"}));
-  machine.hall_input(hall::DROP_LEVER, true);  // nothing more to stop
-  EXPECT_EQ(loops().size(), 2u);
+  EXPECT_EQ(hw.sent, (std::vector<std::string>{"magnet rest", SPARKS_OFF}));
+  machine.hall_input(hall::DROP_LEVER, true);  // nothing more happens
+  run_to(t0 + WATCH + 1.0);
+  EXPECT_EQ(hw.sent.size(), 2u);
+}
+
+TEST_F(Lever, LeavingBeforeTheSparksMeansNoSparks)
+{
+  machine.hall_input(hall::DROP_LEVER, true);
+  const double t0 = to_pull_the_lever();
+  machine.hall_input(hall::DROP_LEVER, false);
+  run_to(t0 + CUT + 0.4);  // in AUGHHH, the fall-off sound still playing
+  go("quiet");
+  run_to(t0 + WATCH + 1.0);
+  EXPECT_FALSE(sent(SPARKS_ON));
 }
 
 // Not the lever, but the same kind of sound: Startup starts the alarm and the countdown at once,
 // and plays power-on (a sound effect) as the first video, the thank-you line, starts.
-TEST_F(LeverOffLoop, StartupPlaysPowerOnWithTheFirstVideo)
+TEST_F(Lever, StartupPlaysPowerOnWithTheFirstVideo)
 {
   go("startup");
-  EXPECT_EQ(hw.sent, (std::vector<std::string>{"play startup_alarm"}));
+  EXPECT_EQ(hw.sent, (std::vector<std::string>{"play startup_alarm", "magnet rest"}));
   EXPECT_TRUE(machine.countdown_running());
   hw.sent.clear();
   run_to(6.1);  // alarm_sec

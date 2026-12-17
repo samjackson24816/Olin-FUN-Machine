@@ -19,8 +19,11 @@ const char * TRY_LEVER = "bp_try_lever";      // "AH! Uhh try pulling that small
 const char * IDLE = "bp_idle";                // looping animation while the person hesitates
 const char * IDLE_FIXING = "bp_idle_fixing";  // looping animation while the timer drops
 const char * TICKING = "bp_fast_ticking";     // looping sound while the timer drops
-const char * SPARKS = "bp_electric_sparks";  // loops from the lever coming off until it is back
-const char * ARM_FALL = "sfx_arm_fall";       // the lever falls off (sound effect, once)
+const char * ARM_FALL = "sfx_arm_fall";       // the lever falls off (sound effect)
+const char * SPARKS = "bp_electric_sparks";   // loops after that, until the lever is back
+// TODO(sound): no file yet. Drop it in clipped_footage/a_big_problem/ and map this ID in
+// config/clips.yaml (the commented line there). Until then clip_player logs that it is missing.
+const char * REATTACHED = "sfx_lever_reattached";  // the lever is put back (sound effect)
 const std::vector<const char *> NUDGES = {
   "bp_nudge_ahem",  // "ahem! Timer, lever!"
   "bp_nudge_bop",   // "You ever use a Bop It?"
@@ -35,7 +38,7 @@ BigProblemScene::BigProblemScene(Machine & machine, const BigProblemConfig & con
 void BigProblemScene::enter()
 {
   m_.keep_strip();  // the machine's lights stay on from the Startup
-  m_.magnet(true);  // holds the lever on
+  m_.magnet(MagnetPower::FULL);  // so a pull cannot take the lever off
 
   steps_.run({
     play(ALARM_YOU),
@@ -44,41 +47,37 @@ void BigProblemScene::enter()
     drop_timer(),
     wait(cfg_.line_gap_sec),
     play(TRY_LEVER),
-  }, [this] {start_idle();});
-
-  if (!m_.hall(hall::DROP_LEVER).value_or(true)) {  // known to be away, not just unknown
-    lever_off("the lever is already off");
-  }
+  }, [this] {
+      // He has said to pull the lever: only now does the lever count
+      watching_ = true;
+      start_idle();
+      if (!m_.hall(hall::DROP_LEVER).value_or(true)) {  // known to be away, not just unknown
+        lever_gone("the lever is already off");
+      }
+    });
 }
 
 void BigProblemScene::on_hall(int id, bool sees_magnet)
 {
-  // Any time from the start of the scene, the lever's sensor losing it means it is coming off.
-  // The lever coming back during the wait for the magnet changes nothing: the magnet still lets
-  // go (and the Machine stops the sparks until it falls).
-  if (id != hall::DROP_LEVER || sees_magnet || pulled_) {
+  if (id != hall::DROP_LEVER || sees_magnet || !watching_ || pulled_) {
     return;
   }
-  lever_off("the lever came off or is being pulled");
+  lever_gone("the lever is no longer detected");
 }
 
-void BigProblemScene::lever_off(const char * why)
+void BigProblemScene::lever_gone(const char * why)
 {
   pulled_ = true;
-  RCLCPP_INFO(m_.logger(), "A Big Problem: %s, magnet off in %.1f s", why,
-    cfg_.magnet_off_delay_sec);
-  m_.sound_effect(ARM_FALL);  // on top of the line or idle clip playing now
-  m_.lever_off_loop(SPARKS);  // until the lever is back, here or in AUGHHH
-  steps_.cancel();
-  stop_drop();
   m_.cancel(nudge_timer_);
+  RCLCPP_INFO(m_.logger(), "A Big Problem: %s, magnet off in %.1f s (hands off)", why,
+    cfg_.magnet_off_delay_sec);
   m_.after(cfg_.magnet_off_delay_sec, [this] {
-      RCLCPP_INFO(m_.logger(), "A Big Problem: magnet off");
-      m_.magnet(false);  // the lever falls off
-      if (!m_.lever_off_loop_playing()) {  // it went back while waiting: it falls now
-        m_.sound_effect(ARM_FALL);
-        m_.lever_off_loop(SPARKS);
-      }
+      RCLCPP_INFO(m_.logger(), "A Big Problem: magnet off, the lever falls");
+      m_.magnet(MagnetPower::OFF);
+      m_.sound_effect(ARM_FALL);  // on top of the idle clip
+      // Sparks once the fall-off sound is over (effects have no "ended" callback, so its
+      // length), then watching for the lever to go back. The Machine carries this into AUGHHH.
+      m_.lever_off({SPARKS, REATTACHED, cfg_.arm_fall_sec, cfg_.reattach_watch_after_sec});
       m_.after(cfg_.release_delay_sec, [this] {m_.go_to(cfg_.next_scene);});
     });
 }
@@ -139,7 +138,7 @@ void BigProblemScene::stop_drop()
 void BigProblemScene::start_idle()
 {
   m_.play(IDLE, nullptr, true);
-  if (!pulled_) {  // no more idle lines while waiting for the magnet to let go
+  if (!pulled_) {  // no more idle lines once the lever is gone
     schedule_nudge();
   }
 }

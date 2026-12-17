@@ -38,6 +38,7 @@ void Machine::tick()
   if (!pending_scene_.empty()) {
     switch_scene();
   }
+  lever_off_step();
   run_ready();
 
   // The countdown keeps running past 0 (it goes negative); this happens once per countdown.
@@ -93,13 +94,15 @@ void Machine::switch_scene()
   // From here on, what the new scene sets (or keeps)
   strip_set_ = matrix_set_ = screen_text_set_ = false;
   lamp_set_.assign(lamp_set_.size(), false);
-  lever_loop_kept_ = false;
+  lever_off_kept_ = false;
+  magnet_set_ = false;
   auto it = factories_.find(name);
   if (it == factories_.end()) {
     RCLCPP_WARN(logger(), "Scene \"%s\" is not written yet. The show stops here.", name.c_str());
     presence_detection(false);
     lights_off_unless_set();
-    stop_lever_off_loop();
+    magnet(MagnetPower::REST);
+    lever_off_end();
     return;
   }
   RCLCPP_INFO(logger(), "===== Scene: %s =====", name.c_str());
@@ -107,8 +110,11 @@ void Machine::switch_scene()
   presence_detection(scene_->uses_presence());
   scene_->enter();
   lights_off_unless_set();
-  if (!lever_loop_kept_) {
-    stop_lever_off_loop();
+  if (!magnet_set_) {
+    magnet(MagnetPower::REST);
+  }
+  if (!lever_off_kept_) {
+    lever_off_end();
   }
 }
 
@@ -208,13 +214,8 @@ void Machine::hall_input(int id, bool sees_magnet)
     return;
   }
   halls_[id] = sees_magnet;
-  if (id == hall::DROP_LEVER && !lever_loop_.empty()) {
-    if (!sees_magnet) {
-      lever_loop_away_ = true;
-    } else if (lever_loop_away_) {
-      RCLCPP_INFO(logger(), "The lever is back: %s stops", lever_loop_.c_str());
-      stop_lever_off_loop();
-    }
+  if (id == hall::DROP_LEVER && sees_magnet && lever_off_phase_ == LeverOffPhase::WATCHING) {
+    lever_back();
   }
   if (accepting()) {
     scene_->on_hall(id, sees_magnet);
@@ -291,27 +292,53 @@ void Machine::sound_loop(const std::string & clip_id, float volume)
   hw_.sound_loop(clip_id, std::clamp(volume, 0.0f, 1.0f));
 }
 
-void Machine::lever_off_loop(const std::string & clip_id)
+void Machine::lever_off(const LeverOff & lever_off)
 {
-  lever_loop_kept_ = true;  // the scene that starts it keeps it
-  if (clip_id == lever_loop_) {
-    return;
-  }
-  stop_lever_off_loop();
-  lever_loop_ = clip_id;
-  lever_loop_away_ = !hall(hall::DROP_LEVER).value_or(true);
-  RCLCPP_INFO(logger(), "Lever-off loop: %s (until the lever is back)", clip_id.c_str());
-  hw_.sound_loop(clip_id, 1.0f);
+  lever_off_kept_ = true;  // the scene that starts it keeps it
+  lever_off_ = lever_off;
+  lever_off_phase_ = LeverOffPhase::FALLING;
+  lever_off_next_ = now() + lever_off.sparks_after_sec;
+  RCLCPP_INFO(logger(), "Lever off: %s in %.2f s", lever_off.sparks_clip.c_str(),
+    lever_off.sparks_after_sec);
+  // The steps run from tick(), never inside this call
 }
 
-void Machine::stop_lever_off_loop()
+void Machine::lever_off_step()
 {
-  if (lever_loop_.empty()) {
-    return;
+  if (lever_off_phase_ == LeverOffPhase::FALLING && now() >= lever_off_next_) {
+    lever_off_phase_ = LeverOffPhase::SPARKS;
+    lever_off_next_ = now() + lever_off_.watch_after_sec;
+    RCLCPP_INFO(logger(), "Lever off: %s loops", lever_off_.sparks_clip.c_str());
+    hw_.sound_loop(lever_off_.sparks_clip, 1.0f);
   }
-  hw_.sound_loop(lever_loop_, 0.0f);
-  lever_loop_.clear();
-  lever_loop_away_ = false;
+  if (lever_off_phase_ == LeverOffPhase::SPARKS && now() >= lever_off_next_) {
+    lever_off_phase_ = LeverOffPhase::WATCHING;
+    RCLCPP_INFO(logger(), "Lever off: watching for the lever to be put back");
+    if (hall(hall::DROP_LEVER).value_or(false)) {
+      lever_back();  // it was put back before the watch began and is still there
+    }
+  }
+}
+
+void Machine::lever_back()
+{
+  RCLCPP_INFO(logger(), "Lever off: the lever is back");
+  lever_off_end();
+  magnet(MagnetPower::FULL);  // for the rest of this scene
+  if (!lever_off_.reattached_clip.empty()) {
+    hw_.sound_effect(lever_off_.reattached_clip);
+  }
+  if (accepting()) {
+    scene_->on_lever_back();
+  }
+}
+
+void Machine::lever_off_end()
+{
+  if (lever_off_phase_ == LeverOffPhase::SPARKS || lever_off_phase_ == LeverOffPhase::WATCHING) {
+    hw_.sound_loop(lever_off_.sparks_clip, 0.0f);
+  }
+  lever_off_phase_ = LeverOffPhase::NONE;
 }
 
 void Machine::sound_effect(const std::string & clip_id)
@@ -481,10 +508,16 @@ double Machine::countdown_remaining()
   return countdown_frozen_;
 }
 
-void Machine::magnet(bool on)
+void Machine::magnet(MagnetPower power)
 {
-  RCLCPP_INFO(logger(), "Magnet %s", on ? "on" : "off");
-  hw_.magnet(on);
+  magnet_set_ = true;
+  if (magnet_ == power) {
+    return;
+  }
+  magnet_ = power;
+  RCLCPP_INFO(logger(), "Magnet %s",
+    power == MagnetPower::OFF ? "off" : power == MagnetPower::REST ? "at rest" : "full");
+  hw_.magnet(power);
 }
 
 void Machine::motor(int id, int speed, int ms)

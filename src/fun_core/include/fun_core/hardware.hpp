@@ -16,6 +16,15 @@ enum class StripMode {SOLID, CHASE};
 //   TAIL:   for typing; shows the end, so each new character pushes the others along.
 enum class MatrixLayout {SCROLL, FIT, TAIL};
 
+// Electromagnet power (it holds the small lever, hall::DROP_LEVER).
+//   OFF:  no power, the lever falls off.
+//   REST: the resting level (brain parameter magnet_hold_level, 102 = 40%): what every scene
+//         uses unless it sets another.
+//   FULL: 100%, so a pull cannot take the lever off.
+// The firmware still grabs at full power for a moment when the lever arrives, and while it is
+// missing (docs/pi-teensy-protocol.md, Holding the lever).
+enum class MagnetPower {OFF, REST, FULL};
+
 class Hardware
 {
 public:
@@ -48,7 +57,7 @@ public:
   // Caption-style text on the HDMI screen, on top of the clips. "" = none.
   virtual void screen_text(const std::string & text) = 0;
 
-  virtual void magnet(bool on) = 0;
+  virtual void magnet(MagnetPower power) = 0;
   virtual void motor(int id, int speed, int ms) = 0;     // speed -255..255, ms capped at 10000
   virtual void actuator(int id, int speed, int ms) = 0;  // same
   virtual void solenoid(int ms) = 0;                     // capped at 500

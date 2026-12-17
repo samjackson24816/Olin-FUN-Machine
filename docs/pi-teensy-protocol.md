@@ -120,7 +120,7 @@ Power, to keep the coil cool (PWM on pin 24). While the magnet is on:
 - **Grab for 1 s after the lever arrives** (`MAGNET_GRAB_MS`). HALL 1 reads 1 a few cm before the lever is seated, so this pulls it in all the way. The same grab happens when the magnet turns on from off with the lever in place, including at boot.
 - **Hold** the rest of the time, at the last `MAGNET` level (102 = 40% at boot, `MAGNET_BOOT_LEVEL`). Coil heat goes roughly with the level squared.
 - Changing the level while the magnet is on takes effect right away, with no grab. That way a new level can be tested on a lever that is already held.
-- On the Pi, `/teensy/magnet` is `std_msgs/UInt8` (0..255, 0 = off). The brain sends its `magnet_hold_level` parameter (default 102) when a scene turns the magnet on.
+- On the Pi, `/teensy/magnet` is `std_msgs/UInt8` (0..255, 0 = off). Every scene starts with the magnet at rest: the brain sends its `magnet_hold_level` parameter (default 102). A scene can set it to full (255, e.g. A Big Problem, and after the lever is put back) or off (0, to drop the lever).
 
 - If the Pi stops, crashes or loses the USB link while the Teensy stays powered, the magnet **stays on**.
 - If the Teensy restarts, the magnet turns on again, even if it had been released. The Pi must send `MAGNET 0` again if it should stay off.

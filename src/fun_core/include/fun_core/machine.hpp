@@ -93,15 +93,26 @@ public:
   // one still playing. Takes are picked at random, never the same one twice in a row.
   void sound_effect(const std::string & clip_id);
 
-  // LEVER-OFF LOOP
-  // A sound loop (full volume) that plays until the small lever (hall::DROP_LEVER) is put back:
-  // its hall sensor sees the lever again after having seen it away. That stops it in whatever
-  // scene is running then. It carries on into the next scene only if that scene's enter() calls
-  // keep_lever_off_loop(); any other scene change stops it, so it never drones on. Starting it
-  // again while it plays changes nothing (it keeps its place); another clip replaces it.
-  void lever_off_loop(const std::string & clip_id);
-  void keep_lever_off_loop() {lever_loop_kept_ = true;}
-  bool lever_off_loop_playing() const {return !lever_loop_.empty();}
+  // LEVER OFF (the small lever, hall::DROP_LEVER, has just been dropped by cutting the magnet)
+  // Call it at the moment of the cut. Then, carried on across scene changes by the Machine:
+  //   1. sparks_after_sec later (the fall-off sound is over): the sparks clip loops.
+  //   2. watch_after_sec after that: it starts looking for the lever to be put back. If the
+  //      sensor already sees it then, that counts as put back at once.
+  //   3. Put back (the sensor sees it): the sparks stop, the magnet goes to FULL for the rest of
+  //      the scene running then, the reattached sound effect plays ("" = none), and that
+  //      scene's on_lever_back() runs.
+  // It carries on into the next scene only if that scene's enter() calls keep_lever_off(); any
+  // other scene change ends it (sparks off), so it never drones on.
+  struct LeverOff
+  {
+    std::string sparks_clip;
+    std::string reattached_clip;
+    double sparks_after_sec = 0.0;
+    double watch_after_sec = 0.0;
+  };
+  void lever_off(const LeverOff & lever_off);
+  void keep_lever_off() {lever_off_kept_ = true;}
+  bool lever_off_active() const {return lever_off_phase_ != LeverOffPhase::NONE;}
 
   // LIGHTS
   void button_led(int button, int r, int g, int b);  // the LED inside btn::*; 0 0 0 = off
@@ -151,7 +162,9 @@ public:
   double countdown_remaining();          // seconds (negative past 0); frozen value once stopped; 0 if none
 
   // MOTION
-  void magnet(bool on);
+  // Every scene starts with the magnet at REST unless its enter() sets it (or keep_magnet()).
+  void magnet(MagnetPower power);
+  void keep_magnet() {magnet_set_ = true;}
   void motor(int id, int speed, int ms);
   void actuator(int id, int speed, int ms);
   void solenoid(int ms);
@@ -170,7 +183,9 @@ private:
   void hold_punch_back();  // outside punch_scene: keep the punch actuator pulling back
   void presence_detection(bool on);  // tell the hardware, if it changed
   void lights_off_unless_set();  // after enter(): see scene.hpp
-  void stop_lever_off_loop();
+  void lever_off_step();  // the next step of lever_off(), once its time has come
+  void lever_off_end();   // sparks off, nothing more to do
+  void lever_back();      // step 3
   bool accepting() const {return scene_ && pending_scene_.empty();}
 
   struct Timer
@@ -222,11 +237,17 @@ private:
   // clip_player still shows text from an earlier brain.
   std::optional<std::string> screen_text_;
 
-  // lever_off_loop(): the clip looping ("" = none), the lever was seen away since it started,
-  // and the scene starting now keeps it.
-  std::string lever_loop_;
-  bool lever_loop_away_ = false;
-  bool lever_loop_kept_ = false;
+  // The magnet: what it was last set to (nullopt = not known yet) and whether the scene starting
+  // now set or kept it.
+  std::optional<MagnetPower> magnet_;
+  bool magnet_set_ = false;
+
+  // lever_off(): where it is, the next step's time, and whether the scene starting now keeps it.
+  enum class LeverOffPhase {NONE, FALLING, SPARKS, WATCHING};
+  LeverOffPhase lever_off_phase_ = LeverOffPhase::NONE;
+  LeverOff lever_off_;
+  double lever_off_next_ = 0.0;
+  bool lever_off_kept_ = false;
 };
 
 }  // namespace fun_core
