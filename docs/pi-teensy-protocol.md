@@ -59,7 +59,7 @@ IDs are 0-based, counted separately for each type. Add new devices at the end, s
 
 Switches connect their pin to GND when pressed; the Teensy uses its internal pull-ups.
 
-The ship/shore switch is the exception: its common is **3.3 V** (never 5 V, the Teensy 4.1 pins are not 5 V tolerant). It connects the ship pin or the shore pin to 3.3 V, and the Teensy uses its internal pull-downs, so an open pin reads off. Both pins HIGH at once is a wiring fault and is reported as `OFF`.
+The ship/shore switch is active LOW like the buttons: its common is **GND**. It connects the ship pin or the shore pin to GND, and the Teensy uses its internal pull-ups, so an open pin reads off. Both pins LOW at once is a wiring fault and is reported as `OFF`.
 
 There is no distance sensor. The final design detects people with a camera on the Pi, so version 2's `PROX` message is gone.
 

@@ -27,9 +27,9 @@ const uint8_t NUM_KEY_COLS   = sizeof(KEY_COL_PINS) / sizeof(KEY_COL_PINS[0]);
 const char KEY_CHARS[NUM_KEY_ROWS][NUM_KEY_COLS + 1] = { "123a", "456b", "789c", "0fed" };
 
 // Ship/shore switch (bonus input): 3 positions, ship / off / shore.
-// The switch's common is 3.3 V (never 5 V: Teensy 4.1 pins are not 5 V tolerant). In "ship" it
-// connects SHIP_PIN to 3.3 V, in "shore" SHORE_PIN; in "off" neither. The internal pull-downs
-// keep a pin that is not connected LOW. Both HIGH at once is a wiring fault and reads as off.
+// The switch's common is GND. In "ship" it connects SHIP_PIN to GND, in "shore" SHORE_PIN; in
+// "off" neither. The internal pull-ups keep a pin that is not connected HIGH, so active LOW.
+// Both LOW at once is a wiring fault and reads as off.
 const uint8_t SHIP_PIN  = 36;
 const uint8_t SHORE_PIN = 37;
 

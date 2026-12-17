@@ -23,14 +23,14 @@ The code (`firmware/teensy/pins.h` and the Pi tools) matches reality. The diagra
 
 # Ship/shore switch (not on the diagrams)
 
-3-position switch, ship / off / shore. Common to **3.3 V** (not 5 V: Teensy 4.1 pins are not 5 V tolerant).
+3-position switch, ship / off / shore. Common to **GND**. Active LOW, with the Teensy's internal pull-ups.
 
 | Position | Teensy pin |
 |---|---|
-| Ship | **36** (HIGH in ship) |
-| Shore | **37** (HIGH in shore) |
+| Ship | **36** (LOW in ship) |
+| Shore | **37** (LOW in shore) |
 
-Internal pull-downs, so off reads LOW on both. Added 2026-12-17 (protocol version 7).
+Internal pull-ups, so off reads HIGH on both. Added 2026-12-17 (protocol version 7).
 
 # Yes and No buttons
 

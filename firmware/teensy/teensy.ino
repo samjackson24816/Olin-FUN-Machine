@@ -45,8 +45,8 @@ Input halls[NUM_HALLS];
 
 Input keys[NUM_KEY_ROWS][NUM_KEY_COLS];
 
-Input shipIn;   // SHIP_PIN reads HIGH
-Input shoreIn;  // SHORE_PIN reads HIGH
+Input shipIn;   // SHIP_PIN reads LOW (switch on ship)
+Input shoreIn;  // SHORE_PIN reads LOW (switch on shore)
 
 Analog sliders[NUM_SLIDERS];
 
@@ -145,8 +145,8 @@ void sendShipShore() {
 
 void updateShipShore() {
   // | rather than ||, so both pins are always debounced.
-  bool changed = debounce(shipIn, digitalRead(SHIP_PIN) == HIGH) |
-                 debounce(shoreIn, digitalRead(SHORE_PIN) == HIGH);
+  bool changed = debounce(shipIn, digitalRead(SHIP_PIN) == LOW) |
+                 debounce(shoreIn, digitalRead(SHORE_PIN) == LOW);
   if (changed && shipShoreState() != shipShoreSent) sendShipShore();
 }
 
@@ -737,8 +737,8 @@ void setup() {
   for (uint8_t pin : HALL_PINS) pinMode(pin, INPUT_PULLUP);
   for (uint8_t pin : KEY_ROW_PINS) pinMode(pin, INPUT_PULLUP);
   for (uint8_t pin : KEY_COL_PINS) pinMode(pin, INPUT);
-  pinMode(SHIP_PIN, INPUT_PULLDOWN);
-  pinMode(SHORE_PIN, INPUT_PULLDOWN);
+  pinMode(SHIP_PIN, INPUT_PULLUP);
+  pinMode(SHORE_PIN, INPUT_PULLUP);
 
   strip.begin();
   strip.setBrightness(STRIP_BRIGHTNESS);
@@ -759,8 +759,8 @@ void setup() {
 
   for (uint8_t i = 0; i < NUM_BTNS; i++) initInput(btns[i], digitalRead(BTN_PINS[i]) == LOW);
   for (uint8_t i = 0; i < NUM_HALLS; i++) initInput(halls[i], digitalRead(HALL_PINS[i]) == LOW);
-  initInput(shipIn, digitalRead(SHIP_PIN) == HIGH);
-  initInput(shoreIn, digitalRead(SHORE_PIN) == HIGH);
+  initInput(shipIn, digitalRead(SHIP_PIN) == LOW);
+  initInput(shoreIn, digitalRead(SHORE_PIN) == LOW);
   shipShoreSent = shipShoreState();  // the Pi asks with SNAPSHOT after READY
   for (uint8_t i = 0; i < NUM_SLIDERS; i++) {
     sliders[i].filtered = analogRead(SLIDER_PINS[i]);
