@@ -19,6 +19,7 @@ const char * TRY_LEVER = "bp_try_lever";      // "AH! Uhh try pulling that small
 const char * IDLE = "bp_idle";                // looping animation while the person hesitates
 const char * IDLE_FIXING = "bp_idle_fixing";  // looping animation while the timer drops
 const char * TICKING = "bp_fast_ticking";     // looping sound while the timer drops
+const char * SPARKS = "sfx_electric_sparks";  // the lever falls off (sound effect)
 const std::vector<const char *> NUDGES = {
   "bp_nudge_ahem",  // "ahem! Timer, lever!"
   "bp_nudge_bop",   // "You ever use a Bop It?"
@@ -67,6 +68,8 @@ void BigProblemScene::on_hall(int id, bool sees_magnet)
   m_.after(cfg_.magnet_off_delay_sec, [this] {
       RCLCPP_INFO(m_.logger(), "A Big Problem: magnet off");
       m_.magnet(false);  // the lever falls off
+      // On top of the idle clip, and it keeps going into the next scene's first line.
+      m_.sound_effect(SPARKS);
       m_.after(cfg_.release_delay_sec, [this] {m_.go_to(cfg_.next_scene);});
     });
 }

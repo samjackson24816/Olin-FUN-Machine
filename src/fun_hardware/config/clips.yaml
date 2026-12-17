@@ -99,6 +99,7 @@ clip_player:
       bp_idle: a_big_problem/idle_waiting_lever.mp4
       bp_idle_fixing: a_big_problem/idle_fixing.mp4     # loops while the timer drops
       bp_fast_ticking: a_big_problem/fast_clock_ticking.mp3   # loops while the timer drops
+      sfx_electric_sparks: a_big_problem/electric_sparks.wav  # the lever falls off (sound effect). First 3 s of the 61 s original, faded out
       bp_nudge_ahem:
         - a_big_problem/ahem_lever_1.mp4
         - a_big_problem/ahem_lever_2.mp4

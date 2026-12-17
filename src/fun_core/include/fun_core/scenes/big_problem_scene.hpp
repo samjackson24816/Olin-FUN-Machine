@@ -7,8 +7,8 @@
 //   4. While the person hesitates, a looping idle animation plays, and now and then one of the
 //      idle lines ("ahem! Timer, lever!", "You ever use a Bop It?").
 //   5. When the lever starts to move (its hall sensor loses the magnet), the electromagnet lets
-//      go magnet_off_delay_sec later, so the lever falls off. After a short delay: the next
-//      scene, "aughhh".
+//      go magnet_off_delay_sec later, so the lever falls off, with an electric sparks sound
+//      effect. After a short delay: the next scene, "aughhh".
 
 #include <cstddef>
 #include <cstdint>
