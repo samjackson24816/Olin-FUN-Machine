@@ -1,15 +1,14 @@
 #pragma once
 // FROM THE SCRIPT (Startup Sequence)
-//   0. The big red button was pressed: its light goes off and a power-on sound plays. Steps 1
-//      and 2 start when it ends (or after power_on_max_sec, if it never does).
-//   1. A loud alarm plays, every light in the machine flashes, a few marbles are released
-//      (solenoid).
+//   1. The big red button was pressed: its light goes off. A loud alarm plays, every light in
+//      the machine flashes, a few marbles are released (solenoid).
 //   2. The LED matrix turns on with a bright red countdown of 10 minutes. If it
 //      reaches 0 it keeps counting into negative time, and the show goes to "fail" if that
 //      scene exists (the Machine does that).
 //   3. After a few seconds the alarm and the flashing stop; the machine's lights stay on (the
 //      button's light does not).
-//   4. A "thank you" voice line and video plays, then the next scene ("big_problem").
+//   4. A "thank you" voice line and video plays, then the next scene ("big_problem"). As it
+//      starts (the first video on the screen), a power-on sound plays on top of it.
 
 #include <string>
 
@@ -21,7 +20,6 @@ namespace fun_core
 
 struct StartupConfig
 {
-  double power_on_max_sec = 3.0;   // the alarm starts by then even if the power-on sound hangs
   double alarm_sec = 6.0;          // how long the alarm and the flashing last
   double flash_period_sec = 0.3;   // the lights switch on <-> off this often
   int marble_pulses = 3;           // solenoid pulses that release the marbles
@@ -43,11 +41,9 @@ public:
 
 private:
   void flash();          // switch the lights, then again after flash_period_sec
-  void start_alarm();    // alarm, flashing, marbles, countdown (once)
   void end_alarm();      // alarm and flashing stop, lights on, thank-you line
 
   StartupConfig cfg_;
-  bool alarm_started_ = false;
   bool flashing_ = false;
   bool flash_on_ = false;
 };

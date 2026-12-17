@@ -81,7 +81,7 @@ clip_player:
       pb_nudge_cant_miss: press_the_button/big_button_cant_miss_it.m4a
 
       # --- Startup Sequence ---
-      startup_power_on: startup_sequence/power_on.wav   # right before the alarm (the alarm waits for it)
+      sfx_power_on: startup_sequence/power_on.wav   # sound effect, as the thank-you video (the first on screen) starts
       startup_alarm:                       # loops until the thank-you line replaces it
         - startup_sequence/alarm_sound_DEMO_1.wav
         - startup_sequence/alarm_sound_DEMO_2.wav

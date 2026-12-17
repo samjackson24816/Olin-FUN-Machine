@@ -1,7 +1,7 @@
 // Unit tests for the lever-off loop (the electric sparks): A Big Problem starts it when the small
 // lever comes off, at any time from the start of the scene; it carries on into AUGHHH and stops
 // when the lever is back, or when a scene that does not keep it starts. The arm-fall sound plays
-// with it. Also: Startup's power-on sound before the alarm.
+// with it. Also: Startup's power-on sound with its first video.
 // Run: colcon test --packages-select fun_core
 
 #include <gtest/gtest.h>
@@ -196,31 +196,16 @@ TEST_F(LeverOffLoop, ASceneThatDoesNotKeepItStopsIt)
   EXPECT_EQ(loops().size(), 2u);
 }
 
-// Not the lever, but the same kind of sound: Startup plays power-on before the alarm.
-TEST_F(LeverOffLoop, StartupPlaysPowerOnThenTheAlarm)
+// Not the lever, but the same kind of sound: Startup starts the alarm and the countdown at once,
+// and plays power-on (a sound effect) as the first video, the thank-you line, starts.
+TEST_F(LeverOffLoop, StartupPlaysPowerOnWithTheFirstVideo)
 {
   go("startup");
-  EXPECT_EQ(hw.sent, (std::vector<std::string>{"play startup_power_on"}));
-  EXPECT_FALSE(machine.countdown_running());
-  hw.sent.clear();
-  hw.clip_ended();  // the power-on sound ends
-  run_to(0.1);
-  EXPECT_EQ(hw.sent.front(), "play startup_alarm");
+  EXPECT_EQ(hw.sent, (std::vector<std::string>{"play startup_alarm"}));
   EXPECT_TRUE(machine.countdown_running());
   hw.sent.clear();
-  run_to(3.5);  // the fallback timer does not start it a second time
-  for (const auto & s : hw.sent) {
-    EXPECT_NE(s, "play startup_alarm");
-  }
-}
-
-TEST_F(LeverOffLoop, StartupAlarmStartsEvenIfPowerOnHangs)
-{
-  go("startup");
-  run_to(2.9);
-  EXPECT_FALSE(machine.countdown_running());
-  run_to(3.1);  // power_on_max_sec
-  EXPECT_TRUE(machine.countdown_running());
+  run_to(6.1);  // alarm_sec
+  EXPECT_EQ(hw.sent, (std::vector<std::string>{"play startup_thanks", "sfx_power_on"}));
 }
 
 }  // namespace
