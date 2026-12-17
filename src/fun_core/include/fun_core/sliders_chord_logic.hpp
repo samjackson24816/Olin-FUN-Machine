@@ -61,6 +61,21 @@ inline double slider_tolerance(int slider, double tolerance, double high_scale)
   return slider == HIGH_VOICE ? tolerance * high_scale : tolerance;
 }
 
+// The easy mode: `widen_after_sec` after the sliders go live, every window gets `widen_scale`
+// times as wide (same centre). 0 (or less) = never.
+inline bool should_widen(double elapsed_sec, double widen_after_sec)
+{
+  return widen_after_sec > 0.0 && elapsed_sec >= widen_after_sec;
+}
+
+// One slider's on-target tolerance, widened or not.
+inline double window_tolerance(
+  int slider, double tolerance, double high_scale, bool widened, double widen_scale)
+{
+  const double base = slider_tolerance(slider, tolerance, high_scale);
+  return widened ? base * widen_scale : base;
+}
+
 const double LEVEL_ALL = 0.62;     // each voice when no slider is moving (and in the chorus)
 const double LEVEL_FOCUS = 0.95;   // the voice of a slider being moved
 

@@ -111,6 +111,17 @@ void SlidersChordScene::start_game()
   if (cfg_.pointer_delay_sec >= 0.0) {
     pointer_timer_ = m_.after(cfg_.pointer_delay_sec, [this] {m_.screen_text(POINTER);});
   }
+  if (cfg_.widen_after_sec > 0.0) {  // a Machine timer: a scene change cancels it
+    m_.after(cfg_.widen_after_sec, [this] {
+        if (state_ != State::PLAYING) {
+          return;
+        }
+        widened_ = true;
+        RCLCPP_INFO(m_.logger(),
+          "Sliders chord: %.0f s without a solve, target windows now %.1fx as wide",
+          cfg_.widen_after_sec, cfg_.widen_scale);
+      });
+  }
   send_volumes(m_.now(), true);  // all six loops start in the same tick, so they stay in sync
 }
 
@@ -143,8 +154,8 @@ void SlidersChordScene::update_voices(double now)
   bool any_active = false;
   for (int i = 0; i < slider::COUNT; i++) {
     const double distance = std::abs(m_.slider(i) - target_[i]) / 1023.0;
-    const double tolerance =
-      chord::slider_tolerance(i, cfg_.tolerance, cfg_.high_tolerance_scale);
+    const double tolerance = chord::window_tolerance(
+      i, cfg_.tolerance, cfg_.high_tolerance_scale, widened_, cfg_.widen_scale);
     yes[i] = chord::yes_amount(distance, tolerance, cfg_.yes_zone, transition_);
     solved = solved && distance <= tolerance;
     active[i] = active_until_[i] > now;

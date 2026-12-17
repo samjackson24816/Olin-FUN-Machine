@@ -521,6 +521,9 @@ private:
     chord.tolerance = declare_parameter<double>("sliders_chord.tolerance", chord.tolerance);
     chord.high_tolerance_scale = declare_parameter<double>(
       "sliders_chord.high_tolerance_scale", chord.high_tolerance_scale);
+    chord.widen_after_sec =
+      declare_parameter<double>("sliders_chord.widen_after_sec", chord.widen_after_sec);
+    chord.widen_scale = declare_parameter<double>("sliders_chord.widen_scale", chord.widen_scale);
     chord.yes_zone = declare_parameter<double>("sliders_chord.yes_zone", chord.yes_zone);
     chord.transition = declare_parameter<std::string>("sliders_chord.transition", chord.transition);
     chord.focus_others =

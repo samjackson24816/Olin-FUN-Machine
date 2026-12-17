@@ -76,6 +76,51 @@ TEST(SliderTolerance, HighSliderWindowIsThirtyPercentWider)
     yes_amount(0.066, slider_tolerance(HIGH_VOICE, tol, 1.3), 0.4, Transition::SNAP), 0.0);
 }
 
+TEST(Widen, OnlyAfterTheDelayAndNeverWhenOff)
+{
+  EXPECT_FALSE(should_widen(0.0, 30.0));
+  EXPECT_FALSE(should_widen(29.99, 30.0));
+  EXPECT_TRUE(should_widen(30.0, 30.0));
+  EXPECT_TRUE(should_widen(95.0, 30.0));
+  EXPECT_FALSE(should_widen(1000.0, 0.0));  // 0 = never
+}
+
+TEST(Widen, WindowsDoubleAfterTheDelayNotBefore)
+{
+  const double tol = 0.05;
+  const double after = 30.0;
+  for (double t : {0.0, 10.0, 29.9, 30.0, 45.0}) {
+    const bool widened = should_widen(t, after);
+    EXPECT_NEAR(window_tolerance(0, tol, 1.3, widened, 2.0), t < after ? 0.05 : 0.10, 1e-12);
+    EXPECT_NEAR(window_tolerance(1, tol, 1.3, widened, 2.0), t < after ? 0.05 : 0.10, 1e-12);
+    EXPECT_NEAR(
+      window_tolerance(HIGH_VOICE, tol, 1.3, widened, 2.0), t < after ? 0.065 : 0.13, 1e-12);
+  }
+  // A slider 0.08 off: no "yes" before, full "yes" (on target) after, with the same fade zone.
+  for (int i = 0; i < 3; i++) {
+    EXPECT_DOUBLE_EQ(
+      yes_amount(0.08, window_tolerance(i, tol, 1.3, false, 2.0), 0.4, Transition::SNAP), 0.0);
+    EXPECT_DOUBLE_EQ(
+      yes_amount(0.08, window_tolerance(i, tol, 1.3, true, 2.0), 0.4, Transition::SNAP), 1.0);
+  }
+  // Past the doubled high window: still off target.
+  EXPECT_LT(
+    yes_amount(0.14, window_tolerance(HIGH_VOICE, tol, 1.3, true, 2.0), 0.4, Transition::SHARP),
+    1.0);
+}
+
+TEST(Widen, ZoneInsideTheWidenedWindowStillFades)
+{
+  // A widened window wider than yes_zone: yes_amount keeps the zone just past the window.
+  const double tol = window_tolerance(HIGH_VOICE, 0.2, 1.3, true, 2.0);  // 0.52 > 0.4
+  EXPECT_DOUBLE_EQ(yes_amount(tol, tol, 0.4, Transition::GENTLE), 1.0);
+  EXPECT_DOUBLE_EQ(yes_amount(tol + 0.02, tol, 0.4, Transition::GENTLE), 0.0);
+  const double y = yes_amount(tol + 0.005, tol, 0.4, Transition::GENTLE);
+  EXPECT_TRUE(std::isfinite(y));
+  EXPECT_GT(y, 0.0);
+  EXPECT_LT(y, 1.0);
+}
+
 TEST(FocusLevel, MovingSliderLeadsOthersDropBack)
 {
   EXPECT_DOUBLE_EQ(focus_level(false, false, 0.1), LEVEL_ALL);

@@ -15,6 +15,8 @@
 //     Both default to 0: the ending plays the moment all three land on target.
 //   - Pointer: `pointer_delay_sec` after the sliders go live (the intro line has asked the
 //     visitor to play with them), the screen says "Sliders" until they are solved.
+//   - Easy mode: `widen_after_sec` after the sliders go live (not the scene's start: the intro
+//     line comes first), every target window gets `widen_scale` times as wide.
 
 #include <string>
 #include <vector>
@@ -33,6 +35,8 @@ struct SlidersChordConfig
   int edge_margin = 80;           // targets stay this far from both ends
   double tolerance = 0.05;        // full "yes" within this much of the target (fraction of travel)
   double high_tolerance_scale = 1.3;  // the high slider's (3rd) window is this much wider
+  double widen_after_sec = 30.0;  // after this long playing, the windows widen (0 = never)
+  double widen_scale = 2.0;       // ... to this many times as wide (same centre)
   double yes_zone = 0.40;         // "yes" starts fading in this far from the target
   std::string transition = "sharp";  // gentle, sharp or snap (see chord::Transition)
   double focus_others = 0.10;     // the sliders not being moved, relative to the one that is
@@ -80,6 +84,7 @@ private:
   double last_tick_ = -1.0;
   double last_send_ = -1.0;
   int pointer_timer_ = 0;       // shows the "Sliders" pointer (0 = none)
+  bool widened_ = false;        // the target windows are widen_scale times as wide
   bool loops_on_ = false;
   std::vector<double> no_;      // smoothed gains per voice
   std::vector<double> yes_;
