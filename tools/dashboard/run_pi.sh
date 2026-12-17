@@ -71,6 +71,13 @@ URL="http://$PROBE:8765"
 cd "$REPO"
 export PATH="$HOME/.local/bin:$HOME/.pixi/bin:$PATH"
 
+# ROS (Fast DDS) over UDP only, no shared memory. matrix_node and button_led_node run as root
+# (through sudo), the rest as pi: their shared-memory files in /dev/shm end up owned by root,
+# which pi's nodes can neither open nor remove, and a half-made one left by a killed node makes
+# every later node hang in rclcpp::init. sudo -E passes this on to the root nodes (the sudoers
+# rule from setup_pi.sh has SETENV). Every node of the show must use the same setting.
+export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+
 # Started over SSH there is no desktop session: point the programs at the Pi's screen and sound
 # (mpv needs the Wayland socket, and audio needs the user's PipeWire socket).
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"

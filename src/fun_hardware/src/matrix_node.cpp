@@ -42,6 +42,7 @@
 #include <vector>
 
 #include "fun_hardware/matrix_render.hpp"
+#include "fun_hardware/parent_watch_ros.hpp"
 #include "fun_interfaces/msg/matrix_command.hpp"
 #include "rclcpp/rclcpp.hpp"
 
@@ -234,6 +235,8 @@ public:
       backend_ = std::make_unique<SimBackend>(get_logger(), sim_print_sec, panel.cols, panel.rows);
     } else {
 #ifdef HAVE_RGB_MATRIX
+      // An older copy left running by a show that is gone would fight us for the panel.
+      fun_hardware::stop_orphaned_instances(get_logger());
       backend_ = std::make_unique<RgbMatrixBackend>(panel);
       RCLCPP_INFO(get_logger(), "LED matrix %dx%d, wiring \"%s\"", panel.cols, panel.rows,
         panel.hardware_mapping.c_str());
@@ -249,6 +252,9 @@ public:
 
     timer_ = create_wall_timer(
       std::chrono::microseconds(1000000 / fps), [this]() {draw();});
+
+    // We run as root through sudo, so the show cannot stop us: stop by ourselves once it is gone.
+    launcher_timer_ = fun_hardware::watch_launcher(*this);
   }
 
 private:
@@ -384,6 +390,7 @@ private:
 
   rclcpp::Subscription<MatrixCommand>::SharedPtr sub_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::TimerBase::SharedPtr launcher_timer_;  // checks that the show is still running
 };
 
 int main(int argc, char ** argv)

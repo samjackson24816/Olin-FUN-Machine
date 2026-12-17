@@ -12,6 +12,13 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$HOME/.pixi/bin:$PATH"
+
+# ROS (Fast DDS) over UDP only, no shared memory. matrix_node and button_led_node run as root
+# (through sudo), the rest as pi: their shared-memory files in /dev/shm end up owned by root,
+# which pi's nodes can neither open nor remove, and a half-made one left by a killed node makes
+# every later node hang in rclcpp::init. sudo -E passes this on to the root nodes (the sudoers
+# rule from setup_pi.sh has SETENV). Every node of the show must use the same setting.
+export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
 [ $# -ge 1 ] || { echo "Usage: $0 <teensy port> [name:=value ...]" >&2; exit 2; }
 PORT="$1"
 shift

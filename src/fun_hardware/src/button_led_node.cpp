@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "fun_hardware/parent_watch_ros.hpp"
 #include "fun_interfaces/msg/led_command.hpp"
 #include "rclcpp/rclcpp.hpp"
 
@@ -148,6 +149,8 @@ public:
       backend_ = std::make_unique<SimBackend>(get_logger());
     } else {
 #ifdef HAVE_WS281X
+      // An older copy left running by a show that is gone would fight us for the LEDs.
+      fun_hardware::stop_orphaned_instances(get_logger());
       // If this fails (usually: not root), the error stops the node with a clear message.
       backend_ = std::make_unique<Ws281xBackend>(gpio, num_leds, brightness, rgb_order);
       RCLCPP_INFO(get_logger(), "Button LEDs on GPIO%d, %d LEDs", gpio, num_leds);
@@ -174,12 +177,16 @@ public:
 
     // Start with everything off.
     backend_->show(colors_);
+
+    // We run as root through sudo, so the show cannot stop us: stop by ourselves once it is gone.
+    launcher_timer_ = fun_hardware::watch_launcher(*this);
   }
 
 private:
   std::vector<Color> colors_; // latest colour of each LED, in chain order
   std::unique_ptr<Backend> backend_; // sim or real LEDs
   std::vector<rclcpp::Subscription<LedCommand>::SharedPtr> subs_; // kept alive here
+  rclcpp::TimerBase::SharedPtr launcher_timer_; // checks that the show is still running
 };
 
 
