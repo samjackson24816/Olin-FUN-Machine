@@ -26,6 +26,7 @@ struct MachineConfig
   int num_halls = hall::COUNT;
   int num_motors = motor::COUNT;
   int num_actuators = actuator::COUNT;
+  int num_lamps = lamp::COUNT;
 
   // button_leds[i] = the button that LED i (on button_led_node) sits in.
   // Scenes address LEDs by button
@@ -109,6 +110,13 @@ public:
   void matrix_bars(bool left, bool right, int r = 255, int g = 255, int b = 255);
   void matrix_off();
 
+  // SCENE START
+  // When a scene starts, the strip, each lamp and the matrix go off unless enter() sets them
+  // (see scene.hpp). Call these in enter() to keep what the last scene left instead.
+  void keep_strip() {strip_set_ = true;}
+  void keep_lamp(int id);
+  void keep_matrix() {matrix_set_ = true;}
+
   // GLOBAL COUNTDOWN
   // It keeps counting past 0 into negative time. When it reaches 0 while running, the show
   // goes to config.fail_scene (if that scene exists).
@@ -140,6 +148,7 @@ private:
   void run_ready();  // finished clips, then due timers
   void hold_punch_back();  // outside punch_scene: keep the punch actuator pulling back
   void presence_detection(bool on);  // tell the hardware, if it changed
+  void lights_off_unless_set();  // after enter(): see scene.hpp
   bool accepting() const {return scene_ && pending_scene_.empty();}
 
   struct Timer
@@ -180,6 +189,11 @@ private:
   std::vector<int> sliders_;
   int presence_ = presence::NOBODY;
   std::optional<bool> detecting_;  // what presence_detection() last told the hardware
+
+  // Set by the scene since the switch began (or kept): lights_off_unless_set() leaves them.
+  bool strip_set_ = false;
+  bool matrix_set_ = false;
+  std::vector<bool> lamp_set_;
 };
 
 }  // namespace fun_core

@@ -20,6 +20,7 @@ LilJokesScene::LilJokesScene(Machine & machine, const LilJokesConfig & config)
 
 void LilJokesScene::enter()
 {
+  m_.strip(255, 255, 255);  // white; the matrix stays blank (off at the scene start)
   m_.button_leds_off();
   steps_.run({
     play(LEAVES),

@@ -56,7 +56,10 @@ ReconciliationScene::ReconciliationScene(Machine & machine, const Reconciliation
 
 void ReconciliationScene::enter()
 {
-  // The sad idle animation from Sliders keeps playing until the start button is pressed.
+  // The sad idle animation from Sliders keeps playing until the start button is pressed, and
+  // so do its "STATUS" on the matrix and the strip colour that goes with it.
+  m_.keep_matrix();
+  m_.keep_strip();
   m_.lamp(lamp::START, cfg_.lamp_level, cfg_.lamp_period_ms);
   state_ = State::WAIT_START;
 }

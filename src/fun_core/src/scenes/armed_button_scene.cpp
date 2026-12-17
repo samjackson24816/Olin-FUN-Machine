@@ -34,6 +34,7 @@ ArmedButtonScene::ArmedButtonScene(Machine & machine, const ArmedButtonConfig & 
 
 void ArmedButtonScene::enter()
 {
+  m_.keep_strip();  // the lights Dollar Eater put back to normal stay on
   steps_.run({
     play(READ_MANUAL),
     play(OH_THERE),

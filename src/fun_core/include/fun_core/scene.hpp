@@ -6,8 +6,13 @@
 //    from Machine::tick() or straight from an input. A scene never sees two at once.
 //  - After go_to(), the scene gets no more inputs, clip callbacks or timers, even before the
 //    switch happens on the next tick.
-//  - When a scene ends, the motor and both actuators are stopped. The magnet, the lights,
-//    the matrix and the clip playing are left as they are, so a scene can hand them on.
+//  - When a scene ends, the motor and both actuators are stopped. The magnet and the clip
+//    playing are left as they are, so a scene can hand them on.
+//  - When a scene starts, the LED strip, each lamp and the LED matrix go off, except the ones
+//    enter() sets itself (so there is no off-then-on flicker) or keeps on purpose with
+//    Machine::keep_strip(), keep_lamp() or keep_matrix() (a hand-over from the last scene).
+//    While the countdown runs, the matrix shows it instead of going off. Anything set later
+//    (a step, a timer, an input) simply replaces the off state. Button LEDs are not touched.
 //  - In every scene but "punch", the punch actuator keeps pulling back (punch_hold_speed in
 //    MachineConfig); its limit switch stops it once it is in.
 //  - The camera looks for people only while the scene uses presence (uses_presence()). Going

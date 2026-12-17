@@ -69,6 +69,11 @@ if(BUILD_TESTING)
     src/machine.cpp src/steps.cpp src/scenes/intro_scene.cpp src/scenes/press_button_scene.cpp)
   target_include_directories(test_machine_presence PRIVATE include)
   target_link_libraries(test_machine_presence rclcpp::rclcpp)
+  # Strip, lamps and matrix at the start of each scene
+  ament_add_gtest(test_machine_lights test/test_machine_lights.cpp
+    src/machine.cpp src/steps.cpp src/scenes/lil_jokes_scene.cpp)
+  target_include_directories(test_machine_lights PRIVATE include)
+  target_link_libraries(test_machine_lights rclcpp::rclcpp)
 
 endif()
 

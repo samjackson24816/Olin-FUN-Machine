@@ -32,6 +32,7 @@ BigProblemScene::BigProblemScene(Machine & machine, const BigProblemConfig & con
 
 void BigProblemScene::enter()
 {
+  m_.keep_strip();  // the machine's lights stay on from the Startup
   m_.magnet(true);  // holds the lever on
   seated_ = m_.hall(hall::DROP_LEVER).value_or(false);
 

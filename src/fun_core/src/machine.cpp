@@ -14,7 +14,8 @@ Machine::Machine(Hardware & hardware, MachineConfig config, unsigned seed)
   rng_(seed),
   buttons_(cfg_.num_buttons),
   halls_(cfg_.num_halls),
-  sliders_(cfg_.num_sliders, -1)
+  sliders_(cfg_.num_sliders, -1),
+  lamp_set_(cfg_.num_lamps, false)
 {
 }
 
@@ -89,16 +90,39 @@ void Machine::switch_scene()
   pending_scene_.clear();  // exit() may not change scene
 
   scene_name_ = name;
+  strip_set_ = matrix_set_ = false;  // from here on, what the new scene sets (or keeps)
+  lamp_set_.assign(lamp_set_.size(), false);
   auto it = factories_.find(name);
   if (it == factories_.end()) {
     RCLCPP_WARN(logger(), "Scene \"%s\" is not written yet. The show stops here.", name.c_str());
     presence_detection(false);
+    lights_off_unless_set();
     return;
   }
   RCLCPP_INFO(logger(), "===== Scene: %s =====", name.c_str());
   scene_ = it->second(*this);
   presence_detection(scene_->uses_presence());
   scene_->enter();
+  lights_off_unless_set();
+}
+
+void Machine::lights_off_unless_set()
+{
+  if (!strip_set_) {
+    hw_.strip(0, 0, 0, StripMode::SOLID);
+  }
+  for (size_t i = 0; i < lamp_set_.size(); i++) {
+    if (!lamp_set_[i]) {
+      hw_.lamp(static_cast<int>(i), 0, 0);
+    }
+  }
+  if (!matrix_set_) {
+    if (countdown_running()) {
+      countdown_show();  // the countdown carries on from scene to scene (same end time)
+    } else {
+      hw_.matrix_off();
+    }
+  }
 }
 
 void Machine::presence_detection(bool on)
@@ -275,34 +299,47 @@ void Machine::button_leds_off()
 
 void Machine::lamp(int id, int value, int period_ms)
 {
+  keep_lamp(id);
   hw_.lamp(id, value, period_ms);
+}
+
+void Machine::keep_lamp(int id)
+{
+  if (id >= 0 && id < static_cast<int>(lamp_set_.size())) {
+    lamp_set_[id] = true;
+  }
 }
 
 void Machine::strip(int r, int g, int b, StripMode mode)
 {
+  strip_set_ = true;
   hw_.strip(r, g, b, mode);
 }
 
 void Machine::matrix_text(const std::string & text, int r, int g, int b)
 {
+  matrix_set_ = true;
   RCLCPP_INFO(logger(), "LED matrix: %s", text.c_str());
   hw_.matrix_text(text, r, g, b, MatrixLayout::SCROLL);
 }
 
 void Machine::matrix_text_fit(const std::string & text, int r, int g, int b)
 {
+  matrix_set_ = true;
   RCLCPP_INFO(logger(), "LED matrix (fit): %s", text.c_str());
   hw_.matrix_text(text, r, g, b, MatrixLayout::FIT);
 }
 
 void Machine::matrix_text_typing(const std::string & text, int r, int g, int b)
 {
+  matrix_set_ = true;
   RCLCPP_INFO(logger(), "LED matrix (typing): %s", text.c_str());
   hw_.matrix_text(text, r, g, b, MatrixLayout::TAIL);
 }
 
 void Machine::matrix_bars(bool left, bool right, int r, int g, int b)
 {
+  matrix_set_ = true;
   RCLCPP_INFO(logger(), "LED matrix bars: left %s, right %s", left ? "on" : "off",
     right ? "on" : "off");
   hw_.matrix_bars(left, right, r, g, b);
@@ -310,6 +347,7 @@ void Machine::matrix_bars(bool left, bool right, int r, int g, int b)
 
 void Machine::matrix_off()
 {
+  matrix_set_ = true;
   hw_.matrix_off();
 }
 
@@ -350,6 +388,7 @@ void Machine::countdown_show()
     RCLCPP_WARN(logger(), "countdown_show: no countdown running");
     return;
   }
+  matrix_set_ = true;
   hw_.matrix_countdown(countdown_remaining(), 0, 0, 0);
 }
 
