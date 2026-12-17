@@ -35,6 +35,7 @@ BigProblemScene::BigProblemScene(Machine & machine, const BigProblemConfig & con
 
 void BigProblemScene::enter()
 {
+  m_.keep_music();  // the general music from Startup plays on, through The Punch
   m_.keep_strip();  // the machine's lights stay on from the Startup
   m_.magnet(MagnetPower::FULL);  // so a pull cannot take the lever off
 

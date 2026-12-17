@@ -29,6 +29,7 @@ AughhhScene::AughhhScene(Machine & machine, const AughhhConfig & config)
 
 void AughhhScene::enter()
 {
+  m_.keep_music();  // the general music from Startup plays on, through The Punch
   m_.keep_strip();  // the machine's lights stay on from the Startup
   // A Big Problem's lever drop goes on here (sparks, then watching for the lever): see
   // Machine::lever_off. The magnet stays off until the lever is put back.

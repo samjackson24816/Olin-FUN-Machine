@@ -400,7 +400,7 @@ constexpr float MUSIC_SILENT = 0.001f;
 constexpr int MUSIC_FADE_STEPS = 16;
 }  // namespace
 
-void Machine::music(const std::string & clip_id, bool duck)
+void Machine::music(const std::string & clip_id, bool duck, float volume)
 {
   music_kept_ = true;
   bool playing = false;
@@ -415,6 +415,7 @@ void Machine::music(const std::string & clip_id, bool duck)
     }
     playing = true;
     track.duck = duck;
+    track.volume = volume;
     if (track.stopping) {  // fading out: it comes back (music_step sets the level)
       RCLCPP_INFO(logger(), "Music: %s again", clip_id.c_str());
       track.stopping = false;
@@ -429,6 +430,7 @@ void Machine::music(const std::string & clip_id, bool duck)
   MusicTrack track;
   track.clip = clip_id;
   track.duck = duck;
+  track.volume = volume;
   track.from = track.to = MUSIC_SILENT;
   track.start = now();
   track.sent = MUSIC_SILENT;
@@ -490,15 +492,15 @@ void Machine::music_step()
     duck_until_ = t + cfg_.music_duck_hold_sec;
   }
   const bool ducked = line_playing_ || t < duck_until_;
-  const float full = std::clamp(cfg_.music_volume, MUSIC_SILENT, 1.0f);
   // mpv's volume is cubic (gain = volume^3): -X dB is a volume factor of 10^(-X / 60).
-  const float low = std::max(
-    MUSIC_SILENT, full * static_cast<float>(std::pow(10.0, -cfg_.music_duck_db / 60.0)));
+  const float duck_factor = static_cast<float>(std::pow(10.0, -cfg_.music_duck_db / 60.0));
 
   for (auto it = music_.begin(); it != music_.end(); ) {
     MusicTrack & track = *it;
     if (!track.stopping) {
-      const float want = track.duck && ducked ? low : full;
+      const float full = std::clamp(cfg_.music_volume * track.volume, MUSIC_SILENT, 1.0f);
+      const float want =
+        track.duck && ducked ? std::max(MUSIC_SILENT, full * duck_factor) : full;
       if (track.fading_in || want != track.to) {
         const bool down = want < music_level(track, t);
         music_fade(track, want,

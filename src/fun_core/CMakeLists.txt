@@ -83,10 +83,14 @@ if(BUILD_TESTING)
     src/scenes/startup_scene.cpp src/pixel_art.cpp)
   target_include_directories(test_lever_off_loop PRIVATE include)
   target_link_libraries(test_lever_off_loop rclcpp::rclcpp)
-  # Background music: fades, ducking under lines, scene changes; Reconciliation's two loops
+  # Background music: fades, ducking under lines, scene changes; Reconciliation's two loops;
+  # the general music from Startup through The Punch
   ament_add_gtest(test_music test/test_music.cpp
     src/machine.cpp src/steps.cpp src/scenes/reconciliation_scene.cpp src/number_words.cpp
-    src/pixel_art.cpp src/matrix_art.cpp)
+    src/pixel_art.cpp src/matrix_art.cpp src/scenes/startup_scene.cpp
+    src/scenes/big_problem_scene.cpp src/scenes/aughhh_scene.cpp
+    src/scenes/dollar_eater_scene.cpp src/scenes/armed_button_scene.cpp
+    src/scenes/punch_scene.cpp src/scenes/sliders_chord_scene.cpp)
   target_include_directories(test_music PRIVATE include)
   target_link_libraries(test_music rclcpp::rclcpp)
   # The ship/shore switch tone: global, across scene changes

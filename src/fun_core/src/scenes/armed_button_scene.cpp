@@ -42,6 +42,7 @@ ArmedButtonScene::ArmedButtonScene(Machine & machine, const ArmedButtonConfig & 
 
 void ArmedButtonScene::enter()
 {
+  m_.keep_music();  // the general music from Startup plays on, through The Punch
   // The strip stays off (Machine turns it off, as enter() doesn't set it) until he spots the
   // green button: then only the LEDs by it light green, as he says "Oh, there it is!". The first
   // blue press turns the whole strip blue.
