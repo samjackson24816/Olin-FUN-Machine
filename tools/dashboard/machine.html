@@ -152,6 +152,8 @@
 
   /* side */
   .presence { display:flex; gap:6px; }
+  .shipshore { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .shipshore .row button.on { background:var(--accent); border-color:var(--accent); color:#06101f; font-weight:600; }
   .presence button.on { background:var(--accent); border-color:var(--accent); color:#06101f; font-weight:600; }
   .loops div { display:flex; gap:8px; align-items:center; font:12px ui-monospace, monospace; margin:4px 0; }
   .loops .bar { flex:1; height:8px; background:#14171c; border-radius:4px; overflow:hidden; }
@@ -219,6 +221,11 @@
             <label class="small dim">Big lever (punch)</label>
             <div class="small dim" id="lever-0-state">–</div>
           </div>
+        </div>
+        <div class="shipshore" title="3-way switch: sends SHIPSHORE SHIP / OFF / SHORE">
+          <label class="small dim">Ship / shore switch</label>
+          <div class="row" id="shipshore"></div>
+          <div class="small dim" id="shipshore-state">–</div>
         </div>
         <div>
           <div class="sliders" id="sliders"></div>
@@ -370,6 +377,17 @@ function setHall(i, inPlace) {
   const lever = $(`lever-${i}`);
   lever.classList.toggle(i === 1 ? 'off' : 'pulled', !inPlace);
   $(`lever-${i}-state`).textContent = inPlace ? 'in place' : (i === 1 ? 'OFF the machine' : 'pulled');
+}
+
+// ---------- ship/shore switch (3 positions; the tone plays while it is not OFF) ----------
+const SHIP_SHORE = ['OFF', 'SHIP', 'SHORE'];  // ShipShore.msg state = index
+const shipShoreButtons = ['SHIP', 'OFF', 'SHORE'].map(name =>
+  el('button', { textContent: name[0] + name.slice(1).toLowerCase(), onclick: () => sendLine(`SHIPSHORE ${name}`) }));
+$('shipshore').append(...shipShoreButtons);
+function setShipShore(state) {
+  const name = SHIP_SHORE[state] ?? 'OFF';
+  shipShoreButtons.forEach(b => b.classList.toggle('on', b.textContent.toUpperCase() === name));
+  $('shipshore-state').textContent = name === 'OFF' ? 'off' : `${name.toLowerCase()} (tone looping)`;
 }
 
 // ---------- sliders ----------
@@ -747,6 +765,9 @@ function onMsg({ topic, data, time, replay }) {
   } else if ((m = topic.match(/^\/teensy\/hall_(\d)$/))) {
     setHall(+m[1], data.pressed);
     say(`${m[1] === '1' ? 'Small lever' : 'Big lever'} ${data.pressed ? 'in place' : m[1] === '1' ? 'pulled off' : 'pulled'}`, 'input');
+  } else if (topic === '/teensy/ship_shore') {
+    setShipShore(data.state);
+    say(`Ship/shore switch: ${SHIP_SHORE[data.state] ?? data.state}`, 'input');
   } else if ((m = topic.match(/^\/teensy\/slider_(\d)$/))) {
     setSlider(+m[1], data.value);
   } else if (topic === '/teensy/key') {
