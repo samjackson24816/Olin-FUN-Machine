@@ -27,9 +27,12 @@ constexpr int BLUE_G = 0;
 constexpr int BLUE_B = 255;
 
 // The strip LEDs at the top corner by the green button (found on the real machine: LED 0 is at
-// the bottom of the button side), lit green when the scene starts so people look there.
+// the bottom of the button side), lit green as he says "Oh, there it is!" so people look there.
 constexpr int GREEN_FIRST_LED = 36;
 constexpr int GREEN_LAST_LED = 46;
+// When he says "Oh!" in ab_oh_there (oh_there_LEFT.mp4, the only take: silent until 2.7 s, then
+// "Oh, there it is!"). Change this if that clip changes.
+constexpr double OH_THERE_SPOTTED_SEC = 2.9;
 }  // namespace
 
 ArmedButtonScene::ArmedButtonScene(Machine & machine, const ArmedButtonConfig & config)
@@ -39,11 +42,13 @@ ArmedButtonScene::ArmedButtonScene(Machine & machine, const ArmedButtonConfig & 
 
 void ArmedButtonScene::enter()
 {
-  // Only the LEDs by the green button, green; the rest of the strip off. The first blue press
-  // turns the whole strip blue.
-  m_.strip_range(GREEN_FIRST_LED, GREEN_LAST_LED, 0, 255, 0);
+  // The strip stays off (Machine turns it off, as enter() doesn't set it) until he spots the
+  // green button: then only the LEDs by it light green, as he says "Oh, there it is!". The first
+  // blue press turns the whole strip blue.
+  auto light_corner = [this] {m_.strip_range(GREEN_FIRST_LED, GREEN_LAST_LED, 0, 255, 0);};
   steps_.run({
     play(READ_MANUAL),
+    call([this, light_corner] {m_.after(OH_THERE_SPOTTED_SEC, light_corner);}),
     play(OH_THERE),
     play(BLUE_HINT),
   }, [this] {wait_for_press();});

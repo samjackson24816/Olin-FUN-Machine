@@ -157,9 +157,11 @@ clip_player:
       ab_read_manual:  # "hmmm 'To reset the something something green button...'"
         - armed_button/initial_reading_instructions_1.mp4
         - armed_button/initial_reading_instructions_2.mp4
-      ab_oh_there:  # looks around: "There! Oh ok I see what's going on here"
-        - armed_button/oh_there_LEFT.mp4
-        - armed_button/oh_there_RIGHT.mp4
+      # looks around: "Oh, there it is! Oh ok I see what's going on here"
+      # Only the take where he looks to HIS right (toward the green button's corner).
+      # oh_there_RIGHT.mp4 (he looks to his left) stays in the folder but isn't used.
+      # The scene lights the corner at his "Oh!" (OH_THERE_SPOTTED_SEC in armed_button_scene.cpp).
+      ab_oh_there: armed_button/oh_there_LEFT.mp4
       ab_blue_hint:  # "The blue button you have should move the hand"
         - armed_button/the_blue_button_should_work_1.mp4
         - armed_button/the_blue_button_should_work_2.mp4
