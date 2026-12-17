@@ -1,6 +1,6 @@
 # Pi/Teensy Serial Protocol
 
-Version: 6 (final wiring; `MAGNET` takes a hold level 0..255; `STRIPRANGE` lights part of the strip). **This file is the single source of truth** for the Teensy's serial protocol: its messages, commands, device IDs and limits.
+Version: 7 (final wiring; `MAGNET` takes a hold level 0..255; `STRIPRANGE` lights part of the strip; version 7 adds the ship/shore switch, `SHIPSHORE`). teensy_node does not refuse a version 6 Teensy: it logs an error and works, without the ship/shore switch. **This file is the single source of truth** for the Teensy's serial protocol: its messages, commands, device IDs and limits.
 **Pin numbers live only in [pins.h](../firmware/teensy/pins.h).**
 If the firmware and this file disagree, fix whichever one is wrong in the same change.
 
@@ -55,8 +55,11 @@ IDs are 0-based, counted separately for each type. Add new devices at the end, s
 | SLIDER | 0 | Slider 1 |
 | SLIDER | 1 | Slider 2 |
 | SLIDER | 2 | Slider 3 |
+| SHIPSHORE | - | Ship/shore switch, 3 positions (ship / off / shore) |
 
 Switches connect their pin to GND when pressed; the Teensy uses its internal pull-ups.
+
+The ship/shore switch is the exception: its common is **3.3 V** (never 5 V, the Teensy 4.1 pins are not 5 V tolerant). It connects the ship pin or the shore pin to 3.3 V, and the Teensy uses its internal pull-downs, so an open pin reads off. Both pins HIGH at once is a wiring fault and is reported as `OFF`.
 
 There is no distance sensor. The final design detects people with a camera on the Pi, so version 2's `PROX` message is gone.
 
@@ -79,11 +82,12 @@ The wiring diagram shows about 200 strip LEDs; the real strip has 212, which is 
 
 | Message | Example | When | Meaning |
 |---|---|---|---|
-| `READY 6` | "READY 6" | Once after boot (after waiting up to 2 s for a connection) | Firmware is up; protocol version 6. The magnet is **on** (hold level 102, see [Holding the lever](#holding-the-lever)); all other outputs are off. The Pi should resend any state it wants. |
+| `READY 7` | "READY 7" | Once after boot (after waiting up to 2 s for a connection) | Firmware is up; protocol version 7. The magnet is **on** (hold level 102, see [Holding the lever](#holding-the-lever)); all other outputs are off. The Pi should resend any state it wants. |
 | `BTN <id> <v>` | "BTN 4 1" | On a debounced change | `v` = 1 pressed, 0 released |
 | `HALL <id> <v>` | "HALL 0 1" | On a debounced change | `v` = 1: the pin is pulled LOW (sensor sees its magnet, lever in place); 0: pin is high (lever pulled or removed, magnet more than a few cm away) |
 | `KEY <key> <v>` | "KEY 7 1" | On a debounced change | `<key>` is the character on the keypad; `v` = 1 pressed, 0 released |
 | `SLIDER <id> <v>` | "SLIDER 2 640" | When the value moves more than 8 since the last report, at most every 20 ms | `v` = 0..1023 |
+| `SHIPSHORE <state>` | "SHIPSHORE SHIP" | On a debounced change, and in reply to `SNAPSHOT` | `<state>` = `SHIP`, `SHORE` or `OFF`. Moving from ship to shore passes through `OFF`. On the Pi: `/teensy/ship_shore` (`ShipShore`, transient local) |
 | `DONE <kind> <id>` | "DONE MOTOR 0" | When a timed run ends by itself | `DONE MOTOR 0`, `DONE ACT 1`, `DONE SOLENOID 0`. A run that is stopped or replaced sends no `DONE`. |
 | `PONG` | "PONG" | In reply to `PING` | Link is alive |
 | `OK <command>` | "OK LAMP 0 30" | After every accepted command except `PING` and `SNAPSHOT` | The command line echoed back in uppercase, e.g. `OK STOP`. It means accepted, not finished. |
@@ -94,7 +98,7 @@ The wiring diagram shows about 200 strip LEDs; the real strip has 212, which is 
 | Message | Example | Effect |
 |---|---|---|
 | `PING` | "PING" | Teensy replies `PONG` |
-| `SNAPSHOT` | "SNAPSHOT" | Teensy reports every `BTN`, then every `HALL`, then every `SLIDER`. Keypad keys are not included. |
+| `SNAPSHOT` | "SNAPSHOT" | Teensy reports every `BTN`, then every `HALL`, then every `SLIDER`, then `SHIPSHORE`. Keypad keys are not included. |
 | `LAMP <id> <v>` | "LAMP 0 30" | Lamp to a steady brightness, 0..255 |
 | `LAMPPULSE <id> <v> <period_ms>` | "LAMPPULSE 0 150 2000" | Lamp breathes from off to brightness `v` and back, until the next `LAMP`/`LAMPPULSE` for that ID. `period_ms` is 100..60000 |
 | `STRIP <r> <g> <b>` | "STRIP 0 255 0" | Whole strip to one colour. `STRIP 0 0 0` = off |

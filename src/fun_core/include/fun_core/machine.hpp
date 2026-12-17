@@ -36,6 +36,12 @@ struct MachineConfig
   // stops it once it is in), so a punch that got stuck out goes back in. 0 = off.
   int punch_hold_speed = 255;
   std::string punch_scene = "punch";
+
+  // Ship/shore switch (see Machine::ship_shore_input): the tone each side loops, and how loud.
+  // Their own clip IDs, so nothing else (a scene, or ducking for the voice) ever touches them.
+  std::string ship_tone_clip = "ship_tone";
+  std::string shore_tone_clip = "shore_tone";
+  float ship_shore_volume = 1.0f;  // full volume, on top of everything else
 };
 
 class Machine
@@ -62,6 +68,13 @@ public:
   void key_input(char key, bool pressed);
   void presence_input(int level);
   void run_done_input(const std::string & kind, int id);
+  // SHIP/SHORE SWITCH (ship_shore::*): global, not part of any scene, so scenes never see it.
+  // SHIP loops cfg.ship_tone_clip, SHORE loops cfg.shore_tone_clip, OFF stops the tone. A new
+  // position swaps the tone at once. It keeps going through scene changes until the switch goes
+  // OFF, and it is sent again every few seconds while on, so a sound player that (re)starts
+  // later, or a loop that died, still plays it.
+  void ship_shore_input(int state);
+  int ship_shore() const {return ship_shore_;}
 
   // Name of the scene running now ("" before the first one). An unknown name stays here,
   // with no scene running.
@@ -185,6 +198,8 @@ private:
   void switch_scene();
   void run_ready();  // finished clips, then due timers
   void hold_punch_back();  // outside punch_scene: keep the punch actuator pulling back
+  void ship_shore_keep_playing();  // send the ship/shore tone again, when it is due
+  const std::string & ship_shore_clip(int state) const;  // "" for OFF
   void presence_detection(bool on);  // tell the hardware, if it changed
   void lights_off_unless_set();  // after enter(): see scene.hpp
   void lever_off_step();  // the next step of lever_off(), once its time has come
@@ -218,6 +233,8 @@ private:
   std::map<int, Timer> timers_;
   int next_timer_id_ = 1;
   double punch_hold_next_ = 0.0;  // now() when the pull-back run is sent again
+  int ship_shore_ = ship_shore::OFF;
+  double ship_shore_next_ = 0.0;  // now() when the tone is sent again (while not OFF)
 
 
   double countdown_end_ = -1.0;     // >= 0: running, ends at this now()

@@ -6,7 +6,8 @@
 //
 // Topics and actions (N = device ID):
 //   subscribes /teensy/btn_N, /teensy/slider_N, /teensy/hall_N,
-//              /teensy/key, /teensy/done                          from teensy_node
+//              /teensy/key, /teensy/done,
+//              /teensy/ship_shore (ShipShore, transient local)    from teensy_node
 //   subscribes /presence (Presence)                               from the camera node / dashboard
 //   publishes  /teensy/lamp_N, /teensy/strip, /teensy/magnet, /teensy/motor_N,
 //              /teensy/act_N, /teensy/solenoid, /teensy/snapshot  to teensy_node
@@ -79,6 +80,7 @@
 #include "fun_interfaces/msg/run_done.hpp"
 #include "fun_interfaces/msg/screen_text.hpp"
 #include "fun_interfaces/msg/sound_effect.hpp"
+#include "fun_interfaces/msg/ship_shore.hpp"
 #include "fun_interfaces/msg/sound_loop.hpp"
 #include "fun_interfaces/msg/strip_command.hpp"
 #include "fun_interfaces/msg/timed_run.hpp"
@@ -101,6 +103,7 @@ using fun_interfaces::msg::Presence;
 using fun_interfaces::msg::RunDone;
 using fun_interfaces::msg::ScreenText;
 using fun_interfaces::msg::SoundEffect;
+using fun_interfaces::msg::ShipShore;
 using fun_interfaces::msg::SoundLoop;
 using fun_interfaces::msg::StripCommand;
 using fun_interfaces::msg::TimedRun;
@@ -204,6 +207,10 @@ public:
     subs_.push_back(create_subscription<RunDone>(
       "/teensy/done", 10,
       [this](const RunDone & msg) {machine_->run_done_input(msg.kind, msg.id);}));
+    // Ship/shore switch: latched by teensy_node, so the current position arrives at startup.
+    subs_.push_back(create_subscription<ShipShore>(
+      "/teensy/ship_shore", rclcpp::QoS(1).reliable().transient_local(),
+      [this](const ShipShore & msg) {machine_->ship_shore_input(msg.state);}));
     subs_.push_back(create_subscription<Presence>(
       "/presence", 10, [this](const Presence & msg) {machine_->presence_input(msg.level);}));
 

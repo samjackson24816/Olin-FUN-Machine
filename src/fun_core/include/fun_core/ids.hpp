@@ -51,6 +51,14 @@ constexpr int HAND = 1;
 constexpr int COUNT = 2;
 }
 
+// Ship/shore switch positions (bonus input; the same numbers as fun_interfaces/ShipShore.msg)
+namespace ship_shore
+{
+constexpr int OFF = 0;
+constexpr int SHIP = 1;
+constexpr int SHORE = 2;
+}
+
 // Presence levels: where is the person
 namespace presence
 {

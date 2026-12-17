@@ -5,7 +5,7 @@
 #include <Adafruit_NeoPixel.h>
 #include "pins.h"
 
-const uint8_t PROTOCOL_VERSION = 6;
+const uint8_t PROTOCOL_VERSION = 7;
 const uint8_t MAX_LINE = 63;
 const uint16_t PULSE_UPDATE_MS = 20;
 
@@ -33,6 +33,8 @@ struct Lamp { uint8_t value; uint16_t periodMs; uint32_t startMs; };
 
 enum StripMode { STRIP_SOLID, STRIP_CHASE };
 
+enum ShipShore { SS_OFF, SS_SHIP, SS_SHORE };  // ship/shore switch position
+
 
 
 // INPUTS AND OUTPUTS
@@ -42,6 +44,9 @@ Input btns[NUM_BTNS];
 Input halls[NUM_HALLS];
 
 Input keys[NUM_KEY_ROWS][NUM_KEY_COLS];
+
+Input shipIn;   // SHIP_PIN reads HIGH
+Input shoreIn;  // SHORE_PIN reads HIGH
 
 Analog sliders[NUM_SLIDERS];
 
@@ -122,6 +127,29 @@ void updateSwitches() {
   }
 }
 
+// Ship/shore switch: the two pins are debounced like buttons, then reported as one state.
+// Moving from ship to shore passes through off, so the Pi may see SHIP, OFF, SHORE.
+const char *const SHIP_SHORE_NAMES[] = { "OFF", "SHIP", "SHORE" };
+ShipShore shipShoreSent = SS_OFF;  // the state last reported
+
+ShipShore shipShoreState() {
+  if (shipIn.stable && !shoreIn.stable) return SS_SHIP;
+  if (shoreIn.stable && !shipIn.stable) return SS_SHORE;
+  return SS_OFF;  // off, or both HIGH (a wiring fault)
+}
+
+void sendShipShore() {
+  shipShoreSent = shipShoreState();
+  Serial.printf("SHIPSHORE %s\n", SHIP_SHORE_NAMES[shipShoreSent]);
+}
+
+void updateShipShore() {
+  // | rather than ||, so both pins are always debounced.
+  bool changed = debounce(shipIn, digitalRead(SHIP_PIN) == HIGH) |
+                 debounce(shoreIn, digitalRead(SHORE_PIN) == HIGH);
+  if (changed && shipShoreState() != shipShoreSent) sendShipShore();
+}
+
 // Drive one column LOW at a time and see which rows follow. The other columns stay
 // as inputs, so two pressed keys cannot short two outputs together.
 
@@ -186,6 +214,7 @@ void sendSnapshot() {
   for (uint8_t i = 0; i < NUM_BTNS; i++) sendButton(i);
   for (uint8_t i = 0; i < NUM_HALLS; i++) sendHall(i);
   for (uint8_t i = 0; i < NUM_SLIDERS; i++) sendSlider(i);
+  sendShipShore();
 }
 
 // TIMED RUNS
@@ -708,6 +737,8 @@ void setup() {
   for (uint8_t pin : HALL_PINS) pinMode(pin, INPUT_PULLUP);
   for (uint8_t pin : KEY_ROW_PINS) pinMode(pin, INPUT_PULLUP);
   for (uint8_t pin : KEY_COL_PINS) pinMode(pin, INPUT);
+  pinMode(SHIP_PIN, INPUT_PULLDOWN);
+  pinMode(SHORE_PIN, INPUT_PULLDOWN);
 
   strip.begin();
   strip.setBrightness(STRIP_BRIGHTNESS);
@@ -728,6 +759,9 @@ void setup() {
 
   for (uint8_t i = 0; i < NUM_BTNS; i++) initInput(btns[i], digitalRead(BTN_PINS[i]) == LOW);
   for (uint8_t i = 0; i < NUM_HALLS; i++) initInput(halls[i], digitalRead(HALL_PINS[i]) == LOW);
+  initInput(shipIn, digitalRead(SHIP_PIN) == HIGH);
+  initInput(shoreIn, digitalRead(SHORE_PIN) == HIGH);
+  shipShoreSent = shipShoreState();  // the Pi asks with SNAPSHOT after READY
   for (uint8_t i = 0; i < NUM_SLIDERS; i++) {
     sliders[i].filtered = analogRead(SLIDER_PINS[i]);
     sliders[i].sent = sliderValue(i);
@@ -747,6 +781,7 @@ void loop() {
   updateMagnet();
   updateSerial();
   updateSwitches();
+  updateShipShore();
   updateKeypad();
   updateSliders();
   updatePulses();

@@ -83,6 +83,11 @@ if(BUILD_TESTING)
     src/scenes/startup_scene.cpp src/pixel_art.cpp)
   target_include_directories(test_lever_off_loop PRIVATE include)
   target_link_libraries(test_lever_off_loop rclcpp::rclcpp)
+  # The ship/shore switch tone: global, across scene changes
+  ament_add_gtest(test_ship_shore test/test_ship_shore.cpp
+    src/machine.cpp src/steps.cpp src/pixel_art.cpp)
+  target_include_directories(test_ship_shore PRIVATE include)
+  target_link_libraries(test_ship_shore rclcpp::rclcpp)
   ament_add_gtest(test_pixel_art test/test_pixel_art.cpp src/pixel_art.cpp src/matrix_art.cpp)
   target_include_directories(test_pixel_art PRIVATE include)
 

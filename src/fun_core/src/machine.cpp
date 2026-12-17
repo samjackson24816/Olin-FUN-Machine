@@ -59,6 +59,7 @@ void Machine::tick()
     scene_->tick();
   }
   hold_punch_back();
+  ship_shore_keep_playing();
 }
 
 void Machine::hold_punch_back()
@@ -74,6 +75,48 @@ void Machine::hold_punch_back()
   }
   hw_.actuator(actuator::PUNCH, -cfg_.punch_hold_speed, RUN_MS);
   punch_hold_next_ = now() + RESEND_SEC;
+}
+
+// The ship/shore tone does not belong to a scene: scene changes leave it alone.
+void Machine::ship_shore_input(int state)
+{
+  if (state != ship_shore::SHIP && state != ship_shore::SHORE) {
+    state = ship_shore::OFF;
+  }
+  if (state == ship_shore_) {
+    return;
+  }
+  const std::string & old_clip = ship_shore_clip(ship_shore_);
+  ship_shore_ = state;
+  const std::string & new_clip = ship_shore_clip(state);
+  RCLCPP_INFO(
+    logger(), "Ship/shore switch: %s",
+    state == ship_shore::SHIP ? "SHIP" : state == ship_shore::SHORE ? "SHORE" : "OFF");
+  if (!old_clip.empty() && old_clip != new_clip) {
+    hw_.sound_loop(old_clip, 0.0f);
+  }
+  ship_shore_next_ = now();
+  ship_shore_keep_playing();
+}
+
+void Machine::ship_shore_keep_playing()
+{
+  // A repeat of the same volume does not restart the loop (SoundLoop.msg); it only starts it
+  // again if the sound player lost it.
+  constexpr double RESEND_SEC = 2.0;
+  const std::string & clip = ship_shore_clip(ship_shore_);
+  if (clip.empty() || now() < ship_shore_next_) {
+    return;
+  }
+  hw_.sound_loop(clip, std::clamp(cfg_.ship_shore_volume, 0.0f, 1.0f));
+  ship_shore_next_ = now() + RESEND_SEC;
+}
+
+const std::string & Machine::ship_shore_clip(int state) const
+{
+  static const std::string none;
+  return state == ship_shore::SHIP ? cfg_.ship_tone_clip :
+         state == ship_shore::SHORE ? cfg_.shore_tone_clip : none;
 }
 
 void Machine::switch_scene()

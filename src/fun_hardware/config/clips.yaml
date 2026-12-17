@@ -13,6 +13,11 @@
 clip_player:
   ros__parameters:
     clips:
+      # --- Ship/shore switch (global, any scene; Machine::ship_shore_input) ---
+      # PLACEHOLDERS, to be replaced by the official files: 1 s sine tones (880 Hz / 220 Hz),
+      # whole cycles so they loop without a click, 48 kHz stereo 16-bit, -3 dBFS peak.
+      ship_tone: ship_shore/ship_tone.wav     # loops at full volume while the switch is on SHIP
+      shore_tone: ship_shore/shore_tone.wav   # loops at full volume while the switch is on SHORE
       # --- Sliders ---
       sliders_background: "sliders/static background.png"   # stays up behind the whole scene
       sliders_intro:

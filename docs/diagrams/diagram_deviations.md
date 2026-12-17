@@ -21,6 +21,17 @@ The code (`firmware/teensy/pins.h` and the Pi tools) matches reality. The diagra
 - The key characters are in `KEY_CHARS` in `pins.h`.
 - Changed 2026-12-02 (commit "Added change to 4x4 keypad").
 
+# Ship/shore switch (not on the diagrams)
+
+3-position switch, ship / off / shore. Common to **3.3 V** (not 5 V: Teensy 4.1 pins are not 5 V tolerant).
+
+| Position | Teensy pin |
+|---|---|
+| Ship | **36** (HIGH in ship) |
+| Shore | **37** (HIGH in shore) |
+
+Internal pull-downs, so off reads LOW on both. Added 2026-12-17 (protocol version 7).
+
 # Yes and No buttons
 
 `Final_Teensy_Wiring.png` has the Yes and No switch pins swapped.

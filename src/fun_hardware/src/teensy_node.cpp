@@ -3,8 +3,8 @@
 // The node has no logic of its own: it only translates between ROS and the serial lines.
 //
 // REAL OR SIMULATED, PER COMPONENT
-// Every input and output is a "component" (btn_3, hall_1, slider_0, key, lamp_0, strip, magnet,
-// motor_0, act_1, solenoid). Each one is either REAL or SIMULATED:
+// Every input and output is a "component" (btn_3, hall_1, slider_0, key, ship_shore, lamp_0,
+// strip, magnet, motor_0, act_1, solenoid). Each one is either REAL or SIMULATED:
 //   real      inputs come from the Teensy, outputs go to the Teensy.
 //   simulated inputs come only from /teensy/sim_line (e.g. "HALL 1 0"), the Teensy's own
 //             readings of that component are ignored. Outputs are only logged ("[SIM] would send").
@@ -14,6 +14,7 @@
 // ("all sim" and "all real" work too). /teensy/sources lists the simulated ones once per second.
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <map>
 #include <memory>
@@ -28,6 +29,7 @@
 #include "fun_interfaces/msg/key_event.hpp"
 #include "fun_interfaces/msg/lamp_command.hpp"
 #include "fun_interfaces/msg/run_done.hpp"
+#include "fun_interfaces/msg/ship_shore.hpp"
 #include "fun_interfaces/msg/strip_command.hpp"
 #include "fun_interfaces/msg/timed_run.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -42,6 +44,7 @@ using fun_interfaces::msg::ButtonEvent;
 using fun_interfaces::msg::KeyEvent;
 using fun_interfaces::msg::LampCommand;
 using fun_interfaces::msg::RunDone;
+using fun_interfaces::msg::ShipShore;
 using fun_interfaces::msg::StripCommand;
 using fun_interfaces::msg::TimedRun;
 
@@ -71,7 +74,7 @@ public:
     for (int i = 0; i < num_sliders; i++) {components_.insert("slider_" + std::to_string(i));}
     for (int i = 0; i < num_lamps; i++) {components_.insert("lamp_" + std::to_string(i));}
     for (int i = 0; i < num_actuators; i++) {components_.insert("act_" + std::to_string(i));}
-    for (const char * name : {"key", "strip", "magnet", "motor_0", "solenoid"}) {
+    for (const char * name : {"key", "ship_shore", "strip", "magnet", "motor_0", "solenoid"}) {
       components_.insert(name);
     }
     if (use_sim_) {
@@ -106,6 +109,10 @@ public:
     // All keys share one topic, and so do all finished runs. Deeper queues so none get dropped.
     key_pub_ = create_publisher<KeyEvent>("~/key", 50);
     done_pub_ = create_publisher<RunDone>("~/done", 10);
+    // The ship/shore switch is a state, not an event: latched, so a brain that starts later
+    // still gets the current position.
+    ship_shore_pub_ = create_publisher<ShipShore>(
+      "~/ship_shore", rclcpp::QoS(1).reliable().transient_local());
 
     // One subscription per lamp.
     for (int i = 0; i < num_lamps; i++) {
@@ -287,6 +294,10 @@ private:
       handle_done(in, line, from_sim);
       return;
     }
+    if (kind == "SHIPSHORE") {
+      handle_ship_shore(in, line, from_sim);
+      return;
+    }
 
     int id = -1;
     int value = -1;
@@ -317,9 +328,11 @@ private:
     } else if (kind == "READY") {
       RCLCPP_INFO(get_logger(), "Teensy: %s (protocol version %d)", line.c_str(), id);
       if (id != PROTOCOL_VERSION) {
+        // Not refused: every version since 6 works, a version 6 Teensy just never reports the
+        // ship/shore switch (it reads as OFF) until it is flashed with the new firmware.
         RCLCPP_ERROR(
-          get_logger(), "This node speaks protocol version %d. Update the Teensy or this node.",
-          PROTOCOL_VERSION);
+          get_logger(), "This node speaks protocol version %d. Update the Teensy or this node.%s",
+          PROTOCOL_VERSION, id == 6 ? " Until then the ship/shore switch is not read." : "");
       }
       resync();
     } else if (kind == "ERR") {
@@ -352,6 +365,33 @@ private:
     event.pressed = (value == 1);
     key_pub_->publish(event);
     RCLCPP_INFO(get_logger(), "Key %s %s", key.c_str(), event.pressed ? "PRESSED" : "released");
+  }
+
+  // "SHIPSHORE OFF|SHIP|SHORE"
+  void handle_ship_shore(std::istringstream & in, const std::string & line, bool from_sim)
+  {
+    std::string state;
+    in >> state;
+    std::transform(
+      state.begin(), state.end(), state.begin(),
+      [](unsigned char c) {return static_cast<char>(std::toupper(c));});
+    ShipShore msg;
+    if (state == "OFF") {
+      msg.state = ShipShore::OFF;
+    } else if (state == "SHIP") {
+      msg.state = ShipShore::SHIP;
+    } else if (state == "SHORE") {
+      msg.state = ShipShore::SHORE;
+    } else {
+      warn_unknown(line);
+      return;
+    }
+    if (!accepted("ship_shore", from_sim)) {
+      return;
+    }
+    msg.stamp = now();
+    ship_shore_pub_->publish(msg);
+    RCLCPP_INFO(get_logger(), "Ship/shore switch: %s", state.c_str());
   }
 
   // "DONE <kind> <id>"
@@ -485,7 +525,7 @@ private:
   }
 
   // Member variables (can be used by all functions)
-  static constexpr int PROTOCOL_VERSION = 6;
+  static constexpr int PROTOCOL_VERSION = 7;
 
   bool use_sim_;
   std::set<std::string> components_;  // every component
@@ -500,6 +540,7 @@ private:
   std::vector<rclcpp::Publisher<ButtonEvent>::SharedPtr> hall_pubs_;
   rclcpp::Publisher<KeyEvent>::SharedPtr key_pub_;
   rclcpp::Publisher<RunDone>::SharedPtr done_pub_;
+  rclcpp::Publisher<ShipShore>::SharedPtr ship_shore_pub_;
   std::vector<rclcpp::Subscription<LampCommand>::SharedPtr> lamp_subs_;
   rclcpp::Subscription<StripCommand>::SharedPtr strip_sub_;
   rclcpp::Subscription<std_msgs::msg::UInt8>::SharedPtr magnet_sub_;
