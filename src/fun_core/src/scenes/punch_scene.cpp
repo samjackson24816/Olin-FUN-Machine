@@ -29,7 +29,6 @@ PunchScene::PunchScene(Machine & machine, const PunchConfig & config)
 
 void PunchScene::enter()
 {
-  m_.keep_music();  // the general music from Startup plays on, through The Punch
   steps_.run({play(GUT)}, [this] {release();});
   if (cfg_.give_up_sec > 0.0) {
     m_.after(cfg_.give_up_sec, [this] {

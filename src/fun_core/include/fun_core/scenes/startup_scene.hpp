@@ -9,10 +9,6 @@
 //      button's light does not).
 //   4. A "thank you" voice line and video plays, then the next scene ("big_problem"). As it
 //      starts (the first video on the screen), a power-on sound plays on top of it.
-// Music: the general music ("general_music") fades in with that first video, not under the
-// alarm. It plays at a constant low level (music_volume, no ducking) so everything else is
-// heard over it, and carries on (keep_music) through A Big Problem, AUGHHH, Dollar Eater,
-// Armed Button and The Punch; Sliders chord does not keep it, so it fades out there.
 
 #include <string>
 
@@ -33,9 +29,6 @@ struct StartupConfig
   int lights_r = 180;              // the machine's lights once the alarm is over
   int lights_g = 180;
   int lights_b = 180;
-  // The general music's level: times music.volume, mpv's cubic volume (10^(-dB / 60)).
-  // The file is at -30 LUFS like the other loops; 0.825 = -5 dB, so about -35 LUFS.
-  double music_volume = 0.825;
   std::string next_scene = "big_problem";
 };
 

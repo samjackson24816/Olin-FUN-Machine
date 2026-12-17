@@ -121,14 +121,11 @@ public:
   //   - duck = true: while a line plays (play() without loop), it fades down by music_duck_db
   //     but keeps playing, and comes back up music_duck_hold_sec after the last line ends, so
   //     lines played back to back (the number words) hold it down the whole time.
-  //   - volume scales cfg.music_volume for this loop (e.g. 0.825 = -5 dB, mpv's cubic volume),
-  //     for music that sits low under everything. Calling music() again with another volume
-  //     fades to it.
   //   - music_stop() fades it out (fade_sec, 0 = cut now); a fade-out ends with volume 0,
   //     which stops the loop's mpv.
   // It ends with its scene (a fade-out at the switch) unless the next scene's enter() calls
   // music() or keep_music().
-  void music(const std::string & clip_id, bool duck = true, float volume = 1.0f);
+  void music(const std::string & clip_id, bool duck = true);
   void music_stop(double fade_sec);
   void music_stop() {music_stop(cfg_.music_fade_out_sec);}
   void keep_music() {music_kept_ = true;}
@@ -304,7 +301,6 @@ private:
   {
     std::string clip;
     bool duck = true;
-    float volume = 1.0f;    // times cfg.music_volume
     bool fading_in = true;  // the next fade is the fade-in
     bool stopping = false;  // fading out; volume 0 when the fade is over
     // The fade under way: from -> to over [start, start + sec]

@@ -288,8 +288,7 @@ TEST_F(Lever, LeavingBeforeTheSparksMeansNoSparks)
 }
 
 // Not the lever, but the same kind of sound: Startup starts the alarm and the countdown at once,
-// and plays power-on (a sound effect) as the first video, the thank-you line, starts. The general
-// music starts with it too (its fade-in: test_music).
+// and plays power-on (a sound effect) as the first video, the thank-you line, starts.
 TEST_F(Lever, StartupPlaysPowerOnWithTheFirstVideo)
 {
   go("startup");
@@ -297,10 +296,7 @@ TEST_F(Lever, StartupPlaysPowerOnWithTheFirstVideo)
   EXPECT_TRUE(machine.countdown_running());
   hw.sent.clear();
   run_to(6.1);  // alarm_sec
-  ASSERT_GE(hw.sent.size(), 3u);
-  EXPECT_EQ(
-    std::vector<std::string>(hw.sent.begin(), hw.sent.begin() + 3),
-    (std::vector<std::string>{"play startup_thanks", "sfx_power_on", "general_music on"}));
+  EXPECT_EQ(hw.sent, (std::vector<std::string>{"play startup_thanks", "sfx_power_on"}));
 }
 
 }  // namespace

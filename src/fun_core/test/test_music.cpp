@@ -3,10 +3,7 @@
 //   fade out at a scene change unless kept, cut at once with music_stop(0), never more than a
 //   few volume messages per fade; the sad music stops when the start button is pressed (and the
 //   start sound still plays), the reconciliation loop starts after "What's your favorite
-//   number?" and stays down through the whole number readback; the general music starts with
-//   Startup's first video (not under the alarm), plays low and never ducks, carries on without a
-//   restart through A Big Problem, AUGHHH, Dollar Eater, Armed Button and The Punch, and fades
-//   out at Sliders chord.
+//   number?" and stays down through the whole number readback.
 // Run: colcon test --packages-select fun_core
 
 #include <gtest/gtest.h>
@@ -20,14 +17,7 @@
 
 #include "fun_core/hardware.hpp"
 #include "fun_core/machine.hpp"
-#include "fun_core/scenes/armed_button_scene.hpp"
-#include "fun_core/scenes/aughhh_scene.hpp"
-#include "fun_core/scenes/big_problem_scene.hpp"
-#include "fun_core/scenes/dollar_eater_scene.hpp"
-#include "fun_core/scenes/punch_scene.hpp"
 #include "fun_core/scenes/reconciliation_scene.hpp"
-#include "fun_core/scenes/sliders_chord_scene.hpp"
-#include "fun_core/scenes/startup_scene.hpp"
 #include "rclcpp/logger.hpp"
 
 namespace fun_core
@@ -123,27 +113,6 @@ protected:
       });
     machine.add_scene("lil_jokes", [](Machine & m) {
         return std::make_unique<MusicScene>(m, "", false);
-      });
-    machine.add_scene("startup", [](Machine & m) {
-        return std::make_unique<StartupScene>(m, StartupConfig{});
-      });
-    machine.add_scene("big_problem", [](Machine & m) {
-        return std::make_unique<BigProblemScene>(m, BigProblemConfig{});
-      });
-    machine.add_scene("aughhh", [](Machine & m) {
-        return std::make_unique<AughhhScene>(m, AughhhConfig{});
-      });
-    machine.add_scene("dollar_eater", [](Machine & m) {
-        return std::make_unique<DollarEaterScene>(m, DollarEaterConfig{});
-      });
-    machine.add_scene("armed_button", [](Machine & m) {
-        return std::make_unique<ArmedButtonScene>(m, ArmedButtonConfig{});
-      });
-    machine.add_scene("punch", [](Machine & m) {
-        return std::make_unique<PunchScene>(m, PunchConfig{});
-      });
-    machine.add_scene("sliders_chord", [](Machine & m) {
-        return std::make_unique<SlidersChordScene>(m, SlidersChordConfig{});
       });
   }
 
@@ -361,67 +330,6 @@ TEST_F(Reconciliation, MusicFromTheQuestionDuckedThroughTheReadback)
   run_to(hw.time + 2.0);  // on to lil_jokes: it fades out
   EXPECT_EQ(machine.scene_name(), "lil_jokes");
   EXPECT_EQ(last("rc_music"), 0.0f);
-}
-
-// --- The general music: Startup's first video through The Punch ---
-
-const std::string GENERAL = "general_music";
-const float GENERAL_LEVEL = static_cast<float>(StartupConfig{}.music_volume);
-
-TEST_F(Music, GeneralMusicStartsWithTheFirstVideoNotUnderTheAlarm)
-{
-  go("startup");
-  run_to(StartupConfig{}.alarm_sec - 0.1);
-  EXPECT_FLOAT_EQ(last(GENERAL), -1.0f);  // nothing under the alarm
-  run_to(StartupConfig{}.alarm_sec + 0.1);
-  EXPECT_EQ(hw.clips.back(), "startup_thanks");
-  ASSERT_GT(last(GENERAL), 0.0f);  // its mpv has started
-  EXPECT_TRUE(machine.music_playing());
-  run_to(hw.time + 2.0);
-  EXPECT_FLOAT_EQ(last(GENERAL), GENERAL_LEVEL);  // faded in to its low level
-}
-
-TEST_F(Music, GeneralMusicIsNeverDucked)
-{
-  go("startup");
-  run_to(StartupConfig{}.alarm_sec + 2.0);  // the thank-you line is still playing
-  ASSERT_TRUE(machine.line_playing());
-  EXPECT_FLOAT_EQ(last(GENERAL), GENERAL_LEVEL);
-  machine.play("startup_thanks");  // another line: still no change
-  const double t = hw.time;
-  run_to(t + 1.0);
-  EXPECT_TRUE(since(GENERAL, t).empty());
-}
-
-TEST_F(Music, GeneralMusicCarriesOnThroughThePunchThenFadesAtSlidersChord)
-{
-  go("startup");
-  run_to(StartupConfig{}.alarm_sec + 2.0);
-  const double t = hw.time;
-  for (const char * scene : {"big_problem", "aughhh", "dollar_eater", "armed_button", "punch"}) {
-    go(scene);
-    run_to(hw.time + 1.0);
-    EXPECT_EQ(machine.scene_name(), scene);
-    EXPECT_TRUE(machine.music_playing()) << scene;
-  }
-  // Not one volume message since: no restart, no fade at any scene boundary
-  EXPECT_TRUE(since(GENERAL, t).empty());
-  EXPECT_FLOAT_EQ(last(GENERAL), GENERAL_LEVEL);
-
-  go("sliders_chord");
-  EXPECT_FALSE(machine.music_playing());
-  run_to(hw.time + 1.0);
-  EXPECT_FLOAT_EQ(last(GENERAL), 0.0f);  // faded out, its mpv stopped
-}
-
-TEST_F(Music, GeneralMusicStopsOnASkipElsewhere)
-{
-  go("startup");
-  run_to(StartupConfig{}.alarm_sec + 2.0);
-  go("big_problem");
-  go("lil_jokes");  // e.g. a restart, or fail: any scene that does not keep it
-  run_to(hw.time + 1.0);
-  EXPECT_FLOAT_EQ(last(GENERAL), 0.0f);
 }
 
 }  // namespace
