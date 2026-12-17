@@ -21,6 +21,17 @@ The code (`firmware/teensy/pins.h` and the Pi tools) matches reality. The diagra
 - The key characters are in `KEY_CHARS` in `pins.h`.
 - Changed 2026-12-02 (commit "Added change to 4x4 keypad").
 
+# Yes and No buttons
+
+`Final_Teensy_Wiring.png` has the Yes and No switch pins swapped.
+
+| | Diagram | Reality (checked on the hardware, 2026-12-17) |
+|---|---|---|
+| Pin 2 | Yes | **No** (BTN 1) |
+| Pin 3 | No | **Yes** (BTN 0) |
+
+- Pressing Yes used to report No and the other way round. `BTN_PINS` in `pins.h` now matches the real wiring, so the wire IDs (BTN 0 = Yes, BTN 1 = No) did not change.
+
 # Button LEDs
 
 

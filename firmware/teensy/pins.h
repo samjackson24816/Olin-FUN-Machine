@@ -10,7 +10,8 @@
 
 // BTN IDs 0..7
 // Each switch connects its pin to GND when pressed.
-const uint8_t BTN_PINS[] = { 2, 3, 4, 5, 12, 17, 18, 19 };
+// Yes is on pin 3 and No on pin 2 (the wiring diagram has them the other way round).
+const uint8_t BTN_PINS[] = { 3, 2, 4, 5, 12, 17, 18, 19 };
 const uint8_t NUM_BTNS   = sizeof(BTN_PINS) / sizeof(BTN_PINS[0]);
 
 // HALL IDs 0..1: 0 = Lever 1 (big right lever, punch), 1 = Lever 2 (falls off, held by the magnet).
