@@ -248,7 +248,10 @@ void MpvSession::check_start(std::vector<Event> & events)
     // Same token: the reply names the new playlist entry, so its events count for this load.
     draining_token_ = -1;
     reset_drain();
-    process_->send_line(R"({"command":["set_property","pause",false]})");
+    if (end_ == End::LAST_FRAME) {
+      // the screen's keep-open pause can stick (see playback-restart in poll())
+      process_->send_line(R"({"command":["set_property","pause",false]})");
+    }
     process_->send_line(
       std::string(R"({"command":["set_property","loop-file",)") +
       (watched_loop_ ? "\"inf\"" : "\"no\"") + "]}");
@@ -390,9 +393,12 @@ std::vector<MpvSession::Event> MpvSession::poll()
           process_->send_line(R"({"command":["stop"]})");
           process_->send_line(R"({"command":["set_property","pause",false]})");
         } else {
-          // mpv's keep-open pauses it at the end of a file, and now and then it keeps that pause
-          // after the next file loads (about half the time, right after a clip has ended). Play.
-          process_->send_line(R"({"command":["set_property","pause",false]})");
+          if (end_ == End::LAST_FRAME) {
+            // The screen's keep-open pauses it at the end of a file, and now and then it keeps
+            // that pause after the next file loads (about half the time, right after a clip has
+            // ended). Play. (The sound sessions never pause: --keep-open-pause=no.)
+            process_->send_line(R"({"command":["set_property","pause",false]})");
+          }
           if (current_token_ != silence_token_) {
             events.push_back({Event::Type::PLAYING, current_token_, ""});
           }
@@ -418,7 +424,8 @@ std::vector<MpvSession::Event> MpvSession::poll()
       }
     } else if (line.event == "property-change" && line.name == "eof-reached" && line.data_true) {
       if (current_token_ >= 0 && current_token_ == silence_token_) {
-        pause_at_end(current_token_);  // the silence is over: rest there, paused
+        // The rest silence is endless (see rest_on()), so this should not happen; if it does,
+        // there is nothing to report about it.
       } else if (current_token_ >= 0 && current_token_ != priming_token_) {
         if (end_ == End::LAST_FRAME) {
           events.push_back({Event::Type::ENDED, current_token_, "eof"});
@@ -440,10 +447,11 @@ std::vector<MpvSession::Event> MpvSession::poll()
     ask_time_remaining();
   }
   if (draining_token_ >= 0 && heard_at_known_ && now >= heard_at_) {
-    events.push_back({Event::Type::ENDED, draining_token_, "eof"});
-    pause_at_end(draining_token_);  // all of it has been heard
+    const int heard = draining_token_;
+    events.push_back({Event::Type::ENDED, heard, "eof"});
     draining_token_ = -1;
     reset_drain();
+    rest_after(heard);  // all of it has been heard
   }
   return events;
 }
@@ -455,14 +463,16 @@ void MpvSession::reset_drain()
   requery_pending_ = false;
 }
 
-// A sound session at the end of a file pauses there (see "Paused at the end" in the header).
-// Only if that file is the last thing loaded: a pause sent after a newer loadfile would pause
-// the new clip.
-// Disabled: on the Pi (mpv 0.40, pulse) a pause sent at the end of a very short file (the 50 ms
-// rest silence, a 27 ms button click) sometimes hangs mpv for good: its main thread waits on the
-// audio output forever and it never answers again, so every later sound effect is lost.
-void MpvSession::pause_at_end(int /*token*/)
+// Once a sound has been heard to its end, the session loads the endless rest silence, so mpv
+// never sits at the end of a file (see "Never at the end of a file" in the header). Only if that
+// sound is still the last thing loaded: a newer load must not be replaced. Never a pause: a
+// pause at the end of a very short file sometimes hangs mpv 0.40 for good on the Pi.
+void MpvSession::rest_after(int token)
 {
+  if (silence_.empty() || token != next_token_ || token != current_token_) {
+    return;
+  }
+  load_silence();
 }
 
 void MpvSession::ask_time_remaining()

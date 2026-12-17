@@ -14,7 +14,7 @@
   <arg name="arrival_button" default="3" description="button ID that stands in for presence detection: press = someone arrived, press again = they left. -1 = off. Always off with camera:=true"/>
   <arg name="camera" default="false" description="true = camera_node watches for people and publishes /presence (settings in fun_hardware/config/camera.yaml). Needs the camera and a build with OpenCV (pixi); the Docker sim has neither"/>
   <arg name="sim_components" default="" description="with use_sim:=false: components to simulate anyway (comma list, e.g. hall_1,btn_5). Also switchable on the dashboard"/>
-  <arg name="clip_fps" default="10" description="video frames per second on the screen (stop-motion look). 0 = each file's own rate"/>
+  <arg name="clip_fps" default="0" description="video frames per second on the screen (mpv fps filter). 0 = each file's own rate (the clips are 10 fps files already)"/>
   <arg name="sim_clip_sec" default="2.0" description="how long each simulated clip plays"/>
   <arg name="clip_player" default="true" description="false = do not start clip_player: something else serves /play_clip (the dashboard does in simulation, tools/dashboard/run_sim.sh)"/>
   <arg name="clips_sim" default="$(var use_sim)" description="true = the clip player only logs. false = it plays the real files with mpv (needs mpv installed). Set it apart from use_sim to hear the clips on a Mac with the Teensy faked"/>

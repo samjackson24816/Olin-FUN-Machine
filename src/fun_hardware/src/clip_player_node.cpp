@@ -48,8 +48,9 @@
 //   mpv_args         (string[], default [])     extra mpv options for every mpv,
 //                                               e.g. ["--audio-device=pulse/<sink name>"]
 //   clip_args        (string[], default ["--fs", "--panscan=1.0"])  extra mpv options for the screen window only
-//   clip_fps         (int, default 10)          the screen shows this many video frames per second
+//   clip_fps         (int, default 0)           the screen shows this many video frames per second
 //                                               (mpv drops the rest, for a stop-motion look). 0 = the file's own rate
+//                                               (the clips are 10 fps files already, so no filter)
 //   loop_args        (string[], default [])     extra mpv options for /audio/loop only
 //   ipc_dir          (string, default "/tmp")   where the mpv IPC sockets go
 //   sound_start_timeout_sec (double, default 0.5)  a sound (or sound effect) that has not started
@@ -114,7 +115,7 @@ public:
     mpv_args_ = declare_parameter<Strings>("mpv_args", Strings{});
     clip_args_ = declare_parameter<Strings>("clip_args", Strings{"--fs", "--panscan=1.0"});
     loop_args_ = declare_parameter<Strings>("loop_args", Strings{});
-    clip_fps_ = declare_parameter<int>("clip_fps", 10);
+    clip_fps_ = declare_parameter<int>("clip_fps", 0);
     ipc_dir_ = declare_parameter<std::string>("ipc_dir", "/tmp");
     sound_start_timeout_sec_ = declare_parameter<double>("sound_start_timeout_sec", 0.5);
     video_start_timeout_sec_ = declare_parameter<double>("video_start_timeout_sec", 1.5);
@@ -278,9 +279,11 @@ private:
   // the start of the next line. So:
   //   --keep-open=yes        a clip that ends stays loaded, so mpv never idles between clips
   //   --keep-open-pause=no   ... and does not pause there either (it would cut off the last
-  //                          ~0.35 s still in the buffers; the session pauses it itself once
-  //                          that has been heard, see "Paused at the end" in mpv_session.hpp)
-  //   rest_on(SILENCE)       opens the output at startup, and is loaded in place of a stop
+  //                          ~0.35 s still in the buffers)
+  //   rest_on(SILENCE)       opens the output at startup, and is loaded in place of a stop and
+  //                          once each clip has been heard to its end, so mpv never sits at
+  //                          the end of a file (its audio thread spins there; see "Never at the
+  //                          end of a file" in mpv_session.hpp)
   // mpv keeps the output for the next file only while the sample rate and channels stay the
   // same, so every voice file must be 48 kHz stereo (.m4a AAC or 16-bit .wav).
   // No --audio-stream-silence: with the output kept open it only delays the next clip
@@ -836,17 +839,17 @@ private:
 
   static constexpr double LOOP_RETRY_SEC = 5.0;
   static constexpr int SCREEN_TEXT_OVERLAY = 1;  // osd-overlay id of the screen text
-  // 50 ms of silence in the format of the voice and effect files (48 kHz stereo; mpv converts
-  // between AAC's float and WAV's 16-bit without reopening its output). Loading it opens the
-  // audio output; see start_voice.
+  // Endless silence (no duration) in the format of the voice and effect files (48 kHz stereo;
+  // mpv converts between AAC's float and WAV's 16-bit without reopening its output). Loading it
+  // opens the audio output, and the sound players rest on it between clips; see start_voice.
   static constexpr const char * SILENCE =
-    "av://lavfi:anullsrc=r=48000:cl=stereo:d=0.05,aformat=sample_fmts=s16";
+    "av://lavfi:anullsrc=r=48000:cl=stereo,aformat=sample_fmts=s16";
 
   bool use_sim_;
   double sim_clip_sec_;
   std::string mpv_path_;
   Strings mpv_args_, clip_args_, loop_args_;
-  int clip_fps_ = 10;
+  int clip_fps_ = 0;
   std::string ipc_dir_;
   double sound_start_timeout_sec_ = 0.5;
   double video_start_timeout_sec_ = 1.5;

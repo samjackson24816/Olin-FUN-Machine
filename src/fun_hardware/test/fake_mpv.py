@@ -5,7 +5,8 @@ Answers every command, and plays every loadfile at once (start-file, file-loaded
 playback-restart), except the first N loadfiles (--stall=N): those are taken and never start,
 like the sound that never played on the Pi.
 With --eof every file that starts also ends at once (eof-reached), and --log=FILE writes every
-command it gets to FILE, one JSON line each.
+command it gets to FILE, one JSON line each. --remaining=SEC answers every get_property
+time-remaining with SEC (default: no data, which the session reads as 0).
 """
 import json
 import os
@@ -16,6 +17,7 @@ stall = 0
 path = None
 eof = False
 log = None
+remaining = None
 for arg in sys.argv[1:]:
     if arg.startswith('--input-ipc-server='):
         path = arg.split('=', 1)[1]
@@ -23,6 +25,8 @@ for arg in sys.argv[1:]:
         stall = int(arg.split('=', 1)[1])
     elif arg == '--eof':
         eof = True
+    elif arg.startswith('--remaining='):
+        remaining = float(arg.split('=', 1)[1])
     elif arg.startswith('--log='):
         log = open(arg.split('=', 1)[1], 'w', buffering=1)
 
@@ -64,5 +68,7 @@ while True:
             send({'event': 'playback-restart'})
             if eof:
                 send({'event': 'property-change', 'name': 'eof-reached', 'data': True})
+        elif command == ['get_property', 'time-remaining'] and remaining is not None:
+            send({'data': remaining, 'request_id': request_id, 'error': 'success'})
         else:
             send({'request_id': request_id, 'error': 'success'})

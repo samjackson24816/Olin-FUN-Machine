@@ -18,11 +18,13 @@
 // one replaces it, so mpv never goes idle between clips. An idle mpv closes its audio output,
 // and opening it again costs ~0.15 s on the Pi at the start of the next clip.
 //
-// Paused at the end (sound sessions, End::SOUND_PLAYED): once a sound has been heard to its end,
-// and when the rest_on() silence ends, the session pauses mpv there. mpv sitting at the end of
-// a file with --keep-open-pause=no, not paused, spins its audio thread at 100% of a core (seen on
-// the Pi: the voice and effects players each took a full core while idle, and the sound went
-// choppy). Paused, its audio output still stays open; load() unpauses for the next file.
+// Never at the end of a file (sound sessions with rest_on()): mpv sitting at the end of a file
+// with --keep-open-pause=no, not paused, spins its audio thread at 20-100% of a core (seen on
+// the Pi: the voice and effects players each took up to a full core while idle, and the sound
+// went choppy). Pausing there is no cure: a pause at the end of a very short file sometimes
+// hangs mpv 0.40 for good. So the rest silence is endless, and once a sound has been heard to
+// its end (End::SOUND_PLAYED) the session loads that silence again, unless a newer load came
+// first. mpv is then always playing something, and its audio output stays open.
 //
 // Start watchdog: now and then mpv takes a file and never starts playing it (seen once on the
 // Pi: a sound that never played, with no error). With set_start_timeout(sec), a load that has
@@ -106,9 +108,10 @@ public:
   int load(const std::string & path, bool loop);
   void stop();
   void prime(const std::string & path);
-  // Load `silence` (a short silent source) now, which opens mpv's audio output before the first
-  // clip, and again in place of every stop(): a stopped mpv goes idle and closes its output.
-  // Nothing is reported about these loads.
+  // Load `silence` (an endless silent source, e.g. av://lavfi:anullsrc with no duration) now,
+  // which opens mpv's audio output before the first clip, again in place of every stop() (a
+  // stopped mpv goes idle and closes its output), and after every sound has been heard to its
+  // end (see "Never at the end of a file"). Nothing is reported about these loads.
   void rest_on(const std::string & silence);
   // Show only this many video frames per second (mpv drops the rest). 0 = every frame. Stills
   // (pictures) are left alone: the fps filter would leave them black.
@@ -153,7 +156,7 @@ private:
   std::chrono::steady_clock::time_point drain_deadline_;
   bool drain_deadline_known_ = false;
   void reset_drain();
-  void pause_at_end(int token);
+  void rest_after(int token);
   void ask_time_remaining();
   void watch_start(int token, const std::string & path, bool loop);
   void check_start(std::vector<Event> & events);
