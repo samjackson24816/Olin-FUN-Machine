@@ -479,11 +479,19 @@ for (const id of ['strip-top', 'strip-bottom']) {
   for (let i = 0; i < STRIP_DOTS; i++) { const d = el('i'); $(id).append(d); stripDots.push(d); }
 }
 const CHASE_GROUP = 8;  // matches firmware/teensy/pins.h: LEDs on, then the same number off
-let strip = { mode: 0, r: 0, g: 0, b: 0 }, chaseStep = 0;
+const STRIP_LEN = 212;  // matches firmware/teensy/pins.h; each dot stands for a few LEDs
+let strip = { mode: 0, r: 0, g: 0, b: 0, first: 0, count: 0 }, chaseStep = 0;
+// count > 0 (solid only): LEDs first..first+count-1 lit, the rest off
+const inRange = (s, i) => {
+  if (s.mode !== 0 || !s.count) return true;
+  const led = Math.floor(i * STRIP_LEN / stripDots.length);
+  return led >= s.first && led < s.first + s.count;
+};
+const rangeLabel = s => (s.mode === 0 && s.count) ? ` LEDs ${s.first}-${s.first + s.count - 1}` : '';
 function drawStrip() {
   const { mode, r, g, b } = strip, on = `rgb(${r},${g},${b})`, lit = !isOff(r, g, b);
   stripDots.forEach((d, i) => {
-    const show = lit && (mode === 0 || (i + chaseStep) % (2 * CHASE_GROUP) < CHASE_GROUP);
+    const show = lit && inRange(strip, i) && (mode === 0 || (i + chaseStep) % (2 * CHASE_GROUP) < CHASE_GROUP);
     d.style.background = show ? on : '';
     d.style.boxShadow = show ? `0 0 6px ${on}` : '';
   });
@@ -723,8 +731,8 @@ function onMsg({ topic, data, time, replay }) {
   } else if (topic === '/teensy/strip') {
     strip = data; drawStrip();
     const lit = !isOff(data.r, data.g, data.b);
-    $('strip-state').innerHTML = `LED strip: ${lit ? (data.mode === 1 ? 'chase ' : 'solid ') + swatch(data.r, data.g, data.b) : 'off'}`;
-    say(`LED strip ${lit ? (data.mode === 1 ? 'chase ' : '') + swatch(data.r, data.g, data.b) : 'off'}`);
+    $('strip-state').innerHTML = `LED strip: ${lit ? (data.mode === 1 ? 'chase ' : 'solid ') + swatch(data.r, data.g, data.b) + rangeLabel(data) : 'off'}`;
+    say(`LED strip ${lit ? (data.mode === 1 ? 'chase ' : '') + swatch(data.r, data.g, data.b) + rangeLabel(data) : 'off'}`);
   } else if (topic === '/matrix/command') {
     setMatrix(data, time);
     say(`Matrix: ${data.mode === 2 ? '"' + esc(data.text) + '"' : matrixLabel(data)}`);

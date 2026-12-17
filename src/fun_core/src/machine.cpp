@@ -316,6 +316,16 @@ void Machine::strip(int r, int g, int b, StripMode mode)
   hw_.strip(r, g, b, mode);
 }
 
+void Machine::strip_range(int first, int last, int r, int g, int b)
+{
+  if (first < 0 || last < first) {
+    RCLCPP_WARN(logger(), "strip_range(%d, %d): not a range of LEDs. Ignored.", first, last);
+    return;
+  }
+  strip_set_ = true;
+  hw_.strip_range(first, last - first + 1, r, g, b);
+}
+
 void Machine::matrix_text(const std::string & text, int r, int g, int b)
 {
   matrix_set_ = true;

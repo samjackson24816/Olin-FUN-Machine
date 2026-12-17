@@ -117,6 +117,14 @@ public:
     // LED strip
     strip_sub_ = create_subscription<StripCommand>(
       "~/strip", 10, [this](const StripCommand & cmd) {
+        if (cmd.count > 0 && cmd.mode == StripCommand::MODE_SOLID) {
+          // Part of the strip: LEDs first..last get the colour, the rest go off.
+          const int last = static_cast<int>(cmd.first) + static_cast<int>(cmd.count) - 1;
+          set_state(
+            "STRIP", "STRIPRANGE " + std::to_string(cmd.first) + " " + std::to_string(last) + " " +
+            rgb(cmd.r, cmd.g, cmd.b));
+          return;
+        }
         const std::string mode = (cmd.mode == StripCommand::MODE_CHASE) ? "CHASE " : "";
         set_state("STRIP", "STRIP " + mode + rgb(cmd.r, cmd.g, cmd.b));
       });
@@ -395,7 +403,7 @@ private:
     if (kind == "LAMP" || kind == "LAMPPULSE") {return "lamp_" + std::to_string(id);}
     if (kind == "ACT") {return "act_" + std::to_string(id);}
     if (kind == "MOTOR") {return "motor_0";}
-    if (kind == "STRIP") {return "strip";}
+    if (kind == "STRIP" || kind == "STRIPRANGE") {return "strip";}
     if (kind == "MAGNET") {return "magnet";}
     if (kind == "SOLENOID") {return "solenoid";}
     return "";
@@ -473,7 +481,7 @@ private:
   }
 
   // Member variables (can be used by all functions)
-  static constexpr int PROTOCOL_VERSION = 5;
+  static constexpr int PROTOCOL_VERSION = 6;
 
   bool use_sim_;
   std::set<std::string> components_;  // every component

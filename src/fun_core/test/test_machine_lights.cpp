@@ -38,6 +38,12 @@ public:
     sent.push_back(
       "strip " + std::to_string(r) + " " + std::to_string(g) + " " + std::to_string(b));
   }
+  void strip_range(int first, int count, int r, int g, int b) override
+  {
+    sent.push_back(
+      "strip_range " + std::to_string(first) + " " + std::to_string(count) + " " +
+      std::to_string(r) + " " + std::to_string(g) + " " + std::to_string(b));
+  }
   void matrix_text(const std::string & text, int, int, int, MatrixLayout) override
   {
     sent.push_back("matrix " + text);
@@ -171,6 +177,21 @@ TEST_F(MachineLights, TheCountdownCarriesOnAcrossScenes)
   // Once stopped, the matrix goes off as usual
   machine.countdown_stop();
   EXPECT_EQ(go("quiet"), ALL_OFF);
+}
+
+TEST_F(MachineLights, StripRangeSetsTheStrip)
+{
+  // first..last inclusive becomes first + count; it counts as setting the strip (no "off")
+  add("range", [](Machine & m) {m.strip_range(0, 46, 0, 255, 0);});
+  EXPECT_EQ(go("range"),
+    (std::vector<std::string>{"strip_range 0 47 0 255 0", "lamp 0 0", "lamp 1 0", "matrix off"}));
+
+  // A backwards or negative range is ignored, so the strip goes off as usual
+  add("bad_range", [](Machine & m) {
+      m.strip_range(10, 9, 0, 255, 0);
+      m.strip_range(-1, 5, 0, 255, 0);
+    });
+  EXPECT_EQ(go("bad_range"), ALL_OFF);
 }
 
 TEST_F(MachineLights, UnknownSceneStartsDark)

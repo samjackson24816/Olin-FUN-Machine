@@ -98,6 +98,9 @@ public:
   void button_leds_off();
   void lamp(int id, int value, int period_ms = 0);   // lamp::*; period_ms > 0 = pulse
   void strip(int r, int g, int b, StripMode mode = StripMode::SOLID);
+  // LEDs first..last (inclusive, 0-based) to one colour, every other LED off. A last past the
+  // end of the strip means "to the end".
+  void strip_range(int first, int last, int r, int g, int b);
 
   // LED MATRIX
   // Text wider than the panel: matrix_text scrolls it; matrix_text_fit shows it all at once

@@ -296,6 +296,18 @@ public:
     strip_pub_->publish(msg);
   }
 
+  void strip_range(int first, int count, int r, int g, int b) override
+  {
+    StripCommand msg;
+    msg.mode = StripCommand::MODE_SOLID;
+    msg.r = byte(r);
+    msg.g = byte(g);
+    msg.b = byte(b);
+    msg.first = static_cast<uint16_t>(std::clamp(first, 0, 65535));
+    msg.count = static_cast<uint16_t>(std::clamp(count, 1, 65535));
+    strip_pub_->publish(msg);
+  }
+
 
   void matrix_text(const std::string & text, int r, int g, int b, fun_core::MatrixLayout layout) override
   {

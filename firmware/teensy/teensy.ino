@@ -5,7 +5,7 @@
 #include <Adafruit_NeoPixel.h>
 #include "pins.h"
 
-const uint8_t PROTOCOL_VERSION = 5;
+const uint8_t PROTOCOL_VERSION = 6;
 const uint8_t MAX_LINE = 63;
 const uint16_t PULSE_UPDATE_MS = 20;
 
@@ -418,6 +418,15 @@ void stripFill(uint8_t r, uint8_t g, uint8_t b) {
   strip.show();
 }
 
+// LEDs first..last to one colour, every other LED off.
+void stripRange(uint16_t first, uint16_t last, uint8_t r, uint8_t g, uint8_t b) {
+
+  stripMode = STRIP_SOLID;
+  strip.clear();
+  strip.fill(strip.Color(r, g, b), first, last - first + 1);
+  strip.show();
+}
+
 void startChase(uint32_t colour) {
 
   stripMode = STRIP_CHASE;
@@ -528,7 +537,7 @@ const char *runCommand(const char *cmd, char **args, uint8_t argc) {
   struct Spec { const char *name; uint8_t argc; };
 
   static const Spec SPECS[] = {
-    { "STOP", 0 }, { "STRIP", 3 }, { "LAMP", 2 },
+    { "STOP", 0 }, { "STRIP", 3 }, { "STRIPRANGE", 5 }, { "LAMP", 2 },
     { "LAMPPULSE", 3 }, { "MOTOR", 3 }, { "ACT", 3 }, { "MAGNET", 1 }, { "SOLENOID", 1 },
   };
 
@@ -544,7 +553,7 @@ const char *runCommand(const char *cmd, char **args, uint8_t argc) {
 
   if (argc != spec->argc) return "usage";
 
-  long n[4] = { 0 };
+  long n[5] = { 0 };
 
   for (uint8_t i = 0; i < argc; i++) {
     if (!parseInt(args[i], n[i])) return "usage";
@@ -559,6 +568,13 @@ const char *runCommand(const char *cmd, char **args, uint8_t argc) {
     if (!isColor(n)) return "range";
 
     stripFill(n[0], n[1], n[2]);
+
+  } else if (strcmp(cmd, "STRIPRANGE") == 0) {
+
+    // A last past the end means "to the end"
+    if (!inRange(n[0], 0, STRIP_LEN - 1) || n[1] < n[0] || !isColor(n + 2)) return "range";
+
+    stripRange(n[0], min(n[1], (long)(STRIP_LEN - 1)), n[2], n[3], n[4]);
 
   } else if (strcmp(cmd, "LAMP") == 0) {
 
@@ -607,12 +623,12 @@ void handleLine(char *line) {
   char *cmd = strtok(line, " ");
   if (cmd == nullptr) return;
 
-  // No command has more than 4 arguments; a 5th is kept so it can be rejected.
-  char *args[5];
+  // No command has more than 5 arguments (STRIPRANGE); a 6th is kept so it can be rejected.
+  char *args[6];
 
   uint8_t argc = 0;
 
-  while (argc < 5) {
+  while (argc < 6) {
 
     char *token = strtok(nullptr, " ");
     if (token == nullptr) break;

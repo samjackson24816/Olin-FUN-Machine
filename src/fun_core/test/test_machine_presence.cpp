@@ -34,6 +34,7 @@ public:
   void button_led(int, int, int, int) override {}
   void lamp(int, int, int) override {}
   void strip(int, int, int, StripMode) override {}
+  void strip_range(int, int, int, int, int) override {}
   void matrix_text(const std::string &, int, int, int, MatrixLayout) override {}
   void matrix_countdown(double, int, int, int) override {}
   void matrix_bars(bool, bool, int, int, int) override {}

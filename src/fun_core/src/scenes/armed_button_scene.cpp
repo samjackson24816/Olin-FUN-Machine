@@ -25,6 +25,10 @@ const char * BUTTON_SFX = "ab_button_sfx";      // button noise, on every blue p
 constexpr int BLUE_R = 0;
 constexpr int BLUE_G = 0;
 constexpr int BLUE_B = 255;
+
+// The strip LEDs by the green button, lit green when the scene starts so people look there.
+constexpr int GREEN_FIRST_LED = 0;
+constexpr int GREEN_LAST_LED = 46;
 }  // namespace
 
 ArmedButtonScene::ArmedButtonScene(Machine & machine, const ArmedButtonConfig & config)
@@ -34,7 +38,9 @@ ArmedButtonScene::ArmedButtonScene(Machine & machine, const ArmedButtonConfig & 
 
 void ArmedButtonScene::enter()
 {
-  m_.keep_strip();  // the lights Dollar Eater put back to normal stay on
+  // Only the LEDs by the green button, green; the rest of the strip off. The first blue press
+  // turns the whole strip blue.
+  m_.strip_range(GREEN_FIRST_LED, GREEN_LAST_LED, 0, 255, 0);
   steps_.run({
     play(READ_MANUAL),
     play(OH_THERE),

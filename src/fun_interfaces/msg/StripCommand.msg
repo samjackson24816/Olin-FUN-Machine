@@ -8,3 +8,8 @@ uint8 mode
 uint8 r   # 0..255
 uint8 g
 uint8 b
+
+# Only part of the strip (MODE_SOLID only): LEDs first..first+count-1 get the colour and every
+# other LED goes off. count 0 (the default) = the whole strip.
+uint16 first  # first LED, 0-based
+uint16 count  # how many LEDs from `first`

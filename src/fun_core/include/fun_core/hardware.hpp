@@ -35,6 +35,8 @@ public:
   virtual void button_led(int led, int r, int g, int b) = 0;  // LED index on button_led_node
   virtual void lamp(int id, int value, int period_ms) = 0;
   virtual void strip(int r, int g, int b, StripMode mode) = 0;
+  // LEDs first..first+count-1 to one colour, every other LED off (count > 0).
+  virtual void strip_range(int first, int count, int r, int g, int b) = 0;
 
   // r g b = 0 0 0: matrix_node's default colour.
   virtual void matrix_text(const std::string & text, int r, int g, int b, MatrixLayout layout) = 0;

@@ -1,6 +1,6 @@
 # Pi/Teensy Serial Protocol
 
-Version: 5 (final wiring; `MAGNET` takes a hold level 0..255). **This file is the single source of truth** for the Teensy's serial protocol: its messages, commands, device IDs and limits.
+Version: 6 (final wiring; `MAGNET` takes a hold level 0..255; `STRIPRANGE` lights part of the strip). **This file is the single source of truth** for the Teensy's serial protocol: its messages, commands, device IDs and limits.
 **Pin numbers live only in [pins.h](../firmware/teensy/pins.h).**
 If the firmware and this file disagree, fix whichever one is wrong in the same change.
 
@@ -79,7 +79,7 @@ The wiring diagram shows about 200 strip LEDs; the real strip has 212, which is 
 
 | Message | Example | When | Meaning |
 |---|---|---|---|
-| `READY 5` | "READY 5" | Once after boot (after waiting up to 2 s for a connection) | Firmware is up; protocol version 5. The magnet is **on** (hold level 102, see [Holding the lever](#holding-the-lever)); all other outputs are off. The Pi should resend any state it wants. |
+| `READY 6` | "READY 6" | Once after boot (after waiting up to 2 s for a connection) | Firmware is up; protocol version 6. The magnet is **on** (hold level 102, see [Holding the lever](#holding-the-lever)); all other outputs are off. The Pi should resend any state it wants. |
 | `BTN <id> <v>` | "BTN 4 1" | On a debounced change | `v` = 1 pressed, 0 released |
 | `HALL <id> <v>` | "HALL 0 1" | On a debounced change | `v` = 1: the pin is pulled LOW (sensor sees its magnet, lever in place); 0: pin is high (lever pulled or removed, magnet more than a few cm away) |
 | `KEY <key> <v>` | "KEY 7 1" | On a debounced change | `<key>` is the character on the keypad; `v` = 1 pressed, 0 released |
@@ -99,6 +99,7 @@ The wiring diagram shows about 200 strip LEDs; the real strip has 212, which is 
 | `LAMPPULSE <id> <v> <period_ms>` | "LAMPPULSE 0 150 2000" | Lamp breathes from off to brightness `v` and back, until the next `LAMP`/`LAMPPULSE` for that ID. `period_ms` is 100..60000 |
 | `STRIP <r> <g> <b>` | "STRIP 0 255 0" | Whole strip to one colour. `STRIP 0 0 0` = off |
 | `STRIP CHASE <r> <g> <b>` | "STRIP CHASE 0 255 0" | Marquee: 8 LEDs on, 8 off, moving along the strip |
+| `STRIPRANGE <first> <last> <r> <g> <b>` | "STRIPRANGE 0 46 0 255 0" | LEDs `first`..`last` (inclusive, 0-based) to one colour, every other LED off. Stops a chase. `first` must be on the strip and `last` at least `first`; a `last` past the end means "to the end" |
 | `MOTOR <id> <speed> <ms>` | "MOTOR 0 150 500" | Run the motor. `speed` -255..255 (the sign sets the direction), `ms` 0 or more, capped at 10000. Speed 0 or `ms` 0 stops it. |
 | `ACT <id> <speed> <ms>` | "ACT 0 100 200" | Same, for an actuator |
 | `MAGNET <level>` | "MAGNET 102" | Electromagnet on, with no time limit, holding at `level` (1..255, 255 = full power). `MAGNET 0` = off. See [Holding the lever](#holding-the-lever) |
