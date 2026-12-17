@@ -31,7 +31,8 @@ Open <http://localhost:8765>: the **machine view** (`machine.html`), a picture o
   matrix (drawn with matrix_node's own fonts and layout), the two actuators (the position is
   an estimate from the commands), the dollar motor, the magnet and the marble solenoid.
 - **Screen and speaker:** the page plays each clip the brain asks for, with its video and
-  sound, and tells the brain when it ends, so the show keeps its real timing. Click
+  sound, and tells the brain when it ends, so the show keeps its real timing. Screen text
+  from the brain (`/screen/text`, e.g. the "Sliders" pointer) is drawn over the picture. Click
   **Sound on** to hear it (browsers start muted). Keep one tab open: every open tab plays.
   With no machine view open, each clip lasts 2 s.
 - **What happened:** a timeline of scene changes, inputs, outputs, clips and warnings.

@@ -204,6 +204,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_clip_library clip_library)
   ament_add_gtest(test_presence_logic test/test_presence_logic.cpp)
   target_link_libraries(test_presence_logic presence_logic)
+  ament_add_gtest(test_mpv_overlay test/test_mpv_overlay.cpp)
+  target_link_libraries(test_mpv_overlay mpv_media)
   # parent_watch.hpp (the root nodes stop when their show is gone): header only, Linux only
   ament_add_gtest(test_parent_watch test/test_parent_watch.cpp)
   target_include_directories(test_parent_watch PRIVATE include)

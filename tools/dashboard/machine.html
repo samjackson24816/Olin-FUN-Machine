@@ -55,12 +55,17 @@
   /* screen */
   .screen-wrap { flex:1.4; min-width:320px; }
   .screen { position:relative; aspect-ratio:16/9; background:#000; border-radius:8px; overflow:hidden;
-            border:6px solid #0b0c0f; box-shadow:inset 0 0 0 1px #222; }
+            border:6px solid #0b0c0f; box-shadow:inset 0 0 0 1px #222; container-type:size; }
   .screen video, .screen img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:none; }
   .screen .caption { position:absolute; left:8px; bottom:8px; right:8px; display:flex; gap:6px; align-items:center;
                      font:12px ui-monospace, monospace; }
   .screen .caption span { background:rgba(0,0,0,.65); padding:2px 7px; border-radius:5px; }
   .screen .empty { position:absolute; inset:0; display:grid; place-items:center; color:#3a3f48; font-size:13px; }
+  /* /screen/text, as clip_player draws it: white, black outline, bottom centre (56 of 720 high;
+     a little higher than on the real screen, to stay clear of the clip label) */
+  .screen .screen-text { position:absolute; left:4%; right:4%; bottom:12%; text-align:center; white-space:pre-line;
+                         color:#fff; font:7.8cqh/1.15 "DejaVu Sans", "Liberation Sans", sans-serif;
+                         -webkit-text-stroke:0.07em #000; paint-order:stroke fill; text-shadow:0.03em 0.03em 0.04em rgba(0,0,0,.6); }
   .voice { margin-top:8px; display:flex; gap:8px; align-items:center; font:12px ui-monospace, monospace; color:var(--dim); min-height:20px; }
   .voice b { color:var(--text); font-weight:500; }
   .eq { display:inline-flex; gap:2px; align-items:flex-end; height:12px; }
@@ -187,6 +192,7 @@
           <img id="screen-img" alt="">
           <video id="screen-video" playsinline muted></video>
           <div class="caption" id="screen-caption"></div>
+          <div class="screen-text" id="screen-text"></div>
         </div>
         <div class="voice"><span class="eq off" id="voice-eq"><i></i><i></i><i></i></span><span id="voice-text">speaker quiet</span></div>
         <audio id="voice" muted></audio>
@@ -764,6 +770,9 @@ function onMsg({ topic, data, time, replay }) {
     if (replay) return;
     const file = playSfx(data.clip_id);
     say(`♪ ${esc(data.clip_id)}${file ? ' (' + esc(decodeURIComponent(file.split('/').pop())) + ')' : ' (no file)'}`, 'clip');
+  } else if (topic === '/screen/text') {
+    $('screen-text').textContent = data.text;
+    say(data.text ? `Screen text: "${esc(data.text)}"` : 'Screen text cleared');
   } else if (topic === '/presence') {
     setPresence(data.level); say(`Person: ${LEVELS[data.level] || data.level}`, 'input');
   }

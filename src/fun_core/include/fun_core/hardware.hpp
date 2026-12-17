@@ -45,6 +45,9 @@ public:
   virtual void matrix_bars(bool left, bool right, int r, int g, int b) = 0;  // full-height edge bars
   virtual void matrix_off() = 0;
 
+  // Caption-style text on the HDMI screen, on top of the clips. "" = none.
+  virtual void screen_text(const std::string & text) = 0;
+
   virtual void magnet(bool on) = 0;
   virtual void motor(int id, int speed, int ms) = 0;     // speed -255..255, ms capped at 10000
   virtual void actuator(int id, int speed, int ms) = 0;  // same

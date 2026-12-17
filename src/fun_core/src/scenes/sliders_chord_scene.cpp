@@ -21,6 +21,7 @@ const char * DING = "sfx_ding";
 const char * CANCELLED_LINE = "sliders_cancelled";      // "Self Destruct Sequence Cancelled"
 const char * RETURN_LINE = "sliders_character_returns"; // "I think I figured out how to disab- oh..."
 const char * SAD_IDLE = "sliders_sad_idle";             // sad idle animation, loops
+const char * POINTER = "Sliders";                      // screen text once the sliders are live
 
 const double SEND_INTERVAL_SEC = 0.05;  // send loop volumes at most 20 times per second
 const float SEND_STEP = 0.01f;          // and only when one changes at least this much
@@ -107,6 +108,9 @@ void SlidersChordScene::start_game()
   }
   state_ = State::PLAYING;
   last_tick_ = m_.now();
+  if (cfg_.pointer_delay_sec >= 0.0) {
+    pointer_timer_ = m_.after(cfg_.pointer_delay_sec, [this] {m_.screen_text(POINTER);});
+  }
   send_volumes(m_.now(), true);  // all six loops start in the same tick, so they stay in sync
 }
 
@@ -234,6 +238,8 @@ void SlidersChordScene::finish()
 {
   state_ = State::FINISHED;
   RCLCPP_INFO(m_.logger(), "Sliders chord: solved, self destruct cancelled");
+  m_.cancel(pointer_timer_);  // solved before the pointer came up: it never does
+  m_.screen_text_clear();
   m_.countdown_stop();
   m_.strip(0, 255, 0);
   m_.matrix_text("STATUS GOOD", 0, 255, 0);  // green

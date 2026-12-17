@@ -67,8 +67,8 @@ from std_msgs.msg import Bool, Empty, Float32, String, UInt8, UInt32
 
 from fun_interfaces.action import PlayClip
 from fun_interfaces.msg import (AnalogReading, ButtonEvent, KeyEvent, LampCommand, LedCommand,
-                                MatrixCommand, Presence, RunDone, SoundEffect, SoundLoop,
-                                StripCommand, TimedRun)
+                                MatrixCommand, Presence, RunDone, ScreenText, SoundEffect,
+                                SoundLoop, StripCommand, TimedRun)
 
 PAGE = Path(__file__).with_name('index.html')
 MACHINE_PAGE = Path(__file__).with_name('machine.html')
@@ -301,6 +301,10 @@ class DashboardNode(Node):
         # only: a publisher here would not be transient local like the brain's.
         self.create_subscription(
             Bool, '/camera/detect', lambda m: self.on_message('/camera/detect', m),
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        # The brain's text on the HDMI screen (latched too), drawn over the page's screen.
+        self.create_subscription(
+            ScreenText, '/screen/text', lambda m: self.on_message('/screen/text', m),
             QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.closeness = []  # (time, closeness) of the last CALIBRATE_SEC, for calibration
         self.closeness_lock = threading.Lock()

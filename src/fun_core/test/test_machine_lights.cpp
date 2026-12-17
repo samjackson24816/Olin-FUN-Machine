@@ -1,5 +1,6 @@
-// Unit tests for the scene-start rule: the LED strip, the lamps and the LED matrix go off when a
-// scene starts, except what its enter() sets or keeps. Run: colcon test --packages-select fun_core
+// Unit tests for the scene-start rule: the LED strip, the lamps, the LED matrix and the screen
+// text go off when a scene starts, except what its enter() sets or keeps.
+// Run: colcon test --packages-select fun_core
 
 #include <gtest/gtest.h>
 
@@ -18,7 +19,8 @@ namespace fun_core
 namespace
 {
 
-// Records the light and matrix commands the Machine sends, in order. Clips never end.
+// Records the light and matrix commands the Machine sends, in order, and the screen text on its
+// own (so the light tests need not list it). Clips never end.
 class FakeHardware : public Hardware
 {
 public:
@@ -51,6 +53,7 @@ public:
   void matrix_countdown(double, int, int, int) override {sent.push_back("matrix countdown");}
   void matrix_bars(bool, bool, int, int, int) override {sent.push_back("matrix bars");}
   void matrix_off() override {sent.push_back("matrix off");}
+  void screen_text(const std::string & text) override {screen.push_back(text);}
   void magnet(bool) override {}
   void motor(int, int, int) override {}
   void actuator(int, int, int) override {}
@@ -60,6 +63,7 @@ public:
 
   double time = 0.0;
   std::vector<std::string> sent;
+  std::vector<std::string> screen;  // every screen_text() call, in order
 };
 
 // A scene whose enter() is whatever the test wants.
@@ -211,6 +215,52 @@ TEST_F(MachineLights, LilJokesHasAWhiteStripAndABlankMatrix)
   go("lit");
   EXPECT_EQ(go("lil_jokes"),
     (std::vector<std::string>{"strip 255 255 255", "lamp 0 0", "lamp 1 0", "matrix off"}));
+}
+
+TEST_F(MachineLights, ScreenTextIsClearedWhenTheSceneChanges)
+{
+  // The very first scene clears it: an earlier brain may have left text up
+  go("quiet");
+  EXPECT_EQ(hw.screen, (std::vector<std::string>{""}));
+
+  // Text shown later in a scene (a timer) is cleared by the next scene
+  add("pointer", [](Machine & m) {m.after(5.0, [&m] {m.screen_text("Sliders");});});
+  hw.screen.clear();
+  go("pointer");
+  EXPECT_TRUE(hw.screen.empty());  // nothing up, so nothing to clear
+  hw.time = 5.0;
+  machine.tick();
+  EXPECT_EQ(hw.screen, (std::vector<std::string>{"Sliders"}));
+  hw.screen.clear();
+  go("quiet");
+  EXPECT_EQ(hw.screen, (std::vector<std::string>{""}));
+
+  // A scene leaving before its timer fires never shows it
+  hw.screen.clear();
+  hw.time = 10.0;
+  go("pointer");
+  go("quiet");
+  hw.time = 20.0;
+  machine.tick();
+  EXPECT_TRUE(hw.screen.empty());
+}
+
+TEST_F(MachineLights, ScreenTextSetOrKeptInEnterStays)
+{
+  add("says_hi", [](Machine & m) {m.screen_text("Hi");});
+  go("says_hi");
+  // No clear before or after it (no flicker), and a repeat is not sent again
+  add("says_hi_again", [](Machine & m) {m.screen_text("Hi");});
+  hw.screen.clear();
+  go("says_hi_again");
+  EXPECT_TRUE(hw.screen.empty());
+
+  add("keeps", [](Machine & m) {m.keep_screen_text();});
+  go("keeps");
+  EXPECT_TRUE(hw.screen.empty());
+
+  go("quiet");
+  EXPECT_EQ(hw.screen, (std::vector<std::string>{""}));
 }
 
 }  // namespace

@@ -114,6 +114,33 @@ std::string json_quote(const std::string & text)
   return out + "\"";
 }
 
+std::string ass_escape(const std::string & text)
+{
+  std::string out;
+  for (const char c : text) {
+    switch (c) {
+      // A zero-width no-break space after a backslash, so "\N" or "\b1" stay as typed
+      case '\\': out += "\\\xEF\xBB\xBF"; break;
+      case '{': out += "\\{"; break;
+      case '}': out += "\\}"; break;
+      case '\n': out += "\\N"; break;
+      case '\r': break;
+      default: out += c;
+    }
+  }
+  return out;
+}
+
+std::string osd_overlay_line(int id, const std::string & ass_events, int res_y)
+{
+  const std::string head = R"({"command":{"name":"osd-overlay","id":)" + std::to_string(id);
+  if (ass_events.empty()) {
+    return head + R"(,"format":"none","data":""}})";
+  }
+  return head + R"(,"format":"ass-events","data":)" + json_quote(ass_events) +
+         R"(,"res_x":0,"res_y":)" + std::to_string(res_y) + "}}";
+}
+
 MpvSession::MpvSession(std::unique_ptr<MediaProcess> process, End end)
 : process_(std::move(process)), end_(end)
 {
@@ -246,6 +273,11 @@ void MpvSession::stop()
   draining_token_ = -1;
   watched_token_ = -1;
   process_->send_line(R"({"command":["stop"]})");
+}
+
+void MpvSession::overlay(int id, const std::string & ass_events)
+{
+  process_->send_line(osd_overlay_line(id, ass_events, 720));
 }
 
 void MpvSession::rest_on(const std::string & silence)

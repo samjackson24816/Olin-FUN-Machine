@@ -74,6 +74,7 @@
     Clip player. clips_sim:=true (the default when use_sim is true) only logs the clips; false
     plays the files listed in config/clips.yaml with mpv. On the Pi, audio_device sends the sound to
     the USB audio adapter (onboard audio is off); the deploy script sets it.
+    It also draws the brain's screen text (/screen/text) on top of the clips.
   -->
   <node pkg="fun_hardware" exec="clip_player_node" name="clip_player" output="screen"
         if="$(var clip_player)">

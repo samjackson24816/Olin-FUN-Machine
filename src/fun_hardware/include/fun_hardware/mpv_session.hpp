@@ -10,6 +10,7 @@
 //   prime(path)       loads a file paused, once, so mpv sets up its video output before the first
 //                     real clip (the first load takes ~0.65 s, every later one ~0.1 s)
 //   rest_on(silence)  sound-only sessions: keep mpv's audio output open for good (see below)
+//   overlay(id, ass)  text drawn on top of whatever is shown (mpv's osd-overlay)
 //   poll()            call often; returns what happened since the last call, by token
 //   set_start_timeout(sec)  start watchdog (see below)
 //
@@ -59,6 +60,14 @@ MpvLine parse_mpv_line(const std::string & line);
 // `text` as a JSON string with its quotes ("a \"b\"" -> "\"a \\\"b\\\"\"").
 std::string json_quote(const std::string & text);
 
+// `text` for an ASS event, shown as typed: { } and \ are not read as ASS codes, and a newline
+// character starts a new line.
+std::string ass_escape(const std::string & text);
+
+// The IPC line that sets overlay `id` to these ASS events (one per line, override tags allowed),
+// drawn on a canvas `res_y` high (its width follows the window's shape). "" removes it.
+std::string osd_overlay_line(int id, const std::string & ass_events, int res_y);
+
 class MpvSession
 {
 public:
@@ -106,6 +115,11 @@ public:
   {
     line_logger_ = std::move(logger);
   }
+  // Text on top of the picture (osd-overlay, ASS events on a 720-high canvas). It is not a
+  // subtitle: it stays up through every load and stop until it is replaced or removed (""), and
+  // --osd-level does not hide it. mpv draws it again only when it changes, so it costs nothing
+  // while it stays the same.
+  void overlay(int id, const std::string & ass_events);
 
   std::vector<Event> poll();
 

@@ -13,6 +13,8 @@
 //     "yeees" together for `chorus_sec`, then the ending plays (ding, lines, next scene).
 //     Moving a slider during the chorus stops it; it comes back after the delay if still solved.
 //     Both default to 0: the ending plays the moment all three land on target.
+//   - Pointer: `pointer_delay_sec` after the sliders go live (the intro line has asked the
+//     visitor to play with them), the screen says "Sliders" until they are solved.
 
 #include <string>
 #include <vector>
@@ -38,6 +40,8 @@ struct SlidersChordConfig
   double chorus_delay_sec = 0.0;  // all on target and untouched this long -> the chorus (0 = at once)
   double chorus_sec = 0.0;        // how long the chorus sings before the ending (0 = no chorus)
   double volume = 1.0;            // overall level of the six loops (0..1)
+  // "Sliders" on the screen this long after the sliders go live, until solved (< 0 = never)
+  double pointer_delay_sec = 5.0;
   bool short_ending = false;      // stop after "Self Destruct Sequence Cancelled" (no return line)
   std::string next_scene = "reconciliation";
 };
@@ -74,6 +78,7 @@ private:
   double chorus_since_ = -1.0;  // < 0 = no chorus right now
   double last_tick_ = -1.0;
   double last_send_ = -1.0;
+  int pointer_timer_ = 0;       // shows the "Sliders" pointer (0 = none)
   bool loops_on_ = false;
   std::vector<double> no_;      // smoothed gains per voice
   std::vector<double> yes_;

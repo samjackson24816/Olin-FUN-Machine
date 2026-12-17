@@ -2,6 +2,7 @@
 // FROM THE SCRIPT
 //   1. Voice line + video: "You know you haven't really been all that helpful..." (character walks off).
 //   2. Each of the 3 sliders gets a random target, somewhat far from where it is now.
+//      Pointer: pointer_delay_sec later the screen says "Sliders", until step 4.
 //   3. As soon as the targets are picked, a droning "noooo" fades in. As the sliders get closer to
 //      their targets, it crossfades into a droning "yeeessss".
 //   4. All 3 sliders on target (plus or minus a margin): stop the countdown, ding,
@@ -29,6 +30,8 @@ struct SlidersConfig
   int target_margin = 258;        // "on target" = within this much of the target: 258 each way is a zone 50% of the travel (0..1023) wide
   double hold_sec = 0.5;          // all sliders must stay on target this long
   double fade_in_sec = 1.5;       // how long the drone takes to fade in once the targets are picked
+  // "Sliders" on the screen this long after the targets are picked, until solved (< 0 = never)
+  double pointer_delay_sec = 5.0;
   bool short_ending = false;      // stop after "Self Destruct Sequence Cancelled" (no return line)
   std::string next_scene = "reconciliation";
 };
@@ -60,6 +63,7 @@ private:
   double last_volume_time_ = -1.0;
   float sent_no_ = -1.0f;       // last volumes sent, to send only real changes
   float sent_yes_ = -1.0f;
+  int pointer_timer_ = 0;       // shows the "Sliders" pointer (0 = none)
 };
 
 }  // namespace fun_core

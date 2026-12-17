@@ -21,6 +21,7 @@ const char * DING = "sfx_ding";
 const char * CANCELLED_LINE = "sliders_cancelled";      // "Self Destruct Sequence Cancelled"
 const char * RETURN_LINE = "sliders_character_returns"; // "I think I figured out how to disab- oh..."
 const char * SAD_IDLE = "sliders_sad_idle";             // sad idle animation, loops
+const char * POINTER = "Sliders";                      // screen text once the sliders are live
 
 const double VOLUME_INTERVAL_SEC = 0.05;  // send drone volumes at most 20 times per second
 const float VOLUME_STEP = 0.01f;          // and only when they change at least this much
@@ -68,6 +69,9 @@ void SlidersScene::start_game()
   }
   fade_start_ = m_.now();  // the drone fades in right away, no need to move a slider first
   state_ = State::PLAYING;
+  if (cfg_.pointer_delay_sec >= 0.0) {
+    pointer_timer_ = m_.after(cfg_.pointer_delay_sec, [this] {m_.screen_text(POINTER);});
+  }
 }
 
 void SlidersScene::tick()
@@ -131,6 +135,8 @@ void SlidersScene::finish()
 {
   state_ = State::FINISHED;
   RCLCPP_INFO(m_.logger(), "Sliders: all sliders on target, self destruct cancelled");
+  m_.cancel(pointer_timer_);  // solved before the pointer came up: it never does
+  m_.screen_text_clear();
   m_.countdown_stop();
   m_.sound_loop(DRONE_NO, 0.0f);
   m_.sound_loop(DRONE_YES, 0.0f);

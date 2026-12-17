@@ -113,12 +113,20 @@ public:
   void matrix_bars(bool left, bool right, int r = 255, int g = 255, int b = 255);
   void matrix_off();
 
+  // SCREEN TEXT
+  // Caption-style text on the HDMI screen (white, dark outline, bottom centre), on top of
+  // whatever clip plays; it stays up through clip changes. Use it for pointers like "Sliders".
+  // "\n" starts a new line. It goes away when the scene changes (see SCENE START).
+  void screen_text(const std::string & text);
+  void screen_text_clear() {screen_text("");}
+
   // SCENE START
-  // When a scene starts, the strip, each lamp and the matrix go off unless enter() sets them
-  // (see scene.hpp). Call these in enter() to keep what the last scene left instead.
+  // When a scene starts, the strip, each lamp, the matrix and the screen text go off unless
+  // enter() sets them (see scene.hpp). Call these in enter() to keep what the last scene left.
   void keep_strip() {strip_set_ = true;}
   void keep_lamp(int id);
   void keep_matrix() {matrix_set_ = true;}
+  void keep_screen_text() {screen_text_set_ = true;}
 
   // GLOBAL COUNTDOWN
   // It keeps counting past 0 into negative time. When it reaches 0 while running, the show
@@ -196,7 +204,12 @@ private:
   // Set by the scene since the switch began (or kept): lights_off_unless_set() leaves them.
   bool strip_set_ = false;
   bool matrix_set_ = false;
+  bool screen_text_set_ = false;
   std::vector<bool> lamp_set_;
+  // What the screen shows now, so a repeat or a clear of nothing is not sent.
+  // nullopt = not known (before the first scene): the first scene start clears it, in case
+  // clip_player still shows text from an earlier brain.
+  std::optional<std::string> screen_text_;
 };
 
 }  // namespace fun_core

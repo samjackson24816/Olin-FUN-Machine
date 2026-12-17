@@ -14,6 +14,8 @@
 //   publishes  /audio/loop (SoundLoop), /audio/sfx (SoundEffect), /matrix/command (MatrixCommand)
 //   publishes  /camera/detect (std_msgs/Bool, transient local)    to the camera node: true while
 //                                                                 the scene uses presence
+//   publishes  /screen/text (ScreenText, transient local)         to clip_player: caption-style
+//                                                                 text on the HDMI screen
 //   action client /play_clip (PlayClip)                           clip_player
 //
 // Parameters:
@@ -74,6 +76,7 @@
 #include "fun_interfaces/msg/matrix_command.hpp"
 #include "fun_interfaces/msg/presence.hpp"
 #include "fun_interfaces/msg/run_done.hpp"
+#include "fun_interfaces/msg/screen_text.hpp"
 #include "fun_interfaces/msg/sound_effect.hpp"
 #include "fun_interfaces/msg/sound_loop.hpp"
 #include "fun_interfaces/msg/strip_command.hpp"
@@ -95,6 +98,7 @@ using fun_interfaces::msg::LedCommand;
 using fun_interfaces::msg::MatrixCommand;
 using fun_interfaces::msg::Presence;
 using fun_interfaces::msg::RunDone;
+using fun_interfaces::msg::ScreenText;
 using fun_interfaces::msg::SoundEffect;
 using fun_interfaces::msg::SoundLoop;
 using fun_interfaces::msg::StripCommand;
@@ -147,6 +151,9 @@ public:
     // Transient local: a camera node that starts (or restarts) later still gets the current state
     detect_pub_ = create_publisher<std_msgs::msg::Bool>(
       "/camera/detect", rclcpp::QoS(1).reliable().transient_local());
+    // Transient local too: a clip_player that starts (or restarts) later shows the current text
+    screen_text_pub_ = create_publisher<ScreenText>(
+      "/screen/text", rclcpp::QoS(1).reliable().transient_local());
     clip_client_ = rclcpp_action::create_client<PlayClip>(this, "/play_clip");
 
 
@@ -357,6 +364,13 @@ public:
     matrix_pub_->publish(msg);
   }
 
+  void screen_text(const std::string & text) override
+  {
+    ScreenText msg;
+    msg.text = text;
+    screen_text_pub_->publish(msg);
+  }
+
   void magnet(bool on) override
   {
     std_msgs::msg::UInt8 msg;
@@ -443,6 +457,8 @@ private:
     sliders.target_margin = declare_parameter<int>("sliders.target_margin", sliders.target_margin);
     sliders.hold_sec = declare_parameter<double>("sliders.hold_sec", sliders.hold_sec);
     sliders.fade_in_sec = declare_parameter<double>("sliders.fade_in_sec", sliders.fade_in_sec);
+    sliders.pointer_delay_sec =
+      declare_parameter<double>("sliders.pointer_delay_sec", sliders.pointer_delay_sec);
     sliders.next_scene = declare_parameter<std::string>("sliders.next_scene", sliders.next_scene);
 
     fun_core::IntroConfig intro;
@@ -475,6 +491,8 @@ private:
       declare_parameter<double>("sliders_chord.chorus_delay_sec", chord.chorus_delay_sec);
     chord.chorus_sec = declare_parameter<double>("sliders_chord.chorus_sec", chord.chorus_sec);
     chord.volume = declare_parameter<double>("sliders_chord.volume", chord.volume);
+    chord.pointer_delay_sec =
+      declare_parameter<double>("sliders_chord.pointer_delay_sec", chord.pointer_delay_sec);
     chord.next_scene = declare_parameter<std::string>("sliders_chord.next_scene", chord.next_scene);
 
     fun_core::PressButtonConfig press;
@@ -712,6 +730,7 @@ private:
   rclcpp::Publisher<SoundEffect>::SharedPtr sfx_pub_;
   rclcpp::Publisher<MatrixCommand>::SharedPtr matrix_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr detect_pub_;
+  rclcpp::Publisher<ScreenText>::SharedPtr screen_text_pub_;
   rclcpp_action::Client<PlayClip>::SharedPtr clip_client_;
   rclcpp::TimerBase::SharedPtr tick_timer_;
 };

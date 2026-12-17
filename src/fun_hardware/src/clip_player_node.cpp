@@ -28,6 +28,10 @@
 //   socket, so the loop keeps its position. Volume 0 stops the loop.
 // Topic   /audio/sfx   (fun_interfaces/SoundEffect)  one-shot sound effects on top of the clip
 //   (e.g. the Armed Button's button noise). One at a time: a new one cuts off the one playing.
+// Topic   /screen/text (fun_interfaces/ScreenText, transient local)  caption-style text on the
+//   screen, e.g. the "Sliders" pointer. Drawn by the screen mpv as an osd-overlay (not a
+//   subtitle), so it stays on top through every clip, picture and black screen until the next
+//   message; "" removes it. If the screen mpv starts again, the text comes back with it.
 //
 // Clip ID -> file (example: config/clips.yaml):
 //   1. Parameter clips.<clip_id>: a path, absolute or relative to media_dir. A list of paths
@@ -77,6 +81,7 @@
 #include "fun_hardware/media_process.hpp"
 #include "fun_hardware/mpv_session.hpp"
 #include "fun_interfaces/action/play_clip.hpp"
+#include "fun_interfaces/msg/screen_text.hpp"
 #include "fun_interfaces/msg/sound_effect.hpp"
 #include "fun_interfaces/msg/sound_loop.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -88,6 +93,7 @@ using fun_hardware::ClipLibrary;
 using fun_hardware::MediaProcess;
 using fun_hardware::MpvSession;
 using fun_interfaces::action::PlayClip;
+using fun_interfaces::msg::ScreenText;
 using fun_interfaces::msg::SoundEffect;
 using fun_interfaces::msg::SoundLoop;
 using GoalHandle = rclcpp_action::ServerGoalHandle<PlayClip>;
@@ -148,6 +154,10 @@ public:
       "/audio/loop", 10, [this](const SoundLoop & msg) {set_loop(msg);});
     sfx_sub_ = create_subscription<SoundEffect>(
       "/audio/sfx", 10, [this](const SoundEffect & msg) {play_sfx(msg.clip_id);});
+    // Latched, like the brain's publisher: the current text arrives even if we start later
+    screen_text_sub_ = create_subscription<ScreenText>(
+      "/screen/text", rclcpp::QoS(1).reliable().transient_local(),
+      [this](const ScreenText & msg) {set_screen_text(msg.text);});
 
     timer_ = create_wall_timer(20ms, [this] {update();});
     if (use_sim_) {
@@ -254,6 +264,9 @@ private:
     if (screen_) {
       screen_->set_video_fps(clip_fps_);  // videos only; pictures stay as they are
       watch(*screen_, "screen", video_start_timeout_sec_);
+      if (!screen_text_.empty()) {
+        screen_->overlay(SCREEN_TEXT_OVERLAY, screen_text_ass(screen_text_));  // a restarted mpv
+      }
     }
     if (!screen_) {
       RCLCPP_ERROR(get_logger(), "[mpv] cannot start the screen player: %s", error.c_str());
@@ -620,6 +633,36 @@ private:
     }
   }
 
+  // ---------------------------------------------------------------- screen text
+
+  // Caption style: white, a thick black outline and a soft shadow, bottom centre. Sizes are on
+  // the overlay's 720-high canvas (fs 56 = letters about 1/13 of the screen height).
+  static std::string screen_text_ass(const std::string & text)
+  {
+    return R"({\an2\fs56\bord3.5\shad1.5\1c&HFFFFFF&\3c&H000000&\4c&H000000&\4a&H60&})" +
+           fun_hardware::ass_escape(text);
+  }
+
+  void set_screen_text(const std::string & text)
+  {
+    if (text == screen_text_) {
+      return;
+    }
+    screen_text_ = text;
+    if (text.empty()) {
+      RCLCPP_INFO(get_logger(), "%s screen text cleared", tag());
+    } else {
+      RCLCPP_INFO(get_logger(), "%s screen text: %s", tag(), text.c_str());
+    }
+    if (use_sim_) {
+      return;
+    }
+    // The screen mpv draws it. If it is not running, start_screen() shows it when it starts.
+    if (MpvSession * s = session(Channel::SCREEN)) {
+      s->overlay(SCREEN_TEXT_OVERLAY, text.empty() ? "" : screen_text_ass(text));
+    }
+  }
+
   // ---------------------------------------------------------------- sound effects
 
   void play_sfx(const std::string & clip_id)
@@ -790,6 +833,7 @@ private:
   }
 
   static constexpr double LOOP_RETRY_SEC = 5.0;
+  static constexpr int SCREEN_TEXT_OVERLAY = 1;  // osd-overlay id of the screen text
   // 50 ms of silence in the format of the voice and effect files (48 kHz stereo; mpv converts
   // between AAC's float and WAV's 16-bit without reopening its output). Loading it opens the
   // audio output; see start_voice.
@@ -819,8 +863,10 @@ private:
   std::map<std::string, rclcpp::Time> loop_retry_at_;  // failed loop -> earliest next try
   int loop_count_ = 0;
   std::vector<std::unique_ptr<MediaProcess>> stopping_;  // stopped loops, not yet exited
+  std::string screen_text_;  // shown on the screen now ("" = none)
   rclcpp::Subscription<SoundLoop>::SharedPtr loop_sub_;
   rclcpp::Subscription<SoundEffect>::SharedPtr sfx_sub_;
+  rclcpp::Subscription<ScreenText>::SharedPtr screen_text_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

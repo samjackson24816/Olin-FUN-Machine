@@ -39,6 +39,7 @@ public:
   void matrix_countdown(double, int, int, int) override {}
   void matrix_bars(bool, bool, int, int, int) override {}
   void matrix_off() override {}
+  void screen_text(const std::string &) override {}
   void magnet(bool) override {}
   void motor(int, int, int) override {}
   void actuator(int, int, int) override {}

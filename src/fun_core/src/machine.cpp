@@ -90,7 +90,8 @@ void Machine::switch_scene()
   pending_scene_.clear();  // exit() may not change scene
 
   scene_name_ = name;
-  strip_set_ = matrix_set_ = false;  // from here on, what the new scene sets (or keeps)
+  // From here on, what the new scene sets (or keeps)
+  strip_set_ = matrix_set_ = screen_text_set_ = false;
   lamp_set_.assign(lamp_set_.size(), false);
   auto it = factories_.find(name);
   if (it == factories_.end()) {
@@ -122,6 +123,9 @@ void Machine::lights_off_unless_set()
     } else {
       hw_.matrix_off();
     }
+  }
+  if (!screen_text_set_) {
+    screen_text("");  // pointers belong to their scene; sends nothing if there is no text
   }
 }
 
@@ -359,6 +363,21 @@ void Machine::matrix_off()
 {
   matrix_set_ = true;
   hw_.matrix_off();
+}
+
+void Machine::screen_text(const std::string & text)
+{
+  screen_text_set_ = true;
+  if (screen_text_ == text) {
+    return;
+  }
+  screen_text_ = text;
+  if (text.empty()) {
+    RCLCPP_INFO(logger(), "Screen text cleared");
+  } else {
+    RCLCPP_INFO(logger(), "Screen text: %s", text.c_str());
+  }
+  hw_.screen_text(text);
 }
 
 void Machine::countdown_start(double seconds)

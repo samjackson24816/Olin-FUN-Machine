@@ -100,6 +100,8 @@ Play the voice line and video: “ You know you haven't really been all that hel
 
 There are three linear sliders. Choose a position on each slider that is somewhat far from its current position. As soon as a slider is moved, fade in a droning “noooooo” sound. As a slider gets closer to its target position, crossfade the droning “noooo” into a droning “yeeessss”. The no and yes audio files will be made to loop cleanly.
 
+5 seconds after the sliders come alive, show “Sliders” as screen text (a pointer for the visitor). It stays until all three sliders are on target.
+
 Once all three sliders reach their yes position (plus or minus some margin of error) Play a ding noise and an audio line “Self Destruct Sequence Cancelled”. Stop the countdown. Display “STATUS GOOD” on the LED matrix in green.
 
 Play voice line and video: \*Character walks back on screen\* “I think I figured out how to disab– oh… No it’s fine, I get it. You don’t need me. I had a whole plan of fun activities for us to do” \*holds up open binder with fun planner\* “and maybe I started the self-destruct sequence. But we were having a good time\!” Play idle sad animation on screen. Change LED matrix to say “STATUS :(” in blue. Move to the next sequence: Reconciliation
@@ -133,3 +135,5 @@ Between shows, and after Fail. Wait until the falling-off lever (Lever 2) is rea
 # Display notes
 
 Text that does not fit on the LED matrix scrolls, about 5 seconds per full pass, unless the scene asks for it to be shown all at once (wrapped and in a smaller font) or, while typing, only its end.
+
+Screen text: short pointers for the visitor, shown on the HDMI screen like a caption (white letters with a dark outline, bottom centre) on top of whatever plays. A scene decides when it appears and goes; it always goes when the scene ends.
