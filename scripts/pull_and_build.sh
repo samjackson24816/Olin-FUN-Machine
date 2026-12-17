@@ -18,6 +18,15 @@
 # on (and can be fast-forwarded), the build is cancelled, the newer commit is pulled and that one
 # is built instead, all without letting go of the lock. A cancelled build does not count as tried
 # or failed. colcon only rebuilds what changed, so the cancelled work is mostly not lost.
+#
+# The show comes first (a reset should get into the show fast). When --show finds the background
+# auto-builder (--watch) building, it fetches: if that build is for an older commit than the
+# newest on origin, it asks it to stop (the cancel file), and the auto-builder hands over the lock
+# within a second; the show then pulls and builds the newest. If the background build is already
+# for the newest commit, the show waits for it, as that is quicker than starting over.
+#
+# While the show waits for a build or builds, the screen says which commit, which colcon packages
+# are building and for how long, every STATUS_INTERVAL seconds (default 15), so it never looks stuck.
 
 # Wrapped in main so bash reads the whole file before running it: the pull may rewrite it.
 main() {
@@ -34,13 +43,25 @@ main() {
   local ok_file="$state_dir/fun-machine.built-ok"     # last commit that built OK
   local tried_file="$state_dir/fun-machine.built-tried"  # last commit a build was tried for
   mkdir -p "$state_dir"
+  # Who is building what, since when ("--watch <commit> <start time>"), while a build runs, for a
+# waiting --show to read.
+  owner_file="$state_dir/fun-machine-build.owner"
+  # A --show waiting for the lock writes the commit of the background build it wants stopped.
+  cancel_file="$state_dir/fun-machine-build.cancel"
+  build_mode="$mode"
 
   exec 9> "$state_dir/fun-machine-build.lock"
   if ! flock -n 9; then
     log "another pull/build is running, waiting for it"
     status "UPDATING\\nWaiting for the background build"
-    flock 9
+    if [ "$mode" = --show ]; then
+      wait_for_lock_as_show
+    else
+      flock 9
+    fi
   fi
+  # Ours now: whatever the last holder left there is about it, not us.
+  rm -f "$owner_file" "$cancel_file"
 
   # The build runs in its own process group; take all of it down if this script is stopped.
   build_pid=""
@@ -76,9 +97,11 @@ main() {
         log "build OK ${head:0:7}"
         return 0
         ;;
-      3)
+      3|4)
         # Cancelled: put back what was tried before, so this commit does not count as tried.
         if [ -n "$prev_tried" ]; then echo "$prev_tried" > "$tried_file"; else rm -f "$tried_file"; fi
+        # 4: stopped for the show, which builds the newest itself. Let go of the lock.
+        [ "$rc" = 4 ] && return 0
         ;;
       *)
         log "build FAILED ${head:0:7}"
@@ -120,13 +143,61 @@ pull() {
     log "fast-forward failed (local changes in the way?), using the code that is here"
 }
 
-# The branch commit on origin, if it is newer than $1 and can be fast-forwarded to; else fails.
-# Fetches, but leaves the checked-out files alone.
+# --show only: wait for the lock, but stop a background build of an older commit (see the top).
+# Looks again whenever the background build moves on to another commit.
+wait_for_lock_as_show() {
+  local owner seen="" owner_mode owner_head owner_start newer rc next_fetch=0 next_status=0
+  local waiting_on=""
+  until flock -w 1 9; do
+    owner="$(cat "$owner_file" 2>/dev/null || true)"
+    read -r owner_mode owner_head owner_start <<< "$owner"
+    if [ -n "$waiting_on" ] && [ "$owner" = "$seen" ] && [ "$SECONDS" -ge "$next_status" ]; then
+      status "UPDATING ${owner_head:0:7}\\nBackground build: $(progress "$owner_start")"
+      next_status=$((SECONDS + ${STATUS_INTERVAL:-15}))
+    fi
+    [ -n "$owner" ] && [ "$owner" != "$seen" ] || continue
+    [ "$owner_mode" = --watch ] || continue
+    [ "$SECONDS" -ge "$next_fetch" ] || continue
+    newer="$(newer_commit "$owner_head")"
+    rc=$?
+    if [ "$rc" = 2 ]; then
+      next_fetch=$((SECONDS + 10))  # fetch failed (no network, or the auto-builder was fetching too)
+      continue
+    fi
+    seen="$owner"
+    if [ "$rc" = 0 ]; then
+      log "background build of ${owner_head:0:7} is older than ${newer:0:7}, stopping it"
+      status "NEWER CODE FOUND\\nStopping the background build"
+      echo "$owner_head" > "$cancel_file"
+      waiting_on=""
+    else
+      log "background build of ${owner_head:0:7} is the newest, waiting for it"
+      status "UPDATING ${owner_head:0:7}\\nFinishing the background build: $(progress "$owner_start")"
+      waiting_on="$owner_head"
+      next_status=$((SECONDS + ${STATUS_INTERVAL:-15}))
+    fi
+  done
+}
+
+# What is building and for how long, e.g. "fun_core (4:12)", for the build started at $1 (from
+# date +%s). The packages come from colcon's event log of the build running now.
+progress() {
+  local secs pkgs
+  secs=$(( $(date +%s) - ${1:-$(date +%s)} ))
+  pkgs="$(awk '/\) JobStarted:/ { on[$2] = 1 } /\) JobEnded:/ { delete on[$2] }
+    END { for (p in on) { gsub(/[()]/, "", p); list = list (list == "" ? "" : ", ") p }; print list }' \
+    log/latest_build/events.log 2>/dev/null)"
+  printf '%s (%d:%02d)' "${pkgs:-starting}" $((secs / 60)) $((secs % 60))
+}
+
+# The branch commit on origin, if it is newer than $1 and can be fast-forwarded to. Else fails:
+# 2 if the fetch failed, 1 if there is nothing newer. Fetches, but leaves the checked-out files
+# alone.
 newer_commit() {
   local built="$1" branch remote_sha
   branch="$(git branch --show-current)"
   [ -n "$branch" ] || return 1
-  timeout 30 git fetch --quiet origin "$branch" 2>/dev/null || return 1  # no network: keep going
+  timeout 30 git fetch --quiet origin "$branch" 2>/dev/null || return 2  # no network: keep going
   remote_sha="$(git rev-parse "origin/$branch" 2>/dev/null)" || return 1
   [ "$remote_sha" != "$built" ] || return 1
   git merge-base --is-ancestor "$built" "$remote_sha" 2>/dev/null || return 1
@@ -134,10 +205,11 @@ newer_commit() {
 }
 
 # Run the build for commit $1, checking for a newer commit every CHECK_INTERVAL seconds (but not
-# $2, a commit the pull could not get to). Returns the build's status, or 3 if it was cancelled
-# because a newer commit is there (then cancelled_for holds that commit).
+# $2, a commit the pull could not get to). Returns the build's status, 3 if it was cancelled
+# because a newer commit is there (then cancelled_for holds that commit), or 4 if a waiting
+# --show asked for it to stop (checked every second).
 build() {
-  local head="$1" stuck="$2" newer waited=0 rc
+  local head="$1" stuck="$2" newer waited=0 rc start next_status
   local interval="${CHECK_INTERVAL:-20}"
   # set -m puts the build in its own process group, so a cancel can kill all of it: pixi,
   # colcon, cmake, make and the compilers.
@@ -145,8 +217,21 @@ build() {
   pixi run --frozen build &
   build_pid=$!
   set +m
+  start="$(date +%s)"
+  next_status=$((SECONDS + ${STATUS_INTERVAL:-15}))
+  echo "$build_mode $head $start" > "$owner_file"
   while kill -0 "$build_pid" 2>/dev/null; do
     sleep 1
+    if [ "$SECONDS" -ge "$next_status" ]; then
+      status "BUILDING ${head:0:7}\\n$(progress "$start")"
+      next_status=$((SECONDS + ${STATUS_INTERVAL:-15}))
+    fi
+    if [ "$(cat "$cancel_file" 2>/dev/null)" = "$head" ]; then
+      log "the show is starting, stopping the build of ${head:0:7} and handing over to it"
+      stop_build
+      rm -f "$cancel_file"
+      return 4
+    fi
     waited=$((waited + 1))
     [ "$waited" -ge "$interval" ] || continue
     waited=0
@@ -162,6 +247,7 @@ build() {
   wait "$build_pid"
   rc=$?
   build_pid=""
+  rm -f "$owner_file"
   return "$rc"
 }
 
@@ -184,6 +270,7 @@ stop_build() {
   fi
   wait "$build_pid" 2>/dev/null
   build_pid=""
+  rm -f "$owner_file"
   return 0
 }
 

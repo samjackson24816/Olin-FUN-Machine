@@ -39,6 +39,7 @@ main() {
     status "BUILD FAILED\\nRunning the last good build"
     sleep 5
   fi
+  sync_units
   if [ ! -f install/setup.bash ]; then
     log "nothing is built, trying again"
     status "NOTHING BUILT\\nTrying again"
@@ -79,5 +80,20 @@ main() {
 
 log() { echo "[$(date "+%F %T")] $*"; }
 status() { scripts/status_screen.sh show "$1"; }
+
+# Keep the installed systemd units (written by scripts/service/install.sh) in step with the repo,
+# so a pulled change to them needs no reinstall. A changed unit counts from its next start or
+# stop; this does not restart anything.
+sync_units() {
+  local unit dir="$HOME/.config/systemd/user" changed=0
+  for unit in fun-show fun-autobuild; do
+    [ -f "$dir/$unit.service" ] || continue  # not installed as a service: leave it alone
+    if ! sed "s|REPO|$PWD|g" "scripts/service/$unit.service" | cmp -s - "$dir/$unit.service"; then
+      sed "s|REPO|$PWD|g" "scripts/service/$unit.service" > "$dir/$unit.service" &&
+        log "updated the installed $unit.service from the repo" && changed=1
+    fi
+  done
+  [ "$changed" = 0 ] || systemctl --user daemon-reload || log "systemctl daemon-reload failed"
+}
 
 main "$@"

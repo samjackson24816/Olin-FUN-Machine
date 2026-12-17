@@ -62,7 +62,14 @@ show() {
     echo $! > "$PID_FILE"
     return
   fi
-  ipc "[\"set_property\", \"osd-msg1\", $json_text]"
+  # mpv opens its IPC socket a moment after it starts, longer on a busy Pi (a build running):
+  # a message sent before then was lost, and the screen kept the old one. So try for up to 5 s.
+  local tries=0
+  until ipc "[\"set_property\", \"osd-msg1\", $json_text]"; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 10 ] || return
+    sleep 0.5
+  done
 }
 
 stop() {
