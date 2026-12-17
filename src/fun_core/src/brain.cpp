@@ -40,8 +40,6 @@
 //                                       every scene uses it unless it sets another. FULL = 255.
 //                                       Read each time, so `ros2 param set` takes effect at the
 //                                       next scene start
-//   music.volume, music.duck_db, music.duck_sec, music.unduck_sec, music.duck_hold_sec,
-//   music.fade_in_sec, music.fade_out_sec: background music, see MachineConfig
 //   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, armed_button.*, punch.*, sliders.*,
 //   sliders_chord.*, reconciliation.*, lil_jokes.*: see the scene Config structs
 
@@ -126,16 +124,6 @@ public:
     cfg.num_halls = declare_parameter<int>("num_halls", cfg.num_halls);
     cfg.num_actuators = declare_parameter<int>("num_actuators", cfg.num_actuators);
     cfg.punch_hold_speed = declare_parameter<int>("punch_hold_speed", cfg.punch_hold_speed);
-    cfg.music_volume =
-      static_cast<float>(declare_parameter<double>("music.volume", cfg.music_volume));
-    cfg.music_duck_db = declare_parameter<double>("music.duck_db", cfg.music_duck_db);
-    cfg.music_duck_sec = declare_parameter<double>("music.duck_sec", cfg.music_duck_sec);
-    cfg.music_unduck_sec = declare_parameter<double>("music.unduck_sec", cfg.music_unduck_sec);
-    cfg.music_duck_hold_sec =
-      declare_parameter<double>("music.duck_hold_sec", cfg.music_duck_hold_sec);
-    cfg.music_fade_in_sec = declare_parameter<double>("music.fade_in_sec", cfg.music_fade_in_sec);
-    cfg.music_fade_out_sec =
-      declare_parameter<double>("music.fade_out_sec", cfg.music_fade_out_sec);
     const int num_lamps = declare_parameter<int>("num_lamps", fun_core::lamp::COUNT);
     const auto leds = declare_parameter<std::vector<int64_t>>(
       "button_leds", std::vector<int64_t>(cfg.button_leds.begin(), cfg.button_leds.end()));
@@ -468,8 +456,6 @@ private:
     rec.after_answer_sec =
       declare_parameter<double>("reconciliation.after_answer_sec", rec.after_answer_sec);
     rec.chase_step_ms = declare_parameter<int>("reconciliation.chase_step_ms", rec.chase_step_ms);
-    rec.sad_music_stop_sec =
-      declare_parameter<double>("reconciliation.sad_music_stop_sec", rec.sad_music_stop_sec);
     rec.next_scene = declare_parameter<std::string>("reconciliation.next_scene", rec.next_scene);
     machine_->add_scene("reconciliation", [rec](fun_core::Machine & m) {
         return std::make_unique<fun_core::ReconciliationScene>(m, rec);
@@ -720,7 +706,6 @@ private:
     restart_at_ = now_sec() + 1.5;  // long enough to see the red flash
     machine_->stop_motion();
     machine_->stop_clip();
-    machine_->music_stop(0.0);  // now: the Machine does not tick any more, so no fade
     machine_->button_leds_off();
     machine_->button_led(restart_button_, 255, 0, 0);
     machine_->matrix_text_fit("RESTART");

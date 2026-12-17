@@ -15,7 +15,7 @@
 //   7. Machine::lever_off carries the rest on into "aughhh": once the fall-off sound is over
 //      (arm_fall_sec), the electric sparks loop; reattach_watch_after_sec (1.5 s) later it starts
 //      looking for the lever to be put back. Put back: sparks off, magnet FULL for the rest of
-//      that scene, the reattached sound (sfx_lever_reattached, a click), and that scene's
+//      that scene, the reattached sound (sfx_lever_reattached, no file yet), and that scene's
 //      on_lever_back().
 
 #include <cstddef>

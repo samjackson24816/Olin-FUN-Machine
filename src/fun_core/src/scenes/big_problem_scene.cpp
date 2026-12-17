@@ -21,7 +21,9 @@ const char * IDLE_FIXING = "bp_idle_fixing";  // looping animation while the tim
 const char * TICKING = "bp_fast_ticking";     // looping sound while the timer drops
 const char * ARM_FALL = "sfx_arm_fall";       // the lever falls off (sound effect)
 const char * SPARKS = "bp_electric_sparks";   // loops after that, until the lever is back
-const char * REATTACHED = "sfx_lever_reattached";  // the lever is put back: a click (sound effect)
+// TODO(sound): no file yet. Drop it in clipped_footage/a_big_problem/ and map this ID in
+// config/clips.yaml (the commented line there). Until then clip_player logs that it is missing.
+const char * REATTACHED = "sfx_lever_reattached";  // the lever is put back (sound effect)
 const std::vector<const char *> NUDGES = {
   "bp_nudge_ahem",  // "ahem! Timer, lever!"
   "bp_nudge_bop",   // "You ever use a Bop It?"

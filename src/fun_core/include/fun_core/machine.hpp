@@ -36,15 +36,6 @@ struct MachineConfig
   // stops it once it is in), so a punch that got stuck out goes back in. 0 = off.
   int punch_hold_speed = 255;
   std::string punch_scene = "punch";
-
-  // Background music (Machine::music). Volumes are mpv volumes (0..1, cubic: 0.5 = -18 dB).
-  float music_volume = 1.0f;       // full level of every music loop
-  double music_duck_db = 10.0;     // how far a ducked loop goes down while he talks
-  double music_duck_sec = 0.15;    // the fade down when a line starts
-  double music_unduck_sec = 0.3;   // the fade back up
-  double music_duck_hold_sec = 0.5;  // stays down this long after a line ends (back-to-back lines)
-  double music_fade_in_sec = 1.0;
-  double music_fade_out_sec = 0.4;  // at a scene change
 };
 
 class Machine
@@ -101,23 +92,6 @@ public:
   // One-shot sound effect on top of the clip (the clip keeps playing). A new one cuts off the
   // one still playing. Takes are picked at random, never the same one twice in a row.
   void sound_effect(const std::string & clip_id);
-
-  // BACKGROUND MUSIC
-  // A looping sound (a /audio/loop, its own mpv) under everything, with fades:
-  //   - music() fades it in (music_fade_in_sec). Calling it again for the music playing now
-  //     changes nothing; another clip fades the old one out while the new one fades in.
-  //   - duck = true: while a line plays (play() without loop), it fades down by music_duck_db
-  //     but keeps playing, and comes back up music_duck_hold_sec after the last line ends, so
-  //     lines played back to back (the number words) hold it down the whole time.
-  //   - music_stop() fades it out (fade_sec, 0 = cut now); a fade-out ends with volume 0,
-  //     which stops the loop's mpv.
-  // It ends with its scene (a fade-out at the switch) unless the next scene's enter() calls
-  // music() or keep_music().
-  void music(const std::string & clip_id, bool duck = true);
-  void music_stop(double fade_sec);
-  void music_stop() {music_stop(cfg_.music_fade_out_sec);}
-  void keep_music() {music_kept_ = true;}
-  bool music_playing() const;  // a music loop is on and not fading out
 
   // LEVER OFF (the small lever, hall::DROP_LEVER, has just been dropped by cutting the magnet)
   // Call it at the moment of the cut. Then, carried on across scene changes by the Machine:
@@ -216,7 +190,6 @@ private:
   void lever_off_step();  // the next step of lever_off(), once its time has come
   void lever_off_end();   // sparks off, nothing more to do
   void lever_back();      // step 3
-  void music_step();      // ducking and fades, every tick
   bool accepting() const {return scene_ && pending_scene_.empty();}
 
   struct Timer
@@ -279,27 +252,6 @@ private:
   LeverOff lever_off_;
   double lever_off_next_ = 0.0;
   bool lever_off_kept_ = false;
-
-  // music(): each loop playing or fading out (at most two: one fading in, one fading out).
-  struct MusicTrack
-  {
-    std::string clip;
-    bool duck = true;
-    bool fading_in = true;  // the next fade is the fade-in
-    bool stopping = false;  // fading out; volume 0 when the fade is over
-    // The fade under way: from -> to over [start, start + sec]
-    float from = 0.0f;
-    float to = 0.0f;
-    double start = 0.0;
-    double sec = 0.0;
-    float sent = -1.0f;  // the last volume sent
-    double sent_at = 0.0;
-  };
-  static float music_level(const MusicTrack & track, double t);  // its volume at t, on its fade
-  void music_fade(MusicTrack & track, float to, double sec);
-  std::vector<MusicTrack> music_;
-  bool music_kept_ = false;
-  double duck_until_ = -1.0;  // ducked until then (a line is playing, or just ended)
 };
 
 }  // namespace fun_core
