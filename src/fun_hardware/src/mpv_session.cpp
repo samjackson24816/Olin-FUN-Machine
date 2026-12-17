@@ -458,12 +458,11 @@ void MpvSession::reset_drain()
 // A sound session at the end of a file pauses there (see "Paused at the end" in the header).
 // Only if that file is the last thing loaded: a pause sent after a newer loadfile would pause
 // the new clip.
-void MpvSession::pause_at_end(int token)
+// Disabled: on the Pi (mpv 0.40, pulse) a pause sent at the end of a very short file (the 50 ms
+// rest silence, a 27 ms button click) sometimes hangs mpv for good: its main thread waits on the
+// audio output forever and it never answers again, so every later sound effect is lost.
+void MpvSession::pause_at_end(int /*token*/)
 {
-  if (end_ != End::SOUND_PLAYED || token != next_token_ || token != current_token_) {
-    return;
-  }
-  process_->send_line(R"({"command":["set_property","pause",true]})");
 }
 
 void MpvSession::ask_time_remaining()
