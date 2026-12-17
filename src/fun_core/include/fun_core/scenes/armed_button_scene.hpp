@@ -24,7 +24,8 @@
 //
 // Every blue press in the scene (any stage, LED on or not) plays a random button noise
 // (ab_button_sfx) as a sound effect, on top of the line playing. Never the same take twice in
-// a row, and a new press cuts off the noise still playing.
+// a row, and a new press cuts off the noise still playing. Once the green button is pressed
+// (stage 5's end), blue presses make no noise.
 //
 // To calibrate on the machine: hand_speed, run1_ms, run2_ms, run3_ms, mash_min_ms, mash_max_ms.
 

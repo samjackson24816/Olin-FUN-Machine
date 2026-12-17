@@ -66,8 +66,9 @@ void ArmedButtonScene::on_button(int id, bool pressed)
   if (id != btn::BLUE) {
     return;
   }
-  if (pressed) {
-    m_.sound_effect(BUTTON_SFX);  // every press, on top of the line; cuts off the last one
+  if (pressed && state_ != State::DONE) {
+    // Every press until the green button, on top of the line; cuts off the last one.
+    m_.sound_effect(BUTTON_SFX);
   }
   if (state_ == State::MASHING) {
     mash(pressed);
