@@ -43,7 +43,6 @@
 //                                       next scene start
 //   music.volume, music.duck_db, music.duck_sec, music.unduck_sec, music.duck_hold_sec,
 //   music.fade_in_sec, music.fade_out_sec: background music, see MachineConfig
-//   music.general_volume: the general music (Startup through The Punch), see StartupConfig
 //   press_button.*, startup.*, big_problem.*, aughhh.*, dollar_eater.*, armed_button.*, punch.*, sliders.*,
 //   sliders_chord.*, reconciliation.*, lil_jokes.*: see the scene Config structs
 
@@ -557,8 +556,6 @@ private:
 
     fun_core::StartupConfig startup;
     startup.alarm_sec = declare_parameter<double>("startup.alarm_sec", startup.alarm_sec);
-    startup.music_volume =
-      declare_parameter<double>("music.general_volume", startup.music_volume);
     startup.flash_period_sec =
       declare_parameter<double>("startup.flash_period_sec", startup.flash_period_sec);
     startup.marble_pulses = declare_parameter<int>("startup.marble_pulses", startup.marble_pulses);

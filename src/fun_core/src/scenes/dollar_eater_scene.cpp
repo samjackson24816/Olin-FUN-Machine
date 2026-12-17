@@ -38,7 +38,6 @@ DollarEaterScene::DollarEaterScene(Machine & machine, const DollarEaterConfig & 
 
 void DollarEaterScene::enter()
 {
-  m_.keep_music();  // the general music from Startup plays on, through The Punch
   m_.keep_strip();  // the machine's lights stay on from the Startup
   steps_.run({play(ASK)}, [this] {ask_done();});
 }
