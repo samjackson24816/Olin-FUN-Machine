@@ -8,8 +8,12 @@ camera:
   ros__parameters:
     device: /dev/v4l/by-id/usb-HD_USB_Camera_HD_USB_Camera_2020040501-video-index0
     rotate: 90  # degrees clockwise to turn the picture upright (0, 90, 180, 270): mounted on its side
-    detect_hz: 5.0
-    threads: 2
+    # Kept low so the detector does not starve the video and sound on the Pi: one detection
+    # takes about 0.4 s on one core, so 2 per second with 1 thread uses less than one core
+    # (5 per second with 2 threads used almost two). Arriving still takes 2 detections
+    # (enter_sec 0.5), about 1 s.
+    detect_hz: 2.0
+    threads: 1
 
     # Closeness = how much of the picture the nearest person fills, 0..1 (not meters)
     nearby: 0.45  # set on the dashboard 2026-12-09: closeness there 0.50

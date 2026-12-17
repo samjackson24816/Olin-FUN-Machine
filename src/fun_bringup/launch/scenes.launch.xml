@@ -85,7 +85,9 @@
     publishes it; otherwise the arrival button, the dashboard, or by hand:
       ros2 topic pub -1 /presence fun_interfaces/msg/Presence "{level: 2}"
   -->
-  <node pkg="fun_hardware" exec="camera_node" name="camera" output="screen" if="$(var camera)">
+  <!-- nice: lower CPU priority, so mpv and PipeWire win when they compete with the detector -->
+  <node pkg="fun_hardware" exec="camera_node" name="camera" output="screen" if="$(var camera)"
+        launch-prefix="nice -n 10">
     <param from="$(find-pkg-share fun_hardware)/config/camera.yaml"/>
   </node>
 

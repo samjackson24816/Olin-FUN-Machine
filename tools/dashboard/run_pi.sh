@@ -220,7 +220,7 @@ case "$MODE" in
       echo "WARNING: button LEDs will NOT work: run 'pixi run setup-pi' once (sudo rule missing)." >&2
     fi
     if [ "$CAMERA" = 1 ]; then
-      start ros2 run fun_hardware camera_node --ros-args -r __node:=camera \
+      start nice -n 10 ros2 run fun_hardware camera_node --ros-args -r __node:=camera \
         --params-file "$REPO/install/fun_hardware/share/fun_hardware/config/camera.yaml"
     fi
     ;;
