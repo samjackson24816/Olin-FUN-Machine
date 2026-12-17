@@ -607,6 +607,7 @@ private:
     punch.back_ms = declare_parameter<int>("punch.back_ms", punch.back_ms);
     punch.idle_min_sec = declare_parameter<double>("punch.idle_min_sec", punch.idle_min_sec);
     punch.idle_max_sec = declare_parameter<double>("punch.idle_max_sec", punch.idle_max_sec);
+    punch.hah_delay_sec = declare_parameter<double>("punch.hah_delay_sec", punch.hah_delay_sec);
     punch.buttons_sec = declare_parameter<double>("punch.buttons_sec", punch.buttons_sec);
     punch.give_up_sec = declare_parameter<double>("punch.give_up_sec", punch.give_up_sec);
     punch.next_scene = declare_parameter<std::string>("punch.next_scene", punch.next_scene);

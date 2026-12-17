@@ -134,8 +134,11 @@ void PunchScene::pulled()
   waiting_ = false;
   m_.cancel(ramble_timer_);
   steps_.cancel();
-  // Cuts off the rambling (play replaces the clip playing).
+  // Cuts off the rambling (play replaces the clip playing): he goes quiet for hah_delay_sec, then
+  // "HAH!".
+  m_.play(IDLE, nullptr, true);
   steps_.run({
+    wait(cfg_.hah_delay_sec),
     play(HAH),
     call([this] {
       m_.button_led(btn::YES, 0, 255, 0);

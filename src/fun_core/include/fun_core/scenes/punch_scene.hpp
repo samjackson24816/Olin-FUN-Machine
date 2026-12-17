@@ -6,7 +6,7 @@
 //      shut off I'd probably make it a big lever...", alternating with the idle animation
 //      (looping) for a few seconds between rambles.
 //   3. The lever is pulled (its hall sensor, Lever 1, stops seeing the magnet): the rambling
-//      is cut off and, punch_delay_sec after the pull, the punch actuator runs forward
+//      is cut off (idle animation for hah_delay_sec before "HAH!") and, punch_delay_sec after the pull, the punch actuator runs forward
 //      (release_speed) for release_ms. "HAH! Did it get you? Really?", the yes/no buttons light up for
 //      buttons_sec, then "Actually doesn't really matter", then the next scene.
 //   4. If the lever is not pulled within give_up_sec (counted from the start of the scene),
@@ -42,6 +42,7 @@ struct PunchConfig
   int back_ms = 1300;             // ...for this long
   double idle_min_sec = 4.0;      // idle animation between rambles, this long...
   double idle_max_sec = 7.0;      // ...up to this long
+  double hah_delay_sec = 1.0;     // after the pull, the idle animation this long before "HAH!"
   double buttons_sec = 1.0;       // the yes/no buttons stay lit this long after "HAH!"
   double give_up_sec = 90.0;      // no lever pull by then: go on anyway. 0 = wait forever
   std::string next_scene = "sliders_chord";
