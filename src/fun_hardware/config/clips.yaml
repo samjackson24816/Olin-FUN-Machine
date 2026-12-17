@@ -240,6 +240,7 @@ clip_player:
       # are about -21).
       rc_sad_music: reconciliation/sad_loop_music.wav   # the sad wait for the start button
       rc_music: reconciliation/reconciliation_loop.wav  # from "What's your favorite number?" on
+      general_music: music/general_music.wav  # Startup's first video through The Punch, low, not ducked. music-info/General_music.mp3: MP3 padding trimmed (loops without a click), -30 LUFS
       rc_intro:  # "Ah, you're right. Let's start over. What's your favorite number?"
         - reconciliation/your_right_lets_start_over_1.mp4
         - reconciliation/your_right_lets_start_over_2.mp4
