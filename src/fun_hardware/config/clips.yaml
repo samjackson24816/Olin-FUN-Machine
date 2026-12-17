@@ -107,9 +107,7 @@ clip_player:
       bp_fast_ticking: a_big_problem/fast_clock_ticking.mp3   # loops while the timer drops
       bp_electric_sparks: a_big_problem/electric_sparks_loop.wav  # loops after the fall-off sound until the lever is back (Machine::lever_off). 8 s of the 61 s original (2.0-10.3 s), end crossfaded into the start so it loops without a click
       sfx_arm_fall: a_big_problem/arm_fall.wav      # the magnet is cut and the lever falls (sound effect); the sparks start when it ends (big_problem.arm_fall_sec = its length, 1.41 s)
-      # TODO: the lever is put back (sound effect). No file yet: add a 48 kHz stereo 16-bit WAV
-      # here and uncomment. Until then clip_player logs that sfx_lever_reattached is missing.
-      # sfx_lever_reattached: a_big_problem/lever_reattached.wav
+      sfx_lever_reattached: a_big_problem/lever_reattached.wav  # the lever is put back (sound effect): a short click. music-info/reattach_lever.mp3, lead-in silence trimmed
       bp_nudge_ahem:
         - a_big_problem/ahem_lever_1.mp4
         - a_big_problem/ahem_lever_2.mp4
@@ -237,6 +235,11 @@ clip_player:
 
       # --- Reconciliation (docs/Keypad scene favorite number — behavior spec.md.pdf) ---
       rc_start_sound: reconciliation/start_sound.wav
+      # Background music (Machine::music: loops, ducks under his lines). From music-info/, the
+      # MP3 encoder silence trimmed so they loop without a gap, levelled to -30 LUFS (his lines
+      # are about -21).
+      rc_sad_music: reconciliation/sad_loop_music.wav   # the sad wait for the start button
+      rc_music: reconciliation/reconciliation_loop.wav  # from "What's your favorite number?" on
       rc_intro:  # "Ah, you're right. Let's start over. What's your favorite number?"
         - reconciliation/your_right_lets_start_over_1.mp4
         - reconciliation/your_right_lets_start_over_2.mp4

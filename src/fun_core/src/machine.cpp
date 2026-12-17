@@ -1,6 +1,7 @@
 #include "fun_core/machine.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "rclcpp/logging.hpp"
@@ -59,6 +60,7 @@ void Machine::tick()
     scene_->tick();
   }
   hold_punch_back();
+  music_step();
   ship_shore_keep_playing();
 }
 
@@ -138,6 +140,7 @@ void Machine::switch_scene()
   strip_set_ = matrix_set_ = screen_text_set_ = false;
   lamp_set_.assign(lamp_set_.size(), false);
   lever_off_kept_ = false;
+  music_kept_ = false;
   magnet_set_ = false;
   auto it = factories_.find(name);
   if (it == factories_.end()) {
@@ -146,6 +149,7 @@ void Machine::switch_scene()
     lights_off_unless_set();
     magnet(MagnetPower::REST);
     lever_off_end();
+    music_stop();
     return;
   }
   RCLCPP_INFO(logger(), "===== Scene: %s =====", name.c_str());
@@ -158,6 +162,9 @@ void Machine::switch_scene()
   }
   if (!lever_off_kept_) {
     lever_off_end();
+  }
+  if (!music_kept_) {
+    music_stop();
   }
 }
 
@@ -382,6 +389,140 @@ void Machine::lever_off_end()
     hw_.sound_loop(lever_off_.sparks_clip, 0.0f);
   }
   lever_off_phase_ = LeverOffPhase::NONE;
+}
+
+namespace
+{
+// A music loop never gets volume 0 until it is meant to stop: 0 stops its mpv. This is as quiet
+// as it gets while it is fading (mpv volume 0.1%, a gain of 1e-9), like SILENT in Sliders chord.
+constexpr float MUSIC_SILENT = 0.001f;
+// A fade sends at most this many volume changes (each one goes to mpv over its IPC socket).
+constexpr int MUSIC_FADE_STEPS = 16;
+}  // namespace
+
+void Machine::music(const std::string & clip_id, bool duck)
+{
+  music_kept_ = true;
+  bool playing = false;
+  for (auto & track : music_) {
+    if (track.clip != clip_id) {
+      if (!track.stopping) {
+        RCLCPP_INFO(logger(), "Music: %s fades out", track.clip.c_str());
+        track.stopping = true;
+        music_fade(track, MUSIC_SILENT, cfg_.music_fade_out_sec);
+      }
+      continue;
+    }
+    playing = true;
+    track.duck = duck;
+    if (track.stopping) {  // fading out: it comes back (music_step sets the level)
+      RCLCPP_INFO(logger(), "Music: %s again", clip_id.c_str());
+      track.stopping = false;
+      track.fading_in = true;
+      track.to = -1.0f;  // so music_step sets its level
+    }
+  }
+  if (playing) {
+    return;
+  }
+  RCLCPP_INFO(logger(), "Music: %s fades in", clip_id.c_str());
+  MusicTrack track;
+  track.clip = clip_id;
+  track.duck = duck;
+  track.from = track.to = MUSIC_SILENT;
+  track.start = now();
+  track.sent = MUSIC_SILENT;
+  track.sent_at = now();
+  hw_.sound_loop(clip_id, MUSIC_SILENT);  // starts its mpv, silent; music_step fades it in
+  music_.push_back(track);
+}
+
+void Machine::music_stop(double fade_sec)
+{
+  for (auto it = music_.begin(); it != music_.end(); ) {
+    if (fade_sec <= 0.0) {
+      RCLCPP_INFO(logger(), "Music: %s stops", it->clip.c_str());
+      hw_.sound_loop(it->clip, 0.0f);
+      it = music_.erase(it);
+      continue;
+    }
+    if (!it->stopping) {
+      RCLCPP_INFO(logger(), "Music: %s fades out", it->clip.c_str());
+      it->stopping = true;
+      music_fade(*it, MUSIC_SILENT, fade_sec);
+    }
+    ++it;
+  }
+}
+
+bool Machine::music_playing() const
+{
+  return std::any_of(music_.begin(), music_.end(), [](const auto & t) {return !t.stopping;});
+}
+
+float Machine::music_level(const MusicTrack & track, double t)
+{
+  if (track.sec <= 0.0 || t >= track.start + track.sec) {
+    return track.to;
+  }
+  const double f = std::clamp((t - track.start) / track.sec, 0.0, 1.0);
+  return static_cast<float>(track.from + (track.to - track.from) * f);
+}
+
+void Machine::music_fade(MusicTrack & track, float to, double sec)
+{
+  const double t = now();
+  track.from = music_level(track, t);
+  track.to = to;
+  track.start = t;
+  track.sec = sec;
+}
+
+void Machine::music_step()
+{
+  if (music_.empty()) {
+    return;
+  }
+  const double t = now();
+  // A line playing ducks the music; it stays down for a moment after the line, so the next
+  // line of a sequence (posted on the next tick) finds it still down.
+  if (line_playing_) {
+    duck_until_ = t + cfg_.music_duck_hold_sec;
+  }
+  const bool ducked = line_playing_ || t < duck_until_;
+  const float full = std::clamp(cfg_.music_volume, MUSIC_SILENT, 1.0f);
+  // mpv's volume is cubic (gain = volume^3): -X dB is a volume factor of 10^(-X / 60).
+  const float low = std::max(
+    MUSIC_SILENT, full * static_cast<float>(std::pow(10.0, -cfg_.music_duck_db / 60.0)));
+
+  for (auto it = music_.begin(); it != music_.end(); ) {
+    MusicTrack & track = *it;
+    if (!track.stopping) {
+      const float want = track.duck && ducked ? low : full;
+      if (track.fading_in || want != track.to) {
+        const bool down = want < music_level(track, t);
+        music_fade(track, want,
+          track.fading_in ? cfg_.music_fade_in_sec :
+          down ? cfg_.music_duck_sec : cfg_.music_unduck_sec);
+        track.fading_in = false;
+      }
+    }
+    const bool done = t >= track.start + track.sec;
+    if (track.stopping && done) {
+      hw_.sound_loop(track.clip, 0.0f);  // stops its mpv
+      it = music_.erase(it);
+      continue;
+    }
+    const float level = std::max(MUSIC_SILENT, music_level(track, t));
+    if (level != track.sent &&
+      (done || t - track.sent_at >= track.sec / MUSIC_FADE_STEPS - 1e-9))
+    {
+      hw_.sound_loop(track.clip, level);
+      track.sent = level;
+      track.sent_at = t;
+    }
+    ++it;
+  }
 }
 
 void Machine::sound_effect(const std::string & clip_id)

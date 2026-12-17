@@ -23,6 +23,8 @@ const char * HINT = "rc_hint_keypad";  // "Keypad."
 const char * HINT_TYPE_IT = "rc_hint_type_it";  // "Keypad. Type it in the keypad."
 const char * HINT_LOUD = "rc_hint_loud";  // a loud "Keypad."
 const char * NOT_SUBTLE = "rc_not_subtle";  // "That one wasn't subtle. Yeah, sorry about that."
+const char * SAD_MUSIC = "rc_sad_music";  // loops while the start button blinks
+const char * MUSIC = "rc_music";  // loops from "What's your favorite number?" on, under his lines
 const std::string WORD_PREFIX = "rc_";  // a number word's clip: rc_ + the word from read_number()
 
 // The hint cycle: each step is one or more lines played back to back.
@@ -63,6 +65,7 @@ void ReconciliationScene::enter()
   m_.keep_strip();
   state_ = State::WAIT_START;
   blink(true);
+  m_.music(SAD_MUSIC);
 }
 
 void ReconciliationScene::blink(bool on)
@@ -82,6 +85,7 @@ void ReconciliationScene::on_button(int id, bool pressed)
   }
   RCLCPP_INFO(m_.logger(), "Reconciliation: start button pressed");
   m_.cancel(blink_timer_);
+  m_.music_stop(cfg_.sad_music_stop_sec);  // the start sound cuts it off
   m_.lamp(lamp::START, 0);
   waiting_shown_ = false;  // the matrix still has the last scene's text
   m_.strip(0, 255, 0);  // green as soon as the start button is pressed
@@ -102,6 +106,7 @@ void ReconciliationScene::on_button(int id, bool pressed)
 void ReconciliationScene::intro_done()
 {
   idle();
+  m_.music(MUSIC);  // he has asked for the number; ducks under his lines from here on
   if (entry_.empty()) {
     wait_for_number();
     return;
