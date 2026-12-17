@@ -24,6 +24,8 @@
   <arg name="start_delay_sec" default="2.5" description="how long the brain waits before the first scene. The clip player opens its fullscreen window and warms up mpv in that time, so the first clip appears as fast as the rest"/>
   <arg name="matrix_hw" default="false" description="true = drive the real LED matrix (wiring confirmed: regular mapping)"/>
   <arg name="matrix_mapping" default="regular" description="how the LED matrix is wired to the Pi. Ours is regular (straight to the GPIO header)"/>
+  <arg name="matrix_limit_refresh" default="0" description="LED matrix refresh cap in Hz (0 = none). A cap below the slowest refresh stops the flicker while videos play, at some brightness. See matrix_node.cpp"/>
+  <arg name="matrix_show_refresh" default="false" description="true = matrix_node prints its refresh rate, to pick matrix_limit_refresh"/>
 
   <node pkg="fun_hardware" exec="teensy_node" name="teensy" output="screen">
     <param name="use_sim" value="$(var use_sim)"/>
@@ -64,6 +66,8 @@
         if="$(var matrix_hw)" launch-prefix="sudo -n -E">
     <param name="use_sim" value="false"/>
     <param name="hardware_mapping" value="$(var matrix_mapping)"/>
+    <param name="limit_refresh_hz" value="$(var matrix_limit_refresh)"/>
+    <param name="show_refresh" value="$(var matrix_show_refresh)"/>
   </node>
 
   <!--

@@ -23,6 +23,18 @@
 //   brightness        (int, 100)          percent, 1..100
 //   rgb_sequence      (string, "RGB")     change (e.g. "RBG") if the panel mixes up colours
 //   no_hardware_pulse (bool, false)       true only if the panel misbehaves with sound running
+//   limit_refresh_hz  (int, 0)            cap on full-panel refreshes per second (0 = as fast as
+//                                          possible). Each row's lit time is fixed, so a refresh
+//                                          that runs slower makes the panel dimmer. Video playback
+//                                          slows the refresh (it competes for the memory bus) and
+//                                          the panel flickers. With a cap below the slowest
+//                                          refresh, every refresh takes the same time: no flicker,
+//                                          but the panel is dimmer by about cap / uncapped rate.
+//                                          Find the uncapped rate with show_refresh
+//   show_refresh      (bool, false)       print the refresh rate (Hz) to the terminal, to tune
+//                                          limit_refresh_hz
+//   pwm_bits          (int, 11)           colour depth per channel, 1..11. Fewer bits = faster
+//                                          refresh; our colours are mostly full on or off
 //   default_color     (int[3], [255,0,0]) used when a command leaves r g b at 0 0 0
 //   scroll_period     (double, 5.0)       seconds for one full pass of scrolling text, whatever
 //                                          its length (longer text moves faster). 0 = use
@@ -129,6 +141,9 @@ struct PanelSettings
   int brightness = 100;
   std::string rgb_sequence = "RGB";
   bool no_hardware_pulse = false;
+  int limit_refresh_hz = 0;
+  bool show_refresh = false;
+  int pwm_bits = 11;
 };
 
 #ifdef HAVE_RGB_MATRIX
@@ -150,6 +165,9 @@ public:
     options.brightness = settings_.brightness;
     options.led_rgb_sequence = settings_.rgb_sequence.c_str();
     options.disable_hardware_pulsing = settings_.no_hardware_pulse;
+    options.limit_refresh_rate_hz = settings_.limit_refresh_hz;
+    options.pwm_bits = settings_.pwm_bits;
+    options.show_refresh_rate = settings_.show_refresh;
 
     std::string error;
     if (!options.Validate(&error)) {
@@ -217,6 +235,11 @@ public:
       static_cast<int>(declare_parameter<int>("brightness", panel.brightness)), 1, 100);
     panel.rgb_sequence = declare_parameter<std::string>("rgb_sequence", panel.rgb_sequence);
     panel.no_hardware_pulse = declare_parameter<bool>("no_hardware_pulse", panel.no_hardware_pulse);
+    panel.limit_refresh_hz = std::max(0,
+      static_cast<int>(declare_parameter<int>("limit_refresh_hz", panel.limit_refresh_hz)));
+    panel.show_refresh = declare_parameter<bool>("show_refresh", panel.show_refresh);
+    panel.pwm_bits = std::clamp(
+      static_cast<int>(declare_parameter<int>("pwm_bits", panel.pwm_bits)), 1, 11);
 
     const auto color = declare_parameter<std::vector<int64_t>>("default_color", {255, 0, 0});
     if (color.size() == 3) {
@@ -238,8 +261,9 @@ public:
       // An older copy left running by a show that is gone would fight us for the panel.
       fun_hardware::stop_orphaned_instances(get_logger());
       backend_ = std::make_unique<RgbMatrixBackend>(panel);
-      RCLCPP_INFO(get_logger(), "LED matrix %dx%d, wiring \"%s\"", panel.cols, panel.rows,
-        panel.hardware_mapping.c_str());
+      RCLCPP_INFO(get_logger(), "LED matrix %dx%d, wiring \"%s\", refresh cap %d Hz, %d PWM bits",
+        panel.cols, panel.rows, panel.hardware_mapping.c_str(), panel.limit_refresh_hz,
+        panel.pwm_bits);
 #else
       throw std::runtime_error(
         "Built without the rpi-rgb-led-matrix library, so there is no hardware backend. "
