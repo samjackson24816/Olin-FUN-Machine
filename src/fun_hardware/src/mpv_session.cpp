@@ -1,5 +1,6 @@
 #include "fun_hardware/mpv_session.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <utility>
@@ -44,6 +45,24 @@ bool find_int(const std::string & line, const std::string & key, long & out)
   out = value;
   return true;
 }
+
+// The number after `"key":`. False when the key is missing or not followed by a number.
+bool find_double(const std::string & line, const std::string & key, double & out)
+{
+  const std::string needle = "\"" + key + "\":";
+  const auto at = line.find(needle);
+  if (at == std::string::npos) {
+    return false;
+  }
+  const char * begin = line.c_str() + at + needle.size();
+  char * end = nullptr;
+  const double value = std::strtod(begin, &end);
+  if (end == begin) {
+    return false;
+  }
+  out = value;
+  return true;
+}
 }  // namespace
 
 MpvLine parse_mpv_line(const std::string & line)
@@ -60,6 +79,7 @@ MpvLine parse_mpv_line(const std::string & line)
       out.name = text;
     }
     out.data_true = line.find("\"data\":true") != std::string::npos;
+    out.has_number = find_double(line, "data", out.number);
     find_int(line, "playlist_entry_id", out.entry_id);
     return out;
   }
@@ -68,6 +88,7 @@ MpvLine parse_mpv_line(const std::string & line)
     out.ok = text == "success";
     find_int(line, "request_id", out.request_id);
     find_int(line, "playlist_entry_id", out.entry_id);
+    out.has_number = find_double(line, "data", out.number);
   }
   return out;
 }
@@ -93,13 +114,13 @@ std::string json_quote(const std::string & text)
   return out + "\"";
 }
 
-MpvSession::MpvSession(std::unique_ptr<MediaProcess> process, bool hold_last_frame)
-: process_(std::move(process)), hold_last_frame_(hold_last_frame)
+MpvSession::MpvSession(std::unique_ptr<MediaProcess> process, End end)
+: process_(std::move(process)), end_(end)
 {
 }
 
 std::unique_ptr<MpvSession> MpvSession::start(
-  const std::vector<std::string> & command, const std::string & socket, bool hold_last_frame,
+  const std::vector<std::string> & command, const std::string & socket, End end,
   std::string & error)
 {
   auto process = MediaProcess::start(command, socket, error);
@@ -107,12 +128,14 @@ std::unique_ptr<MpvSession> MpvSession::start(
     return nullptr;
   }
   process->enable_events();
-  if (hold_last_frame) {
-    // Tells us when a file has played to its last frame (mpv then keeps that frame on screen).
-    process->send_line(R"({"command":["observe_property",3,"eof-reached"]})");
-  }
-  return std::unique_ptr<MpvSession>(new MpvSession(std::move(process), hold_last_frame));
+  // Tells us when a file has reached its end (with --keep-open mpv then keeps it loaded).
+  process->send_line(R"({"command":["observe_property",3,"eof-reached"]})");
+  return std::unique_ptr<MpvSession>(new MpvSession(std::move(process), end));
 }
+
+// request_id of a get_property time-remaining: this + the token. Below it, a request_id is the
+// token of a loadfile.
+static constexpr long TIME_REMAINING_REQUEST = 1000000000;
 
 // True for a picture file (by its extension).
 static bool is_picture(const std::string & path)
@@ -154,6 +177,7 @@ int MpvSession::load(const std::string & path, bool loop)
 {
   const int token = ++next_token_;
   priming_token_ = -1;  // a real clip overrides the warm-up
+  draining_token_ = -1;  // and the clip whose last sound was still playing is over
   process_->send_line(R"({"command":["set_property","pause",false]})");
   process_->send_line(
     std::string(R"({"command":["set_property","loop-file",)") + (loop ? "\"inf\"" : "\"no\"") +
@@ -164,14 +188,31 @@ int MpvSession::load(const std::string & path, bool loop)
 
 void MpvSession::stop()
 {
+  if (!silence_.empty()) {
+    load_silence();  // keeps the audio output open; a stopped mpv would close it
+    return;
+  }
   priming_token_ = -1;
+  draining_token_ = -1;
   process_->send_line(R"({"command":["stop"]})");
+}
+
+void MpvSession::rest_on(const std::string & silence)
+{
+  silence_ = silence;
+  load_silence();
+}
+
+void MpvSession::load_silence()
+{
+  silence_token_ = load(silence_, false);
 }
 
 void MpvSession::prime(const std::string & path)
 {
   const int token = ++next_token_;
   priming_token_ = token;
+  draining_token_ = -1;
   process_->send_line(R"({"command":["set_property","pause",true]})");
   process_->send_line(R"({"command":["set_property","loop-file","no"]})");
   send_load(token, path);
@@ -191,12 +232,24 @@ std::vector<MpvSession::Event> MpvSession::poll()
   while (process_->next_line(raw)) {
     const MpvLine line = parse_mpv_line(raw);
 
+    if (line.kind == MpvLine::Kind::REPLY && line.request_id > TIME_REMAINING_REQUEST) {
+      // time-remaining for a sound that reached its end
+      if (line.request_id - TIME_REMAINING_REQUEST == draining_token_) {
+        // At most a second: mpv and PipeWire never hold more than ~0.4 s.
+        const double rest = line.ok && line.has_number ? std::clamp(line.number, 0.0, 1.0) : 0.0;
+        heard_at_ = std::chrono::steady_clock::now() +
+          std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+          std::chrono::duration<double>(rest));
+        heard_at_known_ = true;
+      }
+      continue;
+    }
     if (line.kind == MpvLine::Kind::REPLY && line.request_id >= 0) {
       const int token = static_cast<int>(line.request_id);
       if (!line.ok) {
         if (token == priming_token_) {
           priming_token_ = -1;
-        } else {
+        } else if (token != silence_token_) {
           events.push_back({Event::Type::ENDED, token, "error"});
         }
       } else if (line.entry_id >= 0) {
@@ -231,7 +284,9 @@ std::vector<MpvSession::Event> MpvSession::poll()
           // mpv's keep-open pauses it at the end of a file, and now and then it keeps that pause
           // after the next file loads (about half the time, right after a clip has ended). Play.
           process_->send_line(R"({"command":["set_property","pause",false]})");
-          events.push_back({Event::Type::PLAYING, current_token_, ""});
+          if (current_token_ != silence_token_) {
+            events.push_back({Event::Type::PLAYING, current_token_, ""});
+          }
         }
       }
     } else if (line.event == "end-file") {
@@ -242,19 +297,36 @@ std::vector<MpvSession::Event> MpvSession::poll()
       const int token = known->second;
       entry_token_.erase(known);
       // "stop" is a load or stop() of ours replacing the file, so the clip layer already
-      // knows. Only a natural end or a failure is news.
+      // knows. A natural end is eof-reached (below; with --keep-open there is no end-file for
+      // it). Only a failure is news here.
       if (token == priming_token_) {
         priming_token_ = -1;
-      } else if (!hold_last_frame_ && line.reason == "eof") {
-        events.push_back({Event::Type::ENDED, token, "eof"});
-      } else if (line.reason == "error") {
+      } else if (line.reason == "error" && token != silence_token_) {
         events.push_back({Event::Type::ENDED, token, "error"});
       }
     } else if (line.event == "property-change" && line.name == "eof-reached" && line.data_true) {
-      if (current_token_ >= 0 && current_token_ != priming_token_) {
-        events.push_back({Event::Type::ENDED, current_token_, "eof"});
+      if (current_token_ >= 0 && current_token_ != priming_token_ &&
+        current_token_ != silence_token_)
+      {
+        if (end_ == End::LAST_FRAME) {
+          events.push_back({Event::Type::ENDED, current_token_, "eof"});
+        } else {
+          // Ask how much of it is still on the way to the speaker (see End::SOUND_PLAYED).
+          draining_token_ = current_token_;
+          heard_at_known_ = false;
+          process_->send_line(
+            R"({"command":["get_property","time-remaining"],"request_id":)" +
+            std::to_string(TIME_REMAINING_REQUEST + current_token_) + "}");
+        }
       }
     }
+  }
+  if (draining_token_ >= 0 && heard_at_known_ &&
+    std::chrono::steady_clock::now() >= heard_at_)
+  {
+    events.push_back({Event::Type::ENDED, draining_token_, "eof"});
+    draining_token_ = -1;
+    heard_at_known_ = false;
   }
   return events;
 }

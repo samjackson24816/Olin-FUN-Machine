@@ -6,12 +6,13 @@
 //
 // Real playback uses two long-lived mpv processes (MpvSession), started with the node:
 //   screen  one fullscreen window for videos (with their sound) and pictures
-//   voice   no window, for sounds (.mp3, .wav)
+//   voice   no window, for sounds (.m4a, .wav)
 //   sfx     no window, for /audio/sfx sound effects (on top of the clip)
 // A clip is loaded into the one that fits it, so a new clip takes ~0.1 s to appear and the
 // picture never jumps in size or shows the desktop. The screen is black when nothing plays.
-// Before the first clip each session is "primed": mpv sets up its video / audio output once at
-// startup instead of during the first clip. Sound loops are their own mpv each (see below).
+// Before the first clip the screen is "primed": mpv sets up its video output once at startup
+// instead of during the first clip. The voice and sfx players open their audio output at
+// startup and never close it (see start_voice). Sound loops are their own mpv each (see below).
 //
 // Action  /play_clip   (fun_interfaces/action/PlayClip)  one clip at a time
 //   - A new goal while one is playing: the old one ends (STATUS_CANCELED), the new one plays.
@@ -100,11 +101,6 @@ public:
     clip_args_ = declare_parameter<Strings>("clip_args", Strings{"--fs", "--panscan=1.0"});
     loop_args_ = declare_parameter<Strings>("loop_args", Strings{});
     clip_fps_ = declare_parameter<int>("clip_fps", 10);
-    // mpv says a file ended once it has read it all, while its last bit of sound is still in
-    // the PipeWire buffer on the way to the speaker. Loading the next clip right then throws that
-    // sound away (short clips like the number words lost their last syllable). So a clip that
-    // ends naturally is reported finished this much later.
-    audio_tail_sec_ = declare_parameter<double>("audio_tail_sec", 0.15);
     ipc_dir_ = declare_parameter<std::string>("ipc_dir", "/tmp");
 
     // clips.<clip_id> parameters come from the YAML file / launch file. Their names are not
@@ -213,7 +209,6 @@ private:
     double last_feedback_sec = 0.0;
     bool failed = false;   // could not start: report from update()
     bool ended = false;    // mpv says it finished (or failed): report from update()
-    rclcpp::Time ended_at;  // when mpv said so (a natural end is reported audio_tail_sec later)
     uint8_t end_status = PlayClip::Result::STATUS_COMPLETED;
     bool reported_up = false;
   };
@@ -244,7 +239,7 @@ private:
     cmd.insert(cmd.end(), mpv_args_.begin(), mpv_args_.end());
     cmd.insert(cmd.end(), clip_args_.begin(), clip_args_.end());
     std::string error;
-    screen_ = MpvSession::start(cmd, socket, true, error);
+    screen_ = MpvSession::start(cmd, socket, MpvSession::End::LAST_FRAME, error);
     if (screen_) {
       screen_->set_video_fps(clip_fps_);  // videos only; pictures stay as they are
     }
@@ -253,39 +248,56 @@ private:
     }
   }
 
+  // The voice mpv never closes its audio output. An mpv that goes idle (after a clip ends, or
+  // on stop) closes it, and opening it again (PipeWire through pipewire-pulse) costs ~0.15 s at
+  // the start of the next line. So:
+  //   --keep-open=yes        a clip that ends stays loaded, so mpv never idles between clips
+  //   --keep-open-pause=no   ... and does not pause there either
+  //   rest_on(SILENCE)       opens the output at startup, and is loaded in place of a stop
+  // mpv keeps the output for the next file only while the sample rate and channels stay the
+  // same, so every voice file must be 48 kHz stereo (.m4a AAC or 16-bit .wav).
+  // No --audio-stream-silence: with the output kept open it only delays the next clip
+  // (measured on the Pi: 60-140 ms later, most loads). The USB adapter stays awake through
+  // scripts/wireplumber/51-usb-audio-no-suspend.conf.
   void start_voice()
   {
     const std::string socket = socket_path("voice");
     Strings cmd = base_command();
     cmd.insert(
-      cmd.end(), {"--idle=yes", "--no-video", "--force-window=no", "--keep-open=no",
-        // Silence while idle keeps the USB adapter awake when mpv talks to ALSA directly.
-        // Through PipeWire it does nothing: mpv closes its stream when a clip ends. There,
-        // scripts/wireplumber/51-usb-audio-no-suspend.conf keeps the adapter awake instead.
-        "--audio-stream-silence=yes", "--input-ipc-server=" + socket});
+      cmd.end(), {"--idle=yes", "--no-video", "--force-window=no", "--keep-open=yes",
+        "--keep-open-pause=no", "--input-ipc-server=" + socket});
     cmd.insert(cmd.end(), mpv_args_.begin(), mpv_args_.end());
     std::string error;
-    voice_ = MpvSession::start(cmd, socket, false, error);
+    voice_ = MpvSession::start(cmd, socket, MpvSession::End::SOUND_PLAYED, error);
     if (!voice_) {
       RCLCPP_ERROR(get_logger(), "[mpv] cannot start the sound player: %s", error.c_str());
+      return;
     }
+    voice_->rest_on(SILENCE);
   }
 
   // Sound effects get their own mpv, so they never stop the clip. Loading a new one into it
   // replaces the one playing, which is the cut-off we want.
+  // Like the voice mpv (see start_voice), the effects mpv never closes its audio output:
+  // keep-open so it never idles, keep-open-pause=no so it does not pause at the end of an
+  // effect, and the warm-up (rest_on) opens the output at startup, so the first press is as
+  // fast as the rest. All effect files must be 48 kHz stereo 16-bit WAV, with no silence
+  // before the sound.
   void start_sfx()
   {
     const std::string socket = socket_path("sfx");
     Strings cmd = base_command();
     cmd.insert(
-      cmd.end(), {"--idle=yes", "--no-video", "--force-window=no", "--keep-open=no",
-        "--input-ipc-server=" + socket});
+      cmd.end(), {"--idle=yes", "--no-video", "--force-window=no", "--keep-open=yes",
+        "--keep-open-pause=no", "--input-ipc-server=" + socket});
     cmd.insert(cmd.end(), mpv_args_.begin(), mpv_args_.end());
     std::string error;
-    sfx_ = MpvSession::start(cmd, socket, false, error);
+    sfx_ = MpvSession::start(cmd, socket, MpvSession::End::SOUND_PLAYED, error);
     if (!sfx_) {
       RCLCPP_ERROR(get_logger(), "[mpv] cannot start the sound effect player: %s", error.c_str());
+      return;
     }
+    sfx_->rest_on(SILENCE);
   }
 
   // The session for a channel, started again if it is not running.
@@ -302,11 +314,11 @@ private:
     return s.get();
   }
 
-  // Preload: ask the OS to read every clip into memory, and make each mpv set up its output
-  // once, now, so the first real clip is as fast as the rest.
+  // Preload: ask the OS to read every clip into memory, and make the screen mpv set up its
+  // video output once, now, so the first real clip is as fast as the rest.
   void warm_up()
   {
-    std::string video, audio;
+    std::string video;
     for (const auto & path : library_.all_files()) {
 #ifdef __linux__
       const int fd = open(path.c_str(), O_RDONLY);
@@ -315,22 +327,14 @@ private:
         close(fd);
       }
 #endif
-      const Kind kind = kind_of(path);
-      if (kind == Kind::VIDEO && video.empty()) {
+      if (video.empty() && kind_of(path) == Kind::VIDEO) {
         video = path;
-      } else if (kind == Kind::AUDIO && audio.empty()) {
-        audio = path;
       }
     }
     if (screen_ && !video.empty()) {
       screen_->prime(video);
     }
-    if (voice_ && !audio.empty()) {
-      voice_->prime(audio);
-    }
-    if (sfx_ && !audio.empty()) {
-      sfx_->prime(audio);
-    }
+    // The voice and sound effect players open their audio output when they start (rest_on).
   }
 
   // ---------------------------------------------------------------- starting clips
@@ -482,7 +486,6 @@ private:
         }
       } else {
         clip.ended = true;
-        clip.ended_at = now();
         if (event.reason == "eof") {
           clip.end_status = PlayClip::Result::STATUS_COMPLETED;
         } else {
@@ -522,11 +525,6 @@ private:
       return;
     }
     if (clip.ended) {
-      if (clip.end_status == PlayClip::Result::STATUS_COMPLETED &&
-        (now() - clip.ended_at).seconds() < audio_tail_sec_)
-      {
-        return;  // its last sound is still on the way to the speaker
-      }
       if (clip.end_status == PlayClip::Result::STATUS_COMPLETED) {
         RCLCPP_INFO(get_logger(), "[mpv] finished: %s", clip.id.c_str());
         clip.goal->succeed(result(PlayClip::Result::STATUS_COMPLETED));
@@ -749,13 +747,17 @@ private:
   }
 
   static constexpr double LOOP_RETRY_SEC = 5.0;
+  // 50 ms of silence in the format of the voice and effect files (48 kHz stereo; mpv converts
+  // between AAC's float and WAV's 16-bit without reopening its output). Loading it opens the
+  // audio output; see start_voice.
+  static constexpr const char * SILENCE =
+    "av://lavfi:anullsrc=r=48000:cl=stereo:d=0.05,aformat=sample_fmts=s16";
 
   bool use_sim_;
   double sim_clip_sec_;
   std::string mpv_path_;
   Strings mpv_args_, clip_args_, loop_args_;
   int clip_fps_ = 10;
-  double audio_tail_sec_ = 0.15;
   std::string ipc_dir_;
   ClipLibrary library_;
 

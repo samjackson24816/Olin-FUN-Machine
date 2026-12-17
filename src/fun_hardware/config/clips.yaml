@@ -6,6 +6,10 @@
 # .mp3 or .wav.
 #
 # Keep this in step with the clip IDs at the top of each scene's .cpp file.
+#
+# Sounds played as clips or sound effects (not loops) must be 48 kHz stereo: .m4a (AAC) or
+# 16-bit .wav. The sound players keep their audio output open between files only while the
+# format stays the same (see clip_player start_voice).
 clip_player:
   ros__parameters:
     clips:
@@ -23,8 +27,8 @@ clip_player:
       sliders_yes_low: sliders/yes_low_loop.mp3
       sliders_yes_mid: sliders/yes_mid_loop.mp3
       sliders_yes_high: sliders/yes_high_loop.mp3
-      sfx_ding: sliders/success_sound.mp3
-      sliders_cancelled: sliders/self_destruct_cancelled.mp3
+      sfx_ding: sliders/success_sound.wav
+      sliders_cancelled: sliders/self_destruct_cancelled.wav
       sliders_character_returns:
         - sliders/I_think_I_figured_out_1.mp4
         - sliders/I_think_I_figured_out_2.mp4
@@ -41,7 +45,7 @@ clip_player:
         - intro/idle_hum_2.m4a
         - intro/idle_hum_3.m4a
       intro_idle_pop: intro/idle_pop.m4a
-      intro_idle_whistle: intro/idle_whistle.mp3
+      intro_idle_whistle: intro/idle_whistle.wav
       intro_call_hey_you:
         - intro/hey_you_ther_1.m4a
         - intro/hey_you_ther_2.m4a
@@ -78,9 +82,9 @@ clip_player:
 
       # --- Startup Sequence ---
       startup_alarm:                       # loops until the thank-you line replaces it
-        - startup_sequence/alarm_sound_DEMO_1.mp3
-        - startup_sequence/alarm_sound_DEMO_2.mp3
-        - startup_sequence/alarm_sound_DEMO_3.mp3
+        - startup_sequence/alarm_sound_DEMO_1.wav
+        - startup_sequence/alarm_sound_DEMO_2.wav
+        - startup_sequence/alarm_sound_DEMO_3.wav
       startup_thanks:
         - startup_sequence/hooray_you_actually_did_it_1.mp4
         - startup_sequence/hooray_you_actually_did_it_2.mp4
@@ -140,7 +144,7 @@ clip_player:
         - dollar_eater/huh_shame_left.mp4
         - dollar_eater/huh_shame_right_1.mp4
         - dollar_eater/huh_shame_right_2.mp4
-      sfx_rejected: dollar_eater/dollar_reject_sound.mp3
+      sfx_rejected: dollar_eater/dollar_reject_sound.wav
       # sfx_processing: no sound file yet (add it here when recorded)
 
       # --- Armed Button ---
@@ -170,30 +174,30 @@ clip_player:
         - armed_button/its_definitely_moving_less_now_1.mp4
         - armed_button/its_definitely_moving_less_now_2.mp4
         - armed_button/its_definitely_moving_less_now_3.mp4
-      sfx_victory: armed_button/victory_jingle.mp3
+      sfx_victory: armed_button/victory_jingle.wav
       ab_reread_manual:  # "...press the green button inside the machine... tsk tsk"
         - armed_button/rereading_the_manual_1.mp4
         - armed_button/rereading_the_manual_2.mp4
-      ab_button_sfx:  # every blue press (a sound effect, on top of the line playing)
-        - armed_button/button_sfx/button_sound.mp3
-        - armed_button/button_sfx/button_sound_2.mp3
-        - armed_button/button_sfx/button_sound_3.mp3
-        - armed_button/button_sfx/button_sound_4.mp3
-        - armed_button/button_sfx/button_sound_5.mp3
-        - armed_button/button_sfx/button_sound_6.mp3
-        - armed_button/button_sfx/button_sound_7.mp3
-        - armed_button/button_sfx/button_sound_8.mp3
-        - armed_button/button_sfx/button_sound_9.mp3
-        - armed_button/button_sfx/button_sound_10.mp3
-        - armed_button/button_sfx/button_sound_11.mp3
-        - armed_button/button_sfx/button_sound_12.mp3
-        - armed_button/button_sfx/button_sound_13.mp3
-        - armed_button/button_sfx/button_sound_14.mp3
-        - armed_button/button_sfx/button_sound_15.mp3
-        - armed_button/button_sfx/button_sound_16.mp3
-        - armed_button/button_sfx/button_sound_17.mp3
-        - armed_button/button_sfx/button_sound_18.mp3
-        - armed_button/button_sfx/button_sound_19.mp3
+      ab_button_sfx:  # every blue press (a sound effect, on top of the line playing). 48 kHz stereo WAV, no lead-in silence: see clip_player start_sfx
+        - armed_button/button_sfx/button_sound.wav
+        - armed_button/button_sfx/button_sound_2.wav
+        - armed_button/button_sfx/button_sound_3.wav
+        - armed_button/button_sfx/button_sound_4.wav
+        - armed_button/button_sfx/button_sound_5.wav
+        - armed_button/button_sfx/button_sound_6.wav
+        - armed_button/button_sfx/button_sound_7.wav
+        - armed_button/button_sfx/button_sound_8.wav
+        - armed_button/button_sfx/button_sound_9.wav
+        - armed_button/button_sfx/button_sound_10.wav
+        - armed_button/button_sfx/button_sound_11.wav
+        - armed_button/button_sfx/button_sound_12.wav
+        - armed_button/button_sfx/button_sound_13.wav
+        - armed_button/button_sfx/button_sound_14.wav
+        - armed_button/button_sfx/button_sound_15.wav
+        - armed_button/button_sfx/button_sound_16.wav
+        - armed_button/button_sfx/button_sound_17.wav
+        - armed_button/button_sfx/button_sound_18.wav
+        - armed_button/button_sfx/button_sound_19.wav
 
       # --- The Punch ---
       pu_lever_on_right:  # "My gut is saying the big lever on the right is our ticket out..."
@@ -220,7 +224,7 @@ clip_player:
       # lil_jokes/idle_waiting.mp4 is spare: the screen goes black after "no more content"
 
       # --- Reconciliation (docs/Keypad scene favorite number — behavior spec.md.pdf) ---
-      rc_start_sound: reconciliation/start_sound.mp3
+      rc_start_sound: reconciliation/start_sound.wav
       rc_intro:  # "Ah, you're right. Let's start over. What's your favorite number?"
         - reconciliation/your_right_lets_start_over_1.mp4
         - reconciliation/your_right_lets_start_over_2.mp4

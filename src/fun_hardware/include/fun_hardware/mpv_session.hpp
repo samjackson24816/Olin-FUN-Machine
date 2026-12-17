@@ -9,12 +9,18 @@
 //   stop()            stops playback (the window stays)
 //   prime(path)       loads a file paused, once, so mpv sets up its video output before the first
 //                     real clip (the first load takes ~0.65 s, every later one ~0.1 s)
+//   rest_on(silence)  sound-only sessions: keep mpv's audio output open for good (see below)
 //   poll()            call often; returns what happened since the last call, by token
+//
+// Every session runs mpv with --keep-open=yes: a file that ends stays loaded until the next
+// one replaces it, so mpv never goes idle between clips. An idle mpv closes its audio output,
+// and opening it again costs ~0.15 s on the Pi at the start of the next clip.
 //
 // mpv's protocol: https://mpv.io/manual/stable/#json-ipc
 
 #pragma once
 
+#include <chrono>
 #include <map>
 #include <memory>
 #include <string>
@@ -34,6 +40,8 @@ struct MpvLine
   std::string reason;    // end-file: "eof", "stop", "error", ...
   std::string name;      // property-change: the property
   bool data_true = false;  // property-change: the new value is true
+  bool has_number = false;  // "data" is a number (a property-change, or a get_property reply)
+  double number = 0.0;      // that number
   long entry_id = -1;    // playlist_entry_id of an event, or of a loadfile reply
   long request_id = -1;  // REPLY: the request_id we sent
   bool ok = false;       // REPLY: "error" is "success"
@@ -55,16 +63,30 @@ public:
     std::string reason;  // ENDED: "eof" (played to the end) or "error"
   };
 
-  // hold_last_frame: at the end of a file keep its last picture on screen (mpv --keep-open=yes)
-  // and report the end when mpv says it reached it. Without it mpv drops to its idle screen
-  // and the end is the end-file event.
+  // When a file counts as played to its end (ENDED "eof"). mpv must run with --keep-open=yes.
+  enum class End
+  {
+    // When mpv reaches the end (eof-reached). A video's last picture stays on screen.
+    LAST_FRAME,
+    // When the speaker has played the last of the sound. mpv reaches the end of a sound file
+    // once it has handed all of it to PipeWire, ~0.35 s before it is heard (mpv's and
+    // PipeWire's buffers), and loading the next file then throws that sound away. So at
+    // eof-reached the session asks mpv how much is still to be heard (time-remaining, which
+    // counts the output latency) and reports the end when that has played.
+    SOUND_PLAYED,
+  };
+
   static std::unique_ptr<MpvSession> start(
-    const std::vector<std::string> & command, const std::string & socket, bool hold_last_frame,
+    const std::vector<std::string> & command, const std::string & socket, End end,
     std::string & error);
 
   int load(const std::string & path, bool loop);
   void stop();
   void prime(const std::string & path);
+  // Load `silence` (a short silent source) now, which opens mpv's audio output before the first
+  // clip, and again in place of every stop(): a stopped mpv goes idle and closes its output.
+  // Nothing is reported about these loads.
+  void rest_on(const std::string & silence);
   // Show only this many video frames per second (mpv drops the rest). 0 = every frame. Stills
   // (pictures) are left alone: the fps filter would leave them black.
   void set_video_fps(int fps) {video_fps_ = fps;}
@@ -75,12 +97,18 @@ public:
   const std::string & exit_info() const {return exit_info_;}
 
 private:
-  MpvSession(std::unique_ptr<MediaProcess> process, bool hold_last_frame);
+  MpvSession(std::unique_ptr<MediaProcess> process, End end);
   void send_load(int token, const std::string & path);
   void apply_fps(const std::string & path);
+  void load_silence();
 
   std::unique_ptr<MediaProcess> process_;
-  bool hold_last_frame_;
+  End end_;
+  std::string silence_;   // rest_on(): loaded in place of stop()
+  int silence_token_ = -1;  // the last silence load (nothing is reported about it)
+  int draining_token_ = -1;  // SOUND_PLAYED: reached its end, the rest is still being heard
+  std::chrono::steady_clock::time_point heard_at_;  // ... until then (once mpv has said)
+  bool heard_at_known_ = false;
   int video_fps_ = 0;
   int applied_fps_ = -1;  // the frame rate last given to mpv (-1 = not yet)
   int next_token_ = 0;
