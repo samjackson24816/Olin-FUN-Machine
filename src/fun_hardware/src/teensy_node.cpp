@@ -13,6 +13,7 @@
 // Change it while running:  ros2 topic pub --once /teensy/source std_msgs/msg/String "{data: 'hall_1 sim'}"
 // ("all sim" and "all real" work too). /teensy/sources lists the simulated ones once per second.
 
+#include <algorithm>
 #include <chrono>
 #include <map>
 #include <memory>
@@ -126,7 +127,10 @@ public:
           return;
         }
         const std::string mode = (cmd.mode == StripCommand::MODE_CHASE) ? "CHASE " : "";
-        set_state("STRIP", "STRIP " + mode + rgb(cmd.r, cmd.g, cmd.b));
+        // A chase step of 0 is left out: the Teensy uses its default (and older firmware still works).
+        const std::string step = (cmd.mode == StripCommand::MODE_CHASE && cmd.step_ms > 0) ?
+          " " + std::to_string(std::clamp<int>(cmd.step_ms, 10, 10000)) : "";
+        set_state("STRIP", "STRIP " + mode + rgb(cmd.r, cmd.g, cmd.b) + step);
       });
 
     // Lever electromagnet: hold level 0..255, 0 = off. Saved state, so it is resent after

@@ -34,7 +34,8 @@ public:
 
   virtual void button_led(int led, int r, int g, int b) = 0;  // LED index on button_led_node
   virtual void lamp(int id, int value, int period_ms) = 0;
-  virtual void strip(int r, int g, int b, StripMode mode) = 0;
+  // chase_step_ms: CHASE only, ms per step; 0 = the Teensy default
+  virtual void strip(int r, int g, int b, StripMode mode, int chase_step_ms) = 0;
   // LEDs first..first+count-1 to one colour, every other LED off (count > 0).
   virtual void strip_range(int first, int count, int r, int g, int b) = 0;
 

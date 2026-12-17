@@ -496,7 +496,12 @@ function drawStrip() {
     d.style.boxShadow = show ? `0 0 6px ${on}` : '';
   });
 }
-setInterval(() => { if (strip.mode === 1) { chaseStep = (chaseStep + 2 * CHASE_GROUP - 1) % (2 * CHASE_GROUP); drawStrip(); } }, 120);
+let chaseTimer = null;  // one step every step_ms, as the Teensy does (0 = its default, 100 ms)
+function restartChase() {
+  clearInterval(chaseTimer);
+  if (strip.mode !== 1) return;
+  chaseTimer = setInterval(() => { chaseStep = (chaseStep + 2 * CHASE_GROUP - 1) % (2 * CHASE_GROUP); drawStrip(); }, strip.step_ms || 100);
+}
 
 // ---------- LED matrix: 32 x 16, drawn as matrix_node draws it ----------
 // A port of src/fun_hardware/src/matrix_render.cpp; the fonts come from that file (/api/matrix_font).
@@ -729,7 +734,7 @@ function onMsg({ topic, data, time, replay }) {
     setLamp(+m[1], data.value, data.period_ms);
     say(`${m[1] === '0' ? 'Big red' : 'Start'} lamp ${data.value ? `${data.value}${data.period_ms ? `, pulsing every ${data.period_ms / 1000} s` : ''}` : 'off'}`);
   } else if (topic === '/teensy/strip') {
-    strip = data; drawStrip();
+    strip = data; drawStrip(); restartChase();
     const lit = !isOff(data.r, data.g, data.b);
     $('strip-state').innerHTML = `LED strip: ${lit ? (data.mode === 1 ? 'chase ' : 'solid ') + swatch(data.r, data.g, data.b) + rangeLabel(data) : 'off'}`;
     say(`LED strip ${lit ? (data.mode === 1 ? 'chase ' : '') + swatch(data.r, data.g, data.b) + rangeLabel(data) : 'off'}`);

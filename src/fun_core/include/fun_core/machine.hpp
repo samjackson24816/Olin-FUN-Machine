@@ -97,7 +97,7 @@ public:
   void button_led(int button, int r, int g, int b);  // the LED inside btn::*; 0 0 0 = off
   void button_leds_off();
   void lamp(int id, int value, int period_ms = 0);   // lamp::*; period_ms > 0 = pulse
-  void strip(int r, int g, int b, StripMode mode = StripMode::SOLID);
+  void strip(int r, int g, int b, StripMode mode = StripMode::SOLID, int chase_step_ms = 0);
   // LEDs first..last (inclusive, 0-based) to one colour, every other LED off. A last past the
   // end of the strip means "to the end".
   void strip_range(int first, int last, int r, int g, int b);

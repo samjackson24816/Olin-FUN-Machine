@@ -14,6 +14,10 @@
 // The LED matrix shows "FAVORITE NUMBER?" while the entry is empty, from when the idle animation
 // starts after the intro line (before that it keeps "STATUS :("), then the keys as typed.
 // The silent idle loop is on screen whenever no line is playing.
+//
+// The LED strip goes green when the start button is pressed. From the start of "What's your
+// favorite number?" until he answers, it runs a slow white chase instead; it goes back to green
+// for the answer.
 
 #include <string>
 
@@ -33,6 +37,7 @@ struct ReconciliationConfig
   double hint_after_sec = 3.0;  // a hint after this long with nothing typed
   double still_typing_after_sec = 10.0;  // "Are you still typing?" this long after the first key
   double after_answer_sec = 0.9;  // on the idle loop after the answer, before going on
+  int chase_step_ms = 250;  // the white strip chase while he asks and waits (Teensy default 100)
   std::string next_scene = "lil_jokes";
 };
 
@@ -70,6 +75,7 @@ private:
   void show_entry();
   void idle();  // the idle loop on screen
   void blink(bool on);  // the start button lamp on or off, and the timer for the next toggle
+  void chase();  // the white strip chase while asking for the number
 
   ReconciliationConfig cfg_;
   Steps steps_;

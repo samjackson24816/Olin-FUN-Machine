@@ -109,7 +109,7 @@ void Machine::switch_scene()
 void Machine::lights_off_unless_set()
 {
   if (!strip_set_) {
-    hw_.strip(0, 0, 0, StripMode::SOLID);
+    hw_.strip(0, 0, 0, StripMode::SOLID, 0);
   }
   for (size_t i = 0; i < lamp_set_.size(); i++) {
     if (!lamp_set_[i]) {
@@ -310,10 +310,10 @@ void Machine::keep_lamp(int id)
   }
 }
 
-void Machine::strip(int r, int g, int b, StripMode mode)
+void Machine::strip(int r, int g, int b, StripMode mode, int chase_step_ms)
 {
   strip_set_ = true;
-  hw_.strip(r, g, b, mode);
+  hw_.strip(r, g, b, mode, chase_step_ms);
 }
 
 void Machine::strip_range(int first, int last, int r, int g, int b)

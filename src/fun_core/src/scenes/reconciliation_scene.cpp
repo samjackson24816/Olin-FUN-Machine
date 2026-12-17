@@ -91,6 +91,7 @@ void ReconciliationScene::on_button(int id, bool pressed)
         if (entry_.empty()) {
           m_.matrix_off();  // "STATUS :(" goes away (keys typed already stay up)
         }
+        chase();  // he asks for the number: the white chase until he answers
       }),
       play(INTRO),
     }, [this] {intro_done();});
@@ -214,6 +215,7 @@ void ReconciliationScene::answer()
 {
   cancel_timers();
   state_ = State::ANSWERING;
+  m_.strip(0, 255, 0);  // the chase stops: back to the green from the start button
   const NumberReading reading = read_number(entry_);
   RCLCPP_INFO(
     m_.logger(), "Reconciliation: \"%s\" is read as: %s%s", entry_.c_str(),
@@ -241,6 +243,7 @@ void ReconciliationScene::answered()
   RCLCPP_WARN(
     m_.logger(), "Scene \"%s\" is not written yet: waiting for another number.",
     cfg_.next_scene.c_str());
+  chase();
   wait_for_number();
 }
 
@@ -263,6 +266,11 @@ void ReconciliationScene::show_entry()
 void ReconciliationScene::idle()
 {
   m_.play(IDLE, nullptr, true);
+}
+
+void ReconciliationScene::chase()
+{
+  m_.strip(255, 255, 255, StripMode::CHASE, cfg_.chase_step_ms);
 }
 
 }  // namespace fun_core

@@ -33,7 +33,7 @@ public:
   {
     sent.push_back("lamp " + std::to_string(id) + " " + std::to_string(value));
   }
-  void strip(int r, int g, int b, StripMode) override
+  void strip(int r, int g, int b, StripMode, int) override
   {
     sent.push_back(
       "strip " + std::to_string(r) + " " + std::to_string(g) + " " + std::to_string(b));

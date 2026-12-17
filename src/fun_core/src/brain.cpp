@@ -286,13 +286,14 @@ public:
     lamp_pubs_[id]->publish(msg);
   }
 
-  void strip(int r, int g, int b, fun_core::StripMode mode) override
+  void strip(int r, int g, int b, fun_core::StripMode mode, int chase_step_ms) override
   {
     StripCommand msg;
     msg.mode = mode == fun_core::StripMode::CHASE ? StripCommand::MODE_CHASE : StripCommand::MODE_SOLID;
     msg.r = byte(r);
     msg.g = byte(g);
     msg.b = byte(b);
+    msg.step_ms = static_cast<uint16_t>(std::clamp(chase_step_ms, 0, 10000));
     strip_pub_->publish(msg);
   }
 
@@ -422,6 +423,7 @@ private:
       "reconciliation.still_typing_after_sec", rec.still_typing_after_sec);
     rec.after_answer_sec =
       declare_parameter<double>("reconciliation.after_answer_sec", rec.after_answer_sec);
+    rec.chase_step_ms = declare_parameter<int>("reconciliation.chase_step_ms", rec.chase_step_ms);
     rec.next_scene = declare_parameter<std::string>("reconciliation.next_scene", rec.next_scene);
     machine_->add_scene("reconciliation", [rec](fun_core::Machine & m) {
         return std::make_unique<fun_core::ReconciliationScene>(m, rec);

@@ -66,6 +66,7 @@ Adafruit_NeoPixel strip(STRIP_LEN, STRIP_PIN, NEO_GRB + NEO_KHZ800);
 StripMode stripMode = STRIP_SOLID;
 
 uint32_t chaseColour = 0;
+uint16_t chaseStepMs = CHASE_STEP_MS;  // set by each STRIP CHASE
 uint16_t stripStep = 0;
 uint32_t lastStripMs = 0;
 
@@ -427,10 +428,11 @@ void stripRange(uint16_t first, uint16_t last, uint8_t r, uint8_t g, uint8_t b) 
   strip.show();
 }
 
-void startChase(uint32_t colour) {
+void startChase(uint32_t colour, uint16_t stepMs) {
 
   stripMode = STRIP_CHASE;
   chaseColour = colour;
+  chaseStepMs = stepMs;
   stripStep = 0;
   lastStripMs = millis() - 1000;  // draw the first frame right away
 }
@@ -452,7 +454,7 @@ void updateStrip() {
 
   if (stripMode == STRIP_SOLID) return;
 
-  if (millis() - lastStripMs < CHASE_STEP_MS) return;
+  if (millis() - lastStripMs < chaseStepMs) return;
 
   lastStripMs = millis();
 
@@ -520,14 +522,16 @@ const char *runCommand(const char *cmd, char **args, uint8_t argc) {
 
   if (strcmp(cmd, "STRIP") == 0 && argc >= 1 && strcmp(args[0], "CHASE") == 0) {
 
+    // STRIP CHASE <r> <g> <b> [step_ms]: step_ms is how long each step lasts (default CHASE_STEP_MS)
     long c[3];
+    long stepMs = CHASE_STEP_MS;
 
-    if (argc != 4 || !parseInt(args[1], c[0]) || !parseInt(args[2], c[1]) ||
-        !parseInt(args[3], c[2])) return "usage";
+    if ((argc != 4 && argc != 5) || !parseInt(args[1], c[0]) || !parseInt(args[2], c[1]) ||
+        !parseInt(args[3], c[2]) || (argc == 5 && !parseInt(args[4], stepMs))) return "usage";
 
-    if (!isColor(c)) return "range";
+    if (!isColor(c) || !inRange(stepMs, 10, 10000)) return "range";
 
-    startChase(strip.Color(c[0], c[1], c[2]));
+    startChase(strip.Color(c[0], c[1], c[2]), (uint16_t)stepMs);
 
     return nullptr;
   }
