@@ -19,6 +19,7 @@
   <arg name="clip_player" default="true" description="false = do not start clip_player: something else serves /play_clip (the dashboard does in simulation, tools/dashboard/run_sim.sh)"/>
   <arg name="clips_sim" default="$(var use_sim)" description="true = the clip player only logs. false = it plays the real files with mpv (needs mpv installed). Set it apart from use_sim to hear the clips on a Mac with the Teensy faked"/>
   <arg name="media_dir" default="$(env PWD)/clipped_footage" description="folder with the video and audio files (absolute path). Default: clipped_footage in the folder you launch from"/>
+  <arg name="hwdec" default="no" description="mpv video decoder for the screen. no = software (mpv's default). The Pi uses v4l2m2m-copy (its hardware H.264 decoder; scripts/run_show.sh sets it): software decoding there drops frames and lets the sound drift ahead"/>
   <arg name="audio_device" default="auto" description="mpv audio device. The deploy script sets the Pi's USB adapter (a pulse/ device, since plughw cannot mix sounds)"/>
   <arg name="start_delay_sec" default="2.5" description="how long the brain waits before the first scene. The clip player opens its fullscreen window and warms up mpv in that time, so the first clip appears as fast as the rest"/>
   <arg name="matrix_hw" default="false" description="true = drive the real LED matrix (wiring confirmed: regular mapping)"/>
@@ -78,6 +79,7 @@
     <param name="clip_fps" value="$(var clip_fps)"/>
     <param name="media_dir" value="$(var media_dir)"/>
     <param name="mpv_args" value="['--audio-device=$(var audio_device)']"/>
+    <param name="clip_args" value="['--fs', '--panscan=1.0', '--hwdec=$(var hwdec)']"/>
   </node>
 
   <!--

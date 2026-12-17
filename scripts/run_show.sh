@@ -63,4 +63,4 @@ if [ "${CAMERA:-1}" = 0 ]; then CAMERA_ARG="camera:=false"; fi
 exec pixi run --frozen bash -c \
   'source install/setup.bash && exec ros2 launch fun_bringup scenes.launch.xml "$@"' \
   launch use_sim:=false matrix_hw:=true "port:=$PORT" "media_dir:=$PWD/clipped_footage" \
-  "audio_device:=$AUDIO_DEVICE" "$CAMERA_ARG" "$@"
+  "audio_device:=$AUDIO_DEVICE" hwdec:=v4l2m2m-copy "$CAMERA_ARG" "$@"
