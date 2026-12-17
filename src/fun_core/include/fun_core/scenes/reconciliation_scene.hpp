@@ -1,6 +1,6 @@
 #pragma once
 // FROM THE SCRIPT (Reconciliation) and docs/Keypad scene favorite number — behavior spec.md.pdf
-//   1. The green start button lights up. When it is pressed: its light goes off, a robotic
+//   1. The green start button blinks (hard on/off). When it is pressed: its light goes off, a robotic
 //      "start" sound, then "Ah, you're right. Let's start over. What's your favorite number?"
 //   2. The person types a number on the keypad (0-9, a-f). Keys typed during that line count.
 //   3. He answers 2 s after the last key, or at once on the 16th: "No way! My favorite number
@@ -26,8 +26,8 @@ namespace fun_core
 
 struct ReconciliationConfig
 {
-  int lamp_level = 255;  // start button brightness at the top of each pulse (0..255)
-  int lamp_period_ms = 2000;  // one pulse, off -> on -> off; 0 = steady
+  int lamp_level = 255;  // start button brightness while it is on (0..255)
+  int lamp_period_ms = 2000;  // one blink, on then off (half each); 0 = steady
   double answer_after_sec = 2.0;  // he answers this long after the last key
   int max_chars = 16;  // the key that fills the entry is answered at once
   double hint_after_sec = 3.0;  // a hint after this long with nothing typed
@@ -69,6 +69,7 @@ private:
   void answered();
   void show_entry();
   void idle();  // the idle loop on screen
+  void blink(bool on);  // the start button lamp on or off, and the timer for the next toggle
 
   ReconciliationConfig cfg_;
   Steps steps_;
@@ -78,6 +79,7 @@ private:
   int hint_timer_ = -1;
   int answer_timer_ = -1;
   int still_typing_timer_ = -1;
+  int blink_timer_ = -1;
 };
 
 }  // namespace fun_core

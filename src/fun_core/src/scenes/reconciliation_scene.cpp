@@ -60,8 +60,18 @@ void ReconciliationScene::enter()
   // so do its "STATUS" on the matrix and the strip colour that goes with it.
   m_.keep_matrix();
   m_.keep_strip();
-  m_.lamp(lamp::START, cfg_.lamp_level, cfg_.lamp_period_ms);
   state_ = State::WAIT_START;
+  blink(true);
+}
+
+void ReconciliationScene::blink(bool on)
+{
+  m_.lamp(lamp::START, on ? cfg_.lamp_level : 0);
+  if (cfg_.lamp_period_ms <= 0) {
+    return;  // steady
+  }
+  // Blinked from here (steady LAMP on, LAMP off), not with LAMPPULSE, which breathes smoothly.
+  blink_timer_ = m_.after(cfg_.lamp_period_ms / 2000.0, [this, on] {blink(!on);});
 }
 
 void ReconciliationScene::on_button(int id, bool pressed)
@@ -70,6 +80,7 @@ void ReconciliationScene::on_button(int id, bool pressed)
     return;
   }
   RCLCPP_INFO(m_.logger(), "Reconciliation: start button pressed");
+  m_.cancel(blink_timer_);
   m_.lamp(lamp::START, 0);
   m_.strip(0, 255, 0);  // green as soon as the start button is pressed
   state_ = State::INTRO;
