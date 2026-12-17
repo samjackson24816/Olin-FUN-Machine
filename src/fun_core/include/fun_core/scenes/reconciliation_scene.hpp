@@ -16,6 +16,10 @@
 // line (before that it keeps "STATUS :("), then the keys as typed.
 // The silent idle loop is on screen whenever no line is playing.
 //
+// Music (Machine::music): the sad loop while the start button blinks, cut off (a 0.08 s fade)
+// by the press; the reconciliation loop from the end of "What's your favorite number?" to the
+// end of the scene, ducked under his lines (held down through the number words).
+//
 // The LED strip goes green when the start button is pressed. From the start of "What's your
 // favorite number?" until he answers, it runs a slow white chase instead; it goes back to green
 // for the answer.
@@ -38,6 +42,7 @@ struct ReconciliationConfig
   double hint_after_sec = 3.0;  // a hint after this long with nothing typed
   double still_typing_after_sec = 10.0;  // "Are you still typing?" this long after the first key
   double after_answer_sec = 0.9;  // on the idle loop after the answer, before going on
+  double sad_music_stop_sec = 0.08;  // the sad music's fade-out when the start button is pressed
   int chase_step_ms = 250;  // the white strip chase while he asks and waits (Teensy default 100)
   std::string next_scene = "lil_jokes";
 };
