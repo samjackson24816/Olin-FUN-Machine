@@ -109,6 +109,15 @@ private:
   int draining_token_ = -1;  // SOUND_PLAYED: reached its end, the rest is still being heard
   std::chrono::steady_clock::time_point heard_at_;  // ... until then (once mpv has said)
   bool heard_at_known_ = false;
+  // mpv now and then says eof-reached right after a sound starts; time-remaining then shows
+  // most of it still to play. The session asks again (requery_at_) until it drops, and reports
+  // the end by drain_deadline_ at the latest (see poll()).
+  std::chrono::steady_clock::time_point requery_at_;
+  bool requery_pending_ = false;
+  std::chrono::steady_clock::time_point drain_deadline_;
+  bool drain_deadline_known_ = false;
+  void reset_drain();
+  void ask_time_remaining();
   int video_fps_ = 0;
   int applied_fps_ = -1;  // the frame rate last given to mpv (-1 = not yet)
   int next_token_ = 0;

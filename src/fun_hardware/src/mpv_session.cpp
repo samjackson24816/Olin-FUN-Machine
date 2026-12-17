@@ -136,6 +136,18 @@ std::unique_ptr<MpvSession> MpvSession::start(
 // request_id of a get_property time-remaining: this + the token. Below it, a request_id is the
 // token of a loadfile.
 static constexpr long TIME_REMAINING_REQUEST = 1000000000;
+// SOUND_PLAYED: a time-remaining up to this is trusted (mpv and PipeWire hold ~0.35 s).
+static constexpr double DRAIN_TRUST_SEC = 0.6;
+// ... above it, ask again this often ...
+static constexpr double DRAIN_REQUERY_SEC = 0.1;
+// ... and report the end no later than the first answer plus this, whatever mpv says.
+static constexpr double DRAIN_SLACK_SEC = 1.0;
+
+static std::chrono::steady_clock::duration seconds(double s)
+{
+  return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+    std::chrono::duration<double>(s));
+}
 
 // True for a picture file (by its extension).
 static bool is_picture(const std::string & path)
@@ -234,13 +246,28 @@ std::vector<MpvSession::Event> MpvSession::poll()
 
     if (line.kind == MpvLine::Kind::REPLY && line.request_id > TIME_REMAINING_REQUEST) {
       // time-remaining for a sound that reached its end
-      if (line.request_id - TIME_REMAINING_REQUEST == draining_token_) {
-        // At most a second: mpv and PipeWire never hold more than ~0.4 s.
-        const double rest = line.ok && line.has_number ? std::clamp(line.number, 0.0, 1.0) : 0.0;
-        heard_at_ = std::chrono::steady_clock::now() +
-          std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-          std::chrono::duration<double>(rest));
-        heard_at_known_ = true;
+      if (line.request_id - TIME_REMAINING_REQUEST == draining_token_ && !heard_at_known_) {
+        const auto now = std::chrono::steady_clock::now();
+        const double rest = line.ok && line.has_number ? std::max(line.number, 0.0) : 0.0;
+        if (!drain_deadline_known_) {
+          // Whatever mpv says, the sound is over by then (see the stuck case below).
+          drain_deadline_ = now + seconds(rest + DRAIN_SLACK_SEC);
+          drain_deadline_known_ = true;
+        }
+        if (rest <= DRAIN_TRUST_SEC) {
+          heard_at_ = now + seconds(rest);
+          heard_at_known_ = true;
+        } else if (now >= drain_deadline_) {
+          heard_at_ = now;  // mpv never said it dropped: give up waiting
+          heard_at_known_ = true;
+        } else {
+          // mpv's buffers hold ~0.35 s, so more than that left means mpv said eof-reached early.
+          // On the Pi it sometimes does, right after a voice clip starts (seen with .m4a lines
+          // after the player sat idle a while): time-remaining then stays at nearly the whole
+          // clip until the sound has really played, and drops to ~0. Ask again until it does.
+          requery_at_ = now + seconds(DRAIN_REQUERY_SEC);
+          requery_pending_ = true;
+        }
       }
       continue;
     }
@@ -312,23 +339,40 @@ std::vector<MpvSession::Event> MpvSession::poll()
           events.push_back({Event::Type::ENDED, current_token_, "eof"});
         } else {
           // Ask how much of it is still on the way to the speaker (see End::SOUND_PLAYED).
-          draining_token_ = current_token_;
-          heard_at_known_ = false;
-          process_->send_line(
-            R"({"command":["get_property","time-remaining"],"request_id":)" +
-            std::to_string(TIME_REMAINING_REQUEST + current_token_) + "}");
+          if (draining_token_ != current_token_) {
+            draining_token_ = current_token_;
+            reset_drain();
+            ask_time_remaining();
+          }
         }
       }
     }
   }
-  if (draining_token_ >= 0 && heard_at_known_ &&
-    std::chrono::steady_clock::now() >= heard_at_)
-  {
+  const auto now = std::chrono::steady_clock::now();
+  if (draining_token_ >= 0 && !heard_at_known_ && requery_pending_ && now >= requery_at_) {
+    requery_pending_ = false;
+    ask_time_remaining();
+  }
+  if (draining_token_ >= 0 && heard_at_known_ && now >= heard_at_) {
     events.push_back({Event::Type::ENDED, draining_token_, "eof"});
     draining_token_ = -1;
-    heard_at_known_ = false;
+    reset_drain();
   }
   return events;
+}
+
+void MpvSession::reset_drain()
+{
+  heard_at_known_ = false;
+  drain_deadline_known_ = false;
+  requery_pending_ = false;
+}
+
+void MpvSession::ask_time_remaining()
+{
+  process_->send_line(
+    R"({"command":["get_property","time-remaining"],"request_id":)" +
+    std::to_string(TIME_REMAINING_REQUEST + draining_token_) + "}");
 }
 
 }  // namespace fun_hardware
