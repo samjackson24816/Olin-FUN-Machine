@@ -11,16 +11,23 @@
 //                     real clip (the first load takes ~0.65 s, every later one ~0.1 s)
 //   rest_on(silence)  sound-only sessions: keep mpv's audio output open for good (see below)
 //   poll()            call often; returns what happened since the last call, by token
+//   set_start_timeout(sec)  start watchdog (see below)
 //
 // Every session runs mpv with --keep-open=yes: a file that ends stays loaded until the next
 // one replaces it, so mpv never goes idle between clips. An idle mpv closes its audio output,
 // and opening it again costs ~0.15 s on the Pi at the start of the next clip.
+//
+// Start watchdog: now and then mpv takes a file and never starts playing it (seen once on the
+// Pi: a sound that never played, with no error). With set_start_timeout(sec), a load that has
+// not started (playback-restart) after `sec` is loaded again, once (Event RELOADED); if that
+// does not start within `sec` either, the session stops it and reports ENDED "no-start".
 //
 // mpv's protocol: https://mpv.io/manual/stable/#json-ipc
 
 #pragma once
 
 #include <chrono>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -57,10 +64,11 @@ class MpvSession
 public:
   struct Event
   {
-    enum class Type { PLAYING, ENDED };
+    // RELOADED: the load did not start in time and was loaded again (see set_start_timeout)
+    enum class Type { PLAYING, ENDED, RELOADED };
     Type type;
     int token;
-    std::string reason;  // ENDED: "eof" (played to the end) or "error"
+    std::string reason;  // ENDED: "eof" (played to the end), "error" or "no-start"
   };
 
   // When a file counts as played to its end (ENDED "eof"). mpv must run with --keep-open=yes.
@@ -90,6 +98,14 @@ public:
   // Show only this many video frames per second (mpv drops the rest). 0 = every frame. Stills
   // (pictures) are left alone: the fps filter would leave them black.
   void set_video_fps(int fps) {video_fps_ = fps;}
+  // A load that has not started after this many seconds is loaded again, once (see the top).
+  // 0 = off. The warm-up and silence loads are not watched.
+  void set_start_timeout(double sec) {start_timeout_sec_ = sec;}
+  // Every line mpv writes goes here too, before it is handled (for debugging).
+  void set_line_logger(std::function<void(const std::string &)> logger)
+  {
+    line_logger_ = std::move(logger);
+  }
 
   std::vector<Event> poll();
 
@@ -118,6 +134,15 @@ private:
   bool drain_deadline_known_ = false;
   void reset_drain();
   void ask_time_remaining();
+  void watch_start(int token, const std::string & path, bool loop);
+  void check_start(std::vector<Event> & events);
+  double start_timeout_sec_ = 0.0;
+  int watched_token_ = -1;     // the load waiting for its playback-restart (-1 = none)
+  std::string watched_path_;
+  bool watched_loop_ = false;
+  bool watched_reloaded_ = false;
+  std::chrono::steady_clock::time_point watched_since_;
+  std::function<void(const std::string &)> line_logger_;
   int video_fps_ = 0;
   int applied_fps_ = -1;  // the frame rate last given to mpv (-1 = not yet)
   int next_token_ = 0;

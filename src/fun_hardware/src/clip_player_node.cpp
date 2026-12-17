@@ -48,6 +48,14 @@
 //                                               (mpv drops the rest, for a stop-motion look). 0 = the file's own rate
 //   loop_args        (string[], default [])     extra mpv options for /audio/loop only
 //   ipc_dir          (string, default "/tmp")   where the mpv IPC sockets go
+//   sound_start_timeout_sec (double, default 0.5)  a sound (or sound effect) that has not started
+//                                               by then is loaded again, once; if it still does
+//                                               not start, its goal fails (STATUS_FAILED). 0 = off.
+//                                               Sounds start in 0.03-0.15 s on the Pi.
+//   video_start_timeout_sec (double, default 1.5)  the same for videos and pictures, which start
+//                                               in 0.2-0.5 s (the first one ~0.65 s). 0 = off
+//   log_mpv_events   (bool, default false)      log every line the voice, screen and effect mpv
+//                                               write (to find out why a clip did not play)
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -102,6 +110,9 @@ public:
     loop_args_ = declare_parameter<Strings>("loop_args", Strings{});
     clip_fps_ = declare_parameter<int>("clip_fps", 10);
     ipc_dir_ = declare_parameter<std::string>("ipc_dir", "/tmp");
+    sound_start_timeout_sec_ = declare_parameter<double>("sound_start_timeout_sec", 0.5);
+    video_start_timeout_sec_ = declare_parameter<double>("video_start_timeout_sec", 1.5);
+    log_mpv_events_ = declare_parameter<bool>("log_mpv_events", false);
 
     // clips.<clip_id> parameters come from the YAML file / launch file. Their names are not
     // known in advance, so read them from the overrides and declare each one we find.
@@ -242,6 +253,7 @@ private:
     screen_ = MpvSession::start(cmd, socket, MpvSession::End::LAST_FRAME, error);
     if (screen_) {
       screen_->set_video_fps(clip_fps_);  // videos only; pictures stay as they are
+      watch(*screen_, "screen", video_start_timeout_sec_);
     }
     if (!screen_) {
       RCLCPP_ERROR(get_logger(), "[mpv] cannot start the screen player: %s", error.c_str());
@@ -273,6 +285,7 @@ private:
       RCLCPP_ERROR(get_logger(), "[mpv] cannot start the sound player: %s", error.c_str());
       return;
     }
+    watch(*voice_, "voice", sound_start_timeout_sec_);
     voice_->rest_on(SILENCE);
   }
 
@@ -297,7 +310,20 @@ private:
       RCLCPP_ERROR(get_logger(), "[mpv] cannot start the sound effect player: %s", error.c_str());
       return;
     }
+    watch(*sfx_, "sfx", sound_start_timeout_sec_);
     sfx_->rest_on(SILENCE);
+  }
+
+  // The start watchdog (see MpvSession::set_start_timeout) and, if asked, mpv's own lines.
+  void watch(MpvSession & session, const char * name, double start_timeout_sec)
+  {
+    session.set_start_timeout(start_timeout_sec);
+    if (log_mpv_events_) {
+      session.set_line_logger(
+        [this, name](const std::string & line) {
+          RCLCPP_INFO(get_logger(), "[mpv %s] %s", name, line.c_str());
+        });
+    }
   }
 
   // The session for a channel, started again if it is not running.
@@ -354,19 +380,22 @@ private:
       const auto file = library_.find(clip.id);
       if (!file.found()) {
         RCLCPP_ERROR(get_logger(), "[mpv] cannot play %s: %s", clip.id.c_str(), file.error.c_str());
-        clip.failed = true;  // finish it from update(), not from inside the accept callback
+        // A clip that cannot play changes nothing: what is playing goes on (a missing sound used
+        // to stop the screen, as if it were a video). Fail it from update(), not from inside the
+        // accept callback.
+        unplayable_.push_back(goal);
+        return;
+      }
+      clip.kind = kind_of(file.path);
+      clip.channel = clip.kind == Kind::AUDIO ? Channel::VOICE : Channel::SCREEN;
+      clip.path = file.path;
+      if (MpvSession * s = session(clip.channel)) {
+        clip.token = s->load(file.path, clip.loop);
+        RCLCPP_INFO(
+          get_logger(), "[mpv] playing: %s%s (%s)", clip.id.c_str(), looping, file.path.c_str());
       } else {
-        clip.kind = kind_of(file.path);
-        clip.channel = clip.kind == Kind::AUDIO ? Channel::VOICE : Channel::SCREEN;
-        clip.path = file.path;
-        if (MpvSession * s = session(clip.channel)) {
-          clip.token = s->load(file.path, clip.loop);
-          RCLCPP_INFO(
-            get_logger(), "[mpv] playing: %s%s (%s)", clip.id.c_str(), looping, file.path.c_str());
-        } else {
-          RCLCPP_ERROR(get_logger(), "[mpv] cannot play %s: no player", clip.id.c_str());
-          clip.failed = true;
-        }
+        RCLCPP_ERROR(get_logger(), "[mpv] cannot play %s: no player", clip.id.c_str());
+        clip.failed = true;
       }
     }
 
@@ -437,6 +466,12 @@ private:
 
   void update()
   {
+    for (const auto & goal : unplayable_) {
+      if (goal->is_active()) {
+        goal->abort(result(PlayClip::Result::STATUS_FAILED));
+      }
+    }
+    unplayable_.clear();
     reap_stopped();
     check_loops();
     pump_sessions();
@@ -477,7 +512,11 @@ private:
         continue;
       }
       Clip & clip = **slot;
-      if (event.type == MpvSession::Event::Type::PLAYING) {
+      if (event.type == MpvSession::Event::Type::RELOADED) {
+        RCLCPP_WARN(
+          get_logger(), "[mpv] %s did not start in %.1f s, reloading", clip.id.c_str(),
+          channel == Channel::SCREEN ? video_start_timeout_sec_ : sound_start_timeout_sec_);
+      } else if (event.type == MpvSession::Event::Type::PLAYING) {
         if (!clip.reported_up) {
           clip.reported_up = true;
           RCLCPP_INFO(
@@ -612,8 +651,12 @@ private:
       return;
     }
     for (const auto & event : sfx_->poll()) {
-      if (event.type == MpvSession::Event::Type::ENDED && event.reason == "error") {
-        RCLCPP_ERROR(get_logger(), "[mpv] a sound effect failed");
+      if (event.type == MpvSession::Event::Type::RELOADED) {
+        RCLCPP_WARN(
+          get_logger(), "[mpv] a sound effect did not start in %.1f s, reloading",
+          sound_start_timeout_sec_);
+      } else if (event.type == MpvSession::Event::Type::ENDED && event.reason != "eof") {
+        RCLCPP_ERROR(get_logger(), "[mpv] a sound effect failed (%s)", event.reason.c_str());
       }
     }
     if (!sfx_->alive()) {
@@ -759,6 +802,9 @@ private:
   Strings mpv_args_, clip_args_, loop_args_;
   int clip_fps_ = 10;
   std::string ipc_dir_;
+  double sound_start_timeout_sec_ = 0.5;
+  double video_start_timeout_sec_ = 1.5;
+  bool log_mpv_events_ = false;
   ClipLibrary library_;
 
   rclcpp_action::Server<PlayClip>::SharedPtr server_;
@@ -767,6 +813,7 @@ private:
   std::unique_ptr<MpvSession> sfx_;      // sound effects on top (mpv mode)
   std::optional<Clip> current_;   // the video or sound playing now
   std::optional<Clip> backdrop_;  // the picture under it, if any
+  std::vector<std::shared_ptr<GoalHandle>> unplayable_;  // no file: fail from update()
   Backdrop backdrop_rules_;       // which picture to show again when the video on top ends
   std::map<std::string, Loop> loops_;
   std::map<std::string, rclcpp::Time> loop_retry_at_;  // failed loop -> earliest next try

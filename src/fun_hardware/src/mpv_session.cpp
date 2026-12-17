@@ -195,7 +195,45 @@ int MpvSession::load(const std::string & path, bool loop)
     std::string(R"({"command":["set_property","loop-file",)") + (loop ? "\"inf\"" : "\"no\"") +
     "]}");
   send_load(token, path);
+  watch_start(token, path, loop);
   return token;
+}
+
+void MpvSession::watch_start(int token, const std::string & path, bool loop)
+{
+  watched_token_ = start_timeout_sec_ > 0.0 ? token : -1;
+  watched_path_ = path;
+  watched_loop_ = loop;
+  watched_reloaded_ = false;
+  watched_since_ = std::chrono::steady_clock::now();
+}
+
+// The start watchdog (see the header): reload a load that has not started, once, then give up.
+void MpvSession::check_start(std::vector<Event> & events)
+{
+  if (watched_token_ < 0 ||
+    std::chrono::steady_clock::now() - watched_since_ < seconds(start_timeout_sec_))
+  {
+    return;
+  }
+  const int token = watched_token_;
+  if (!watched_reloaded_) {
+    // Same token: the reply names the new playlist entry, so its events count for this load.
+    draining_token_ = -1;
+    reset_drain();
+    process_->send_line(R"({"command":["set_property","pause",false]})");
+    process_->send_line(
+      std::string(R"({"command":["set_property","loop-file",)") +
+      (watched_loop_ ? "\"inf\"" : "\"no\"") + "]}");
+    send_load(token, watched_path_);
+    watched_reloaded_ = true;
+    watched_since_ = std::chrono::steady_clock::now();
+    events.push_back({Event::Type::RELOADED, token, ""});
+    return;
+  }
+  stop();  // so it cannot start late, after its clip was given up
+  watched_token_ = -1;
+  events.push_back({Event::Type::ENDED, token, "no-start"});
 }
 
 void MpvSession::stop()
@@ -206,6 +244,7 @@ void MpvSession::stop()
   }
   priming_token_ = -1;
   draining_token_ = -1;
+  watched_token_ = -1;
   process_->send_line(R"({"command":["stop"]})");
 }
 
@@ -218,6 +257,7 @@ void MpvSession::rest_on(const std::string & silence)
 void MpvSession::load_silence()
 {
   silence_token_ = load(silence_, false);
+  watched_token_ = -1;  // nothing is reported about the silence
 }
 
 void MpvSession::prime(const std::string & path)
@@ -225,6 +265,7 @@ void MpvSession::prime(const std::string & path)
   const int token = ++next_token_;
   priming_token_ = token;
   draining_token_ = -1;
+  watched_token_ = -1;
   process_->send_line(R"({"command":["set_property","pause",true]})");
   process_->send_line(R"({"command":["set_property","loop-file","no"]})");
   send_load(token, path);
@@ -242,6 +283,9 @@ std::vector<MpvSession::Event> MpvSession::poll()
 
   std::string raw;
   while (process_->next_line(raw)) {
+    if (line_logger_) {
+      line_logger_(raw);
+    }
     const MpvLine line = parse_mpv_line(raw);
 
     if (line.kind == MpvLine::Kind::REPLY && line.request_id > TIME_REMAINING_REQUEST) {
@@ -278,6 +322,9 @@ std::vector<MpvSession::Event> MpvSession::poll()
           priming_token_ = -1;
         } else if (token != silence_token_) {
           events.push_back({Event::Type::ENDED, token, "error"});
+          if (token == watched_token_) {
+            watched_token_ = -1;
+          }
         }
       } else if (line.entry_id >= 0) {
         entry_token_[line.entry_id] = token;
@@ -300,6 +347,9 @@ std::vector<MpvSession::Event> MpvSession::poll()
         unresolved_start_ = line.entry_id;
       }
     } else if (line.event == "playback-restart") {
+      if (current_token_ >= 0 && current_token_ == watched_token_) {
+        watched_token_ = -1;  // it started
+      }
       if (current_token_ >= 0 && playing_reported_ != current_token_) {
         playing_reported_ = current_token_;
         if (current_token_ == priming_token_) {
@@ -330,6 +380,9 @@ std::vector<MpvSession::Event> MpvSession::poll()
         priming_token_ = -1;
       } else if (line.reason == "error" && token != silence_token_) {
         events.push_back({Event::Type::ENDED, token, "error"});
+        if (token == watched_token_) {
+          watched_token_ = -1;
+        }
       }
     } else if (line.event == "property-change" && line.name == "eof-reached" && line.data_true) {
       if (current_token_ >= 0 && current_token_ != priming_token_ &&
@@ -348,6 +401,7 @@ std::vector<MpvSession::Event> MpvSession::poll()
       }
     }
   }
+  check_start(events);
   const auto now = std::chrono::steady_clock::now();
   if (draining_token_ >= 0 && !heard_at_known_ && requery_pending_ && now >= requery_at_) {
     requery_pending_ = false;

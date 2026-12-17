@@ -17,7 +17,8 @@ const char * NO_WEAK = "de_no_weak";            // "No? WEAK"
 const char * YES_SAVED = "de_yes_saved";        // "Oh, we're saved."
 const char * PUT_IN_SLOT = "de_put_in_slot";    // "ok can you put one crisp US dollar into the money slot"
 const char * BILL_IDLE = "de_idle";             // looping animation while waiting for the bill
-const char * PROCESSING = "sfx_processing";     // machine processing noises (loops)
+// machine processing noises (loops). No sound file yet: see eat_bill.
+// const char * PROCESSING = "sfx_processing";
 const char * REJECTED = "sfx_rejected";         // rejected noise
 const char * SHAME = "de_shame";                // "huh shame"
 // While the answer is pending. ("i feel like you're a little obligated" has no footage yet.)
@@ -144,7 +145,10 @@ void DollarEaterScene::eat_bill()
   m_.cancel(nudge_timer_);
   m_.cancel(bill_timer_);
   m_.motor(motor::DOLLAR, cfg_.motor_speed, cfg_.motor_ms);
-  m_.play(PROCESSING, nullptr, true);
+  // No sound file yet: re-enable when sfx_processing is in config/clips.yaml (and drop the
+  // stop_clip, which only stands in for it: it stops the idle animation or a nudge line).
+  // m_.play(PROCESSING, nullptr, true);
+  m_.stop_clip();
   m_.strip(cfg_.load_r, cfg_.load_g, cfg_.load_b, StripMode::CHASE);  // loading animation
   m_.after(cfg_.eat_sec, [this] {reject();});
 }

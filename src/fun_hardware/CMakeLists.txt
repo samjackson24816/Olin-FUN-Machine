@@ -207,6 +207,11 @@ if(BUILD_TESTING)
   # parent_watch.hpp (the root nodes stop when their show is gone): header only, Linux only
   ament_add_gtest(test_parent_watch test/test_parent_watch.cpp)
   target_include_directories(test_parent_watch PRIVATE include)
+  # MpvSession's start watchdog, against a fake mpv (needs python3)
+  ament_add_gtest(test_mpv_session test/test_mpv_session.cpp)
+  target_link_libraries(test_mpv_session mpv_media)
+  target_compile_definitions(test_mpv_session PRIVATE
+    FAKE_MPV="${CMAKE_CURRENT_SOURCE_DIR}/test/fake_mpv.py")
 endif()
 
 ament_package()
