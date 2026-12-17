@@ -120,6 +120,8 @@
   <section>
     <h2>Camera</h2>
     <div class="row"><span class="name">Presence</span><span id="camera-level" class="pill">no message yet</span></div>
+    <div class="row"><span class="name">Detection</span><span id="camera-detect" class="pill">no message yet</span>
+      <span class="note">on only in the scenes that use presence (intro, press_button)</span></div>
     <div class="row"><span class="name">Closeness</span>
       <div class="bar" style="position:relative"><div id="camera-bar"></div>
         <div id="mark-nearby" title="nearby starts here" style="position:absolute; top:0; width:2px; background:var(--warn); display:none"></div>
@@ -564,6 +566,10 @@ function onMessage({ topic, data, time, replay }) {
   if (topic === '/camera/closeness') {
     $('camera-bar').style.width = (100 * Math.min(1, data.data)) + '%';
     $('camera-num').textContent = data.data.toFixed(2);
+  }
+  if (topic === '/camera/detect') {
+    $('camera-detect').textContent = data.data ? 'on' : 'off';
+    $('camera-detect').className = 'pill' + (data.data ? ' up' : '');
   }
   if (topic === '/presence') {
     $('camera-level').textContent = LEVELS[data.level] ?? `level ${data.level}`;

@@ -92,11 +92,27 @@ void Machine::switch_scene()
   auto it = factories_.find(name);
   if (it == factories_.end()) {
     RCLCPP_WARN(logger(), "Scene \"%s\" is not written yet. The show stops here.", name.c_str());
+    presence_detection(false);
     return;
   }
   RCLCPP_INFO(logger(), "===== Scene: %s =====", name.c_str());
   scene_ = it->second(*this);
+  presence_detection(scene_->uses_presence());
   scene_->enter();
+}
+
+void Machine::presence_detection(bool on)
+{
+  if (detecting_ == on) {
+    return;
+  }
+  detecting_ = on;
+  if (!on) {
+    // Whoever was there is not watched any more: the next scene that uses presence starts from
+    // NOBODY, not from a level that may be minutes old. The camera starts over too.
+    presence_ = presence::NOBODY;
+  }
+  hw_.presence_detection(on);
 }
 
 void Machine::run_ready()

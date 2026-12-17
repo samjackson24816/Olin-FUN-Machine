@@ -57,12 +57,13 @@ from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalRespons
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from rcl_interfaces.msg import Log, Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import GetParameters, SetParameters
 from rosidl_runtime_py.convert import message_to_ordereddict
 from rosidl_runtime_py.set_message import set_message_fields
 from sensor_msgs.msg import CompressedImage
-from std_msgs.msg import Empty, Float32, String, UInt8, UInt32
+from std_msgs.msg import Bool, Empty, Float32, String, UInt8, UInt32
 
 from fun_interfaces.action import PlayClip
 from fun_interfaces.msg import (AnalogReading, ButtonEvent, KeyEvent, LampCommand, LedCommand,
@@ -296,6 +297,11 @@ class DashboardNode(Node):
         # The camera: closeness always; the picture only while a page shows it, because
         # camera_node draws pictures only while something subscribes to them.
         self.create_subscription(Float32, '/camera/closeness', self.on_closeness, 10)
+        # Whether the brain wants detection now (only the scenes that use presence). Listen
+        # only: a publisher here would not be transient local like the brain's.
+        self.create_subscription(
+            Bool, '/camera/detect', lambda m: self.on_message('/camera/detect', m),
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.closeness = []  # (time, closeness) of the last CALIBRATE_SEC, for calibration
         self.closeness_lock = threading.Lock()
         self.camera_get = self.create_client(GetParameters, '/camera/get_parameters')
@@ -430,7 +436,8 @@ class DashboardNode(Node):
             recent = [c for t, c in self.closeness if now - t <= CALIBRATE_SEC]
         if len(recent) < 5:
             raise ValueError(
-                f'no closeness readings in the last {CALIBRATE_SEC:g} s: is camera_node running?')
+                f'no closeness readings in the last {CALIBRATE_SEC:g} s: is camera_node running, '
+                'and is detection on (the show detects only in intro and press_button)?')
         measured = statistics.median(recent)
         if measured < 0.05:
             raise ValueError('nobody seen: stand in the middle of the picture, facing the machine')

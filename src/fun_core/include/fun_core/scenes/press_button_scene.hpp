@@ -43,6 +43,7 @@ public:
   PressButtonScene(Machine & machine, const PressButtonConfig & config);
 
   void enter() override;
+  bool uses_presence() const override {return true;}
   void on_button(int id, bool pressed) override;
   void on_presence(int level) override;
 

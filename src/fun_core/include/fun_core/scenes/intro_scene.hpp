@@ -9,8 +9,9 @@
 //      "press_button" and go straight to press_scene ("startup").
 //
 // The levels come from /presence (camera_node, or the brain's arrival button without the camera).
-// Someone who is already AT_MACHINE when the scene starts (e.g. still there after the last show)
-// goes straight on to "press_button".
+// Someone who is already AT_MACHINE when the scene starts (e.g. back from "press_button") goes
+// straight on to "press_button". After a scene that does not use presence, the camera starts
+// over from NOBODY, so someone still there after the last show counts as arriving about 1 s in.
 // A line that is playing when the level changes is not cut off, except that a call-out replaces
 // an idle line at once.
 
@@ -44,6 +45,7 @@ public:
   IntroScene(Machine & machine, const IntroConfig & config);
 
   void enter() override;
+  bool uses_presence() const override {return true;}
   void on_button(int id, bool pressed) override;
   void on_presence(int level) override;
 

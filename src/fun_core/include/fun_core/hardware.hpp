@@ -48,6 +48,10 @@ public:
   virtual void solenoid(int ms) = 0;                     // capped at 500
 
   virtual void request_snapshot() = 0;  // Teensy reports every button, hall and slider once
+
+  // Run the camera's person detector (true) or pause it (false). Machine calls it when the
+  // scene changes, only when the answer changes (Scene::uses_presence).
+  virtual void presence_detection(bool on) = 0;
 };
 
 }  // namespace fun_core

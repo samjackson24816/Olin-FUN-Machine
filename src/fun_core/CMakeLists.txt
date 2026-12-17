@@ -64,6 +64,11 @@ if(BUILD_TESTING)
   target_include_directories(test_number_words PRIVATE include)
   ament_add_gtest(test_sliders_chord_logic test/test_sliders_chord_logic.cpp)
   target_include_directories(test_sliders_chord_logic PRIVATE include)
+  # Camera detection on/off and presence across scene changes (Machine with real scenes)
+  ament_add_gtest(test_machine_presence test/test_machine_presence.cpp
+    src/machine.cpp src/steps.cpp src/scenes/intro_scene.cpp src/scenes/press_button_scene.cpp)
+  target_include_directories(test_machine_presence PRIVATE include)
+  target_link_libraries(test_machine_presence rclcpp::rclcpp)
 
 endif()
 

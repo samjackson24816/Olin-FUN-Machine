@@ -139,6 +139,7 @@ private:
   void switch_scene();
   void run_ready();  // finished clips, then due timers
   void hold_punch_back();  // outside punch_scene: keep the punch actuator pulling back
+  void presence_detection(bool on);  // tell the hardware, if it changed
   bool accepting() const {return scene_ && pending_scene_.empty();}
 
   struct Timer
@@ -178,6 +179,7 @@ private:
   std::vector<std::optional<bool>> halls_;
   std::vector<int> sliders_;
   int presence_ = presence::NOBODY;
+  std::optional<bool> detecting_;  // what presence_detection() last told the hardware
 };
 
 }  // namespace fun_core

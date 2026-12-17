@@ -10,6 +10,9 @@
 //    the matrix and the clip playing are left as they are, so a scene can hand them on.
 //  - In every scene but "punch", the punch actuator keeps pulling back (punch_hold_speed in
 //    MachineConfig); its limit switch stops it once it is in.
+//  - The camera looks for people only while the scene uses presence (uses_presence()). Going
+//    to a scene that does not sets Machine::presence() back to NOBODY, so the next scene that
+//    uses it starts from NOBODY until the camera sees someone again (about 1 s).
 
 #include <string>
 
@@ -28,6 +31,10 @@ public:
   virtual void enter() = 0;  // the scene starts
   virtual void exit() {}     // the scene ends (before the next one enters)
   virtual void tick() {}     // 50 times per second
+
+  // True = this scene reads presence (on_presence, Machine::presence()). The camera's person
+  // detector only runs during such scenes; it is costly on the Pi.
+  virtual bool uses_presence() const {return false;}
 
   // Inputs. Machine also keeps the latest value of each (Machine::button(), ...).
   virtual void on_button(int /*id*/, bool /*pressed*/) {}

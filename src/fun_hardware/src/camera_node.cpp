@@ -6,6 +6,17 @@
 //                                                       each detection (for setting thresholds)
 //   /camera/debug_image  (sensor_msgs/CompressedImage)  small JPEG with the boxes, only while
 //                                                       something subscribes (the dashboard)
+// Topics (subscribed)
+//   /camera/detect       (std_msgs/Bool, transient local)  from the brain: true while the scene
+//                                                       uses presence (Intro, Press the Button)
+//
+// Detection is costly (most of a core on the Pi), so it runs only while /camera/detect is true,
+// or until the first message comes (no brain: detecting, e.g. for calibrating). While it is off
+// the camera stays open but its frames are not decoded, so detection is back within a frame of
+// being turned on (opening the camera again takes seconds). Turning it off forgets the level:
+// /presence goes to NOBODY (if it was anything else) and says nothing more until detection is
+// on again and someone is seen. By hand: ros2 topic pub -1 --qos-durability transient_local
+// /camera/detect std_msgs/msg/Bool "{data: false}"
 //
 // A thread reads the camera all the time and keeps only the newest frame: OpenCV queues frames,
 // so reading only when a detection starts would give frames seconds old. A timer runs YOLOX-Nano
@@ -52,6 +63,7 @@
 #include "opencv2/videoio.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/compressed_image.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/float32.hpp"
 
 using fun_interfaces::msg::Presence;
@@ -60,6 +72,7 @@ using std::string;
 using std::vector;
 using std::chrono::milliseconds;
 using std::this_thread::sleep_for;
+using std_msgs::msg::Bool;
 using std_msgs::msg::Float32;
 using Seconds = std::chrono::duration<double>;
 using namespace std::chrono_literals;
@@ -115,6 +128,10 @@ public:
     thread_.join();
   }
 
+  // false = only take frames off the camera without decoding them (nearly free), so the
+  // camera keeps streaming and `latest` is fresh again within a frame of turning it back on.
+  void set_decoding(bool on) {decoding_ = on;}
+
   // The newest frame and when it arrived (steady clock seconds). False before the first one.
   bool latest(cv::Mat & frame, double & stamp)
   {
@@ -167,6 +184,19 @@ private:
 
       int failures = 0;
       while (running_ && failures < READ_FAILURES_TO_REOPEN) {
+        if (!decoding_) {
+          // grab() takes the frame off the camera; retrieve() (in read()) would decode it
+          if (!cap.grab()) {
+            failures++;
+            sleep_for(50ms);
+            continue;
+          }
+          failures = 0;
+          if (!is_device) {
+            sleep_for(file_frame_time);
+          }
+          continue;
+        }
         cv::Mat frame;  // a new one each time: the last one may still be in use
         if (!cap.read(frame) || frame.empty()) {
           failures++;
@@ -202,6 +232,7 @@ private:
   const int height_;
   rclcpp::Logger logger_;
   std::atomic<bool> running_{true};
+  std::atomic<bool> decoding_{true};
   std::mutex mutex_;
   cv::Mat frame_;
   double stamp_ = 0;
@@ -299,6 +330,11 @@ public:
     closeness_pub_ = create_publisher<Float32>("/camera/closeness", 10);
     debug_pub_ = create_publisher<CompressedImage>("/camera/debug_image", 1);
     camera_ = std::make_unique<Camera>(device, width, height, get_logger());
+    // Transient local, like the brain's publisher: the current state arrives even if the brain
+    // sent it before this node started
+    detect_sub_ = create_subscription<Bool>(
+      "/camera/detect", rclcpp::QoS(1).reliable().transient_local(),
+      [this](const Bool & msg) {set_detecting(msg.data);});
     timer_ = create_wall_timer(
       Seconds(1.0 / detect_hz), [this] {detect();});
 
@@ -331,8 +367,37 @@ private:
     return presence;
   }
 
+  void set_detecting(bool on)
+  {
+    if (on == detecting_) {
+      return;
+    }
+    detecting_ = on;
+    camera_->set_decoding(on);
+    if (on) {
+      RCLCPP_INFO(get_logger(), "Camera: detection on (the scene uses presence)");
+      return;
+    }
+    // Start over next time: no level or hold time carries over to the next scene that uses it
+    const int was = published_level_;
+    filter_ = std::make_unique<PresenceFilter>(presence_config());
+    published_level_ = presence_level::NOBODY;
+    if (was != presence_level::NOBODY) {
+      Presence msg;
+      msg.stamp = this->now();
+      msg.level = presence_level::NOBODY;
+      presence_pub_->publish(msg);
+    }
+    RCLCPP_INFO(
+      get_logger(), "Camera: detection off (the scene does not use presence)%s",
+      was != presence_level::NOBODY ? ", presence NOBODY" : "");
+  }
+
   void detect()
   {
+    if (!detecting_) {
+      return;
+    }
     cv::Mat frame;
     double stamp = 0;
     if (!camera_->latest(frame, stamp) || stamp == last_stamp_) {
@@ -446,7 +511,9 @@ private:
   rclcpp::Publisher<Presence>::SharedPtr presence_pub_;
   rclcpp::Publisher<Float32>::SharedPtr closeness_pub_;
   rclcpp::Publisher<CompressedImage>::SharedPtr debug_pub_;
+  rclcpp::Subscription<Bool>::SharedPtr detect_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
+  bool detecting_ = true;  // until the brain says otherwise
   double last_stamp_ = -1;
   double last_debug_ = -1e9;
   int published_level_ = presence_level::NOBODY;  // the brain starts at NOBODY too

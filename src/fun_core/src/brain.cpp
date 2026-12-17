@@ -12,6 +12,8 @@
 //              /teensy/act_N, /teensy/solenoid, /teensy/snapshot  to teensy_node
 //   publishes  /button_leds/led_N                                 to button_led_node
 //   publishes  /audio/loop (SoundLoop), /audio/sfx (SoundEffect), /matrix/command (MatrixCommand)
+//   publishes  /camera/detect (std_msgs/Bool, transient local)    to the camera node: true while
+//                                                                 the scene uses presence
 //   action client /play_clip (PlayClip)                           clip_player
 //
 // Parameters:
@@ -78,6 +80,7 @@
 #include "fun_interfaces/msg/timed_run.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/empty.hpp"
 #include "std_msgs/msg/u_int32.hpp"
 #include "std_msgs/msg/u_int8.hpp"
@@ -141,6 +144,9 @@ public:
     loop_pub_ = create_publisher<SoundLoop>("/audio/loop", 10);
     sfx_pub_ = create_publisher<SoundEffect>("/audio/sfx", 10);
     matrix_pub_ = create_publisher<MatrixCommand>("/matrix/command", 10);
+    // Transient local: a camera node that starts (or restarts) later still gets the current state
+    detect_pub_ = create_publisher<std_msgs::msg::Bool>(
+      "/camera/detect", rclcpp::QoS(1).reliable().transient_local());
     clip_client_ = rclcpp_action::create_client<PlayClip>(this, "/play_clip");
 
 
@@ -370,6 +376,13 @@ public:
   void request_snapshot() override
   {
     snapshot_pub_->publish(std_msgs::msg::Empty());
+  }
+
+  void presence_detection(bool on) override
+  {
+    std_msgs::msg::Bool msg;
+    msg.data = on;
+    detect_pub_->publish(msg);
   }
 
 private:
@@ -684,6 +697,7 @@ private:
   rclcpp::Publisher<SoundLoop>::SharedPtr loop_pub_;
   rclcpp::Publisher<SoundEffect>::SharedPtr sfx_pub_;
   rclcpp::Publisher<MatrixCommand>::SharedPtr matrix_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr detect_pub_;
   rclcpp_action::Client<PlayClip>::SharedPtr clip_client_;
   rclcpp::TimerBase::SharedPtr tick_timer_;
 };
