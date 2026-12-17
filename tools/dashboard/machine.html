@@ -589,12 +589,25 @@ function matrixPixels() {
   }
   return px;
 }
+// MODE_PIXELS: the colour of panel pixel (x, y), or null if off. The frames loop every
+// frame_sec; a grid smaller than the panel is centred (render_pixels in matrix_render.cpp).
+function pixelArtColor(x, y) {
+  const { pixels, pw, ph, frames } = matrix;
+  if (!frames) return null;
+  const elapsed = Math.max(serverNow() - matrix.shownAt, 0);
+  const f = frames > 1 && matrix.frameSec > 0 ? Math.floor(elapsed / matrix.frameSec) % frames : 0;
+  const gx = x - ((COLS - pw) >> 1), gy = y - ((ROWS - ph) >> 1);
+  if (gx < 0 || gy < 0 || gx >= pw || gy >= ph) return null;
+  const i = ((f * ph + gy) * pw + gx) * 3, r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+  return isOff(r, g, b) ? null : `rgb(${r},${g},${b})`;
+}
 function drawMatrix() {
   const W = $('matrix').width, H = $('matrix').height, cw = W / COLS, ch = H / ROWS;
   const [r, g, b] = isOff(matrix.r, matrix.g, matrix.b) ? [255, 0, 0] : [matrix.r, matrix.g, matrix.b];
   const px = matrixPixels();
   mctx.fillStyle = '#050505'; mctx.fillRect(0, 0, W, H);
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    if (matrix.mode === 4) mctx.fillStyle = pixelArtColor(x, y) || '#161616'; else
     mctx.fillStyle = px[y * COLS + x] ? `rgb(${r},${g},${b})` : '#161616';
     mctx.beginPath(); mctx.arc(x * cw + cw / 2, y * ch + ch / 2, Math.min(cw, ch) * 0.4, 0, Math.PI * 2); mctx.fill();
   }
@@ -602,13 +615,20 @@ function drawMatrix() {
 function setMatrix(m, time) {
   matrix = { mode: m.mode, layout: m.layout, text: m.text, r: m.r, g: m.g, b: m.b, shownAt: time,
              barLeft: m.bar_left, barRight: m.bar_right,
+             pixels: m.pixels || [], pw: m.pixels_width || 0, ph: m.pixels_height || 0, frameSec: m.frame_sec || 0,
              end: m.countdown_end ? m.countdown_end.sec + m.countdown_end.nanosec / 1e9 : 0 };
   if (m.mode === 2 && m.layout === 1 && fonts) matrix.block = fitText(m.text);   // too long even then: it scrolls
+  const frameBytes = matrix.pw * matrix.ph * 3;   // MODE_PIXELS: whole frames only, as matrix_node
+  matrix.frames = m.mode === 4 && frameBytes && matrix.pixels.length % frameBytes === 0 ? matrix.pixels.length / frameBytes : 0;
   $('matrix-note').textContent = matrixLabel(m);
 }
 function matrixLabel(m) {
   if (m.mode === 0) return 'off';
   if (m.mode === 1) return 'countdown';
+  if (m.mode === 4) {
+    const n = (m.pixels || []).length / Math.max((m.pixels_width || 0) * (m.pixels_height || 0) * 3, 1);
+    return `pixels: ${m.pixels_width}×${m.pixels_height}, ${n} frame${n === 1 ? '' : 's'}`;
+  }
   if (m.mode === 3) return `bars: left ${m.bar_left ? 'on' : 'off'}, right ${m.bar_right ? 'on' : 'off'}`;
   return `text: "${m.text}"`;
 }

@@ -11,8 +11,9 @@
 //   5. After the answer, 0.9 s on the idle loop, then the next scene ("lil_jokes"). If that
 //      scene is missing, the entry clears and he waits for a new number, as in the spec's demo.
 //
-// The LED matrix shows "FAVORITE NUMBER?" while the entry is empty, from when the idle animation
-// starts after the intro line (before that it keeps "STATUS :("), then the keys as typed.
+// The LED matrix shows a waiting animation (keypad_waiting() in matrix_art.hpp: a snake around a
+// keypad, and a "?") while the entry is empty, from when the idle clip starts after the intro
+// line (before that it keeps "STATUS :("), then the keys as typed.
 // The silent idle loop is on screen whenever no line is playing.
 //
 // The LED strip goes green when the start button is pressed. From the start of "What's your
@@ -81,6 +82,7 @@ private:
   Steps steps_;
   State state_ = State::WAIT_START;
   std::string entry_;
+  bool waiting_shown_ = false;  // the waiting animation is on the matrix now
   int hint_step_ = 0;  // next step of the hint cycle
   int hint_timer_ = -1;
   int answer_timer_ = -1;

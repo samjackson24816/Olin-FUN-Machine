@@ -62,6 +62,7 @@ public:
   void matrix_text(const std::string &, int, int, int, MatrixLayout) override {}
   void matrix_countdown(double, int, int, int) override {}
   void matrix_bars(bool, bool, int, int, int) override {}
+  void matrix_pixels(const PixelGrid &) override {}
   void matrix_off() override {}
   void magnet(MagnetPower power) override
   {

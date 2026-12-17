@@ -192,6 +192,19 @@ def topic_table():
     return table
 
 
+def json_safe(value):
+    """Number arrays (e.g. MatrixCommand.pixels, a uint8[]) as plain lists, so json.dumps works."""
+    if isinstance(value, dict):
+        return type(value)((k, json_safe(v)) for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        return [json_safe(v) for v in value]
+    if isinstance(value, (bytes, bytearray)):
+        return list(value)
+    if hasattr(value, 'tolist'):  # array.array, numpy arrays and numbers
+        return value.tolist()
+    return value
+
+
 def check_types(msg, data):
     """Reject values of the wrong type. set_message_fields() would convert them instead:
     1.5 would become 1, and the text "false" would become True."""
@@ -316,7 +329,7 @@ class DashboardNode(Node):
         self.create_timer(0.5, self.update_camera_subscription)
 
     def on_message(self, topic, msg):
-        data = message_to_ordereddict(msg)
+        data = json_safe(message_to_ordereddict(msg))
         data.pop('stamp', None)
         self.hub.send({'type': 'msg', 'topic': topic, 'data': data})
         if self.sim and (topic in RUNS or topic == '/teensy/stop'):

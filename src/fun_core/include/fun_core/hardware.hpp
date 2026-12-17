@@ -4,6 +4,7 @@
 #include <functional>
 #include <string>
 
+#include "fun_core/pixel_art.hpp"
 #include "rclcpp/logger.hpp"
 
 namespace fun_core
@@ -52,6 +53,7 @@ public:
   virtual void matrix_text(const std::string & text, int r, int g, int b, MatrixLayout layout) = 0;
   virtual void matrix_countdown(double seconds_left, int r, int g, int b) = 0;
   virtual void matrix_bars(bool left, bool right, int r, int g, int b) = 0;  // full-height edge bars
+  virtual void matrix_pixels(const PixelGrid & grid) = 0;  // a picture, or frames that loop
   virtual void matrix_off() = 0;
 
   // Caption-style text on the HDMI screen, on top of the clips. "" = none.

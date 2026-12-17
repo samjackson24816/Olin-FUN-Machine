@@ -422,6 +422,14 @@ void Machine::matrix_bars(bool left, bool right, int r, int g, int b)
   hw_.matrix_bars(left, right, r, g, b);
 }
 
+void Machine::matrix_pixels(const PixelGrid & grid)
+{
+  matrix_set_ = true;
+  RCLCPP_INFO(logger(), "LED matrix pixels: %dx%d, %d frame(s)", grid.width, grid.height,
+    grid.frames());
+  hw_.matrix_pixels(grid);
+}
+
 void Machine::matrix_off()
 {
   matrix_set_ = true;

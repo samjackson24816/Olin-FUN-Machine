@@ -288,3 +288,50 @@ TEST(RenderBars, LeftRightBothNone)
   render_bars(f, false, false, kRed);
   EXPECT_EQ(lit_pixels(f), 0);
 }
+
+TEST(RenderPixels, FrameCount)
+{
+  using fun_hardware::pixel_frame_count;
+  EXPECT_EQ(pixel_frame_count(2 * 3 * 3, 2, 3), 1);
+  EXPECT_EQ(pixel_frame_count(4 * 2 * 3 * 3, 2, 3), 4);
+  EXPECT_EQ(pixel_frame_count(2 * 3 * 3 + 1, 2, 3), 0);  // not a whole frame
+  EXPECT_EQ(pixel_frame_count(0, 2, 3), 0);
+  EXPECT_EQ(pixel_frame_count(18, 0, 3), 0);
+}
+
+TEST(RenderPixels, FrameAtLoops)
+{
+  using fun_hardware::pixel_frame_at;
+  EXPECT_EQ(pixel_frame_at(0.0, 0.1, 4), 0);
+  EXPECT_EQ(pixel_frame_at(0.15, 0.1, 4), 1);
+  EXPECT_EQ(pixel_frame_at(0.35, 0.1, 4), 3);
+  EXPECT_EQ(pixel_frame_at(0.45, 0.1, 4), 0);  // back to the first
+  EXPECT_EQ(pixel_frame_at(5.0, 0.0, 4), 0);   // no frame time: the first frame stays
+  EXPECT_EQ(pixel_frame_at(5.0, 0.1, 1), 0);
+}
+
+TEST(RenderPixels, CentredAndPerFrame)
+{
+  // Two 2x1 frames: frame 0 = red, green; frame 1 = blue, off.
+  const std::vector<uint8_t> rgb = {255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0};
+  Frame f(6, 3);
+  fun_hardware::render_pixels(f, rgb, 2, 1, 0);
+  EXPECT_EQ(lit_pixels(f), 2);
+  EXPECT_EQ(f.get(2, 1), kRed);  // centred: x (6-2)/2 = 2, y (3-1)/2 = 1
+  EXPECT_EQ(f.get(3, 1), (Rgb{0, 255, 0}));
+
+  fun_hardware::render_pixels(f, rgb, 2, 1, 1);
+  EXPECT_EQ(lit_pixels(f), 1);
+  EXPECT_EQ(f.get(2, 1), (Rgb{0, 0, 255}));
+
+  fun_hardware::render_pixels(f, rgb, 2, 1, 2);  // no such frame: blank
+  EXPECT_EQ(lit_pixels(f), 0);
+}
+
+TEST(RenderPixels, BiggerThanThePanelIsCut)
+{
+  std::vector<uint8_t> rgb(4 * 4 * 3, 255);
+  Frame f(2, 2);
+  fun_hardware::render_pixels(f, rgb, 4, 4, 0);
+  EXPECT_EQ(lit_pixels(f), 4);
+}

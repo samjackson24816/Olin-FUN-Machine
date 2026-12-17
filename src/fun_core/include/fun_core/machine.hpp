@@ -132,6 +132,10 @@ public:
   void matrix_text_typing(const std::string & text, int r = 0, int g = 0, int b = 0);
   // Full-height bars at the left and/or right edge of the matrix (nothing else shown).
   void matrix_bars(bool left, bool right, int r = 255, int g = 255, int b = 255);
+  // Any pixels: one picture, or an animation that matrix_node loops by itself until the next
+  // matrix command. Draw them as text with pixel_grid() (pixel_art.hpp); ready-made ones are in
+  // matrix_art.hpp, e.g. m_.matrix_pixels(keypad_waiting()).
+  void matrix_pixels(const PixelGrid & grid);
   void matrix_off();
 
   // SCREEN TEXT

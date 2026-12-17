@@ -103,6 +103,17 @@ void render_tail(Frame & frame, const std::string & text, Rgb color);
 constexpr int BAR_WIDTH = 3;
 void render_bars(Frame & frame, bool left, bool right, Rgb color);
 
+// MODE_PIXELS: any picture, or an animation. `rgb` holds the frames back to back, each
+// width x height pixels of 3 bytes (r g b), row by row from the top left.
+// How many whole frames `rgb_bytes` bytes hold; 0 if the size is not a whole number of frames.
+int pixel_frame_count(size_t rgb_bytes, int width, int height);
+// Which frame shows at `elapsed_sec`: each one for `frame_sec`, looping. 0 if frame_sec <= 0.
+int pixel_frame_at(double elapsed_sec, double frame_sec, int frame_count);
+// Clears the frame and draws frame number `index` of the grid, centred on the panel (a bigger
+// grid is cut off at the edges). Draws nothing if `index` is not one of the frames.
+void render_pixels(Frame & frame, const std::vector<uint8_t> & rgb, int width, int height,
+  int index);
+
 // The countdown as shown on the panel, e.g. "10:00", "4:59", "0:07". Partial seconds round
 // up, so a fresh 5-minute countdown shows "5:00". Past zero it goes negative: "0:00" for the
 // first second, then "-0:01", "-0:02", ...

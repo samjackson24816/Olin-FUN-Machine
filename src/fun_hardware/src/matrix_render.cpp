@@ -433,4 +433,43 @@ void render_bars(Frame & frame, bool left, bool right, Rgb color)
   }
 }
 
+int pixel_frame_count(size_t rgb_bytes, int width, int height)
+{
+  if (width <= 0 || height <= 0) {
+    return 0;
+  }
+  const size_t frame_bytes = static_cast<size_t>(width) * static_cast<size_t>(height) * 3;
+  if (rgb_bytes == 0 || rgb_bytes % frame_bytes != 0) {
+    return 0;
+  }
+  return static_cast<int>(rgb_bytes / frame_bytes);
+}
+
+int pixel_frame_at(double elapsed_sec, double frame_sec, int frame_count)
+{
+  if (frame_count <= 1 || frame_sec <= 0) {
+    return 0;
+  }
+  const long step = static_cast<long>(std::floor(std::max(elapsed_sec, 0.0) / frame_sec));
+  return static_cast<int>(step % frame_count);
+}
+
+void render_pixels(Frame & frame, const std::vector<uint8_t> & rgb, int width, int height,
+  int index)
+{
+  frame.clear();
+  const int count = pixel_frame_count(rgb.size(), width, height);
+  if (index < 0 || index >= count) {
+    return;
+  }
+  const int x0 = (frame.width() - width) / 2;
+  const int y0 = (frame.height() - height) / 2;
+  size_t i = static_cast<size_t>(index) * static_cast<size_t>(width) * height * 3;
+  for (int y = 0; y < height; y++) {
+    for (int x = 0; x < width; x++, i += 3) {
+      frame.set(x0 + x, y0 + y, Rgb{rgb[i], rgb[i + 1], rgb[i + 2]});
+    }
+  }
+}
+
 }  // namespace fun_hardware

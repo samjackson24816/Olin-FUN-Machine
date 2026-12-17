@@ -52,6 +52,7 @@ public:
   }
   void matrix_countdown(double, int, int, int) override {sent.push_back("matrix countdown");}
   void matrix_bars(bool, bool, int, int, int) override {sent.push_back("matrix bars");}
+  void matrix_pixels(const PixelGrid &) override {sent.push_back("matrix pixels");}
   void matrix_off() override {sent.push_back("matrix off");}
   void screen_text(const std::string & text) override {screen.push_back(text);}
   void magnet(MagnetPower) override {}

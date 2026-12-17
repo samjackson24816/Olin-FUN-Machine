@@ -358,6 +358,17 @@ public:
     matrix_pub_->publish(msg);
   }
 
+  void matrix_pixels(const fun_core::PixelGrid & grid) override
+  {
+    MatrixCommand msg;
+    msg.mode = MatrixCommand::MODE_PIXELS;
+    msg.pixels_width = static_cast<uint16_t>(std::clamp(grid.width, 0, 65535));
+    msg.pixels_height = static_cast<uint16_t>(std::clamp(grid.height, 0, 65535));
+    msg.pixels = grid.rgb;
+    msg.frame_sec = static_cast<float>(grid.frame_sec);
+    matrix_pub_->publish(msg);
+  }
+
   void matrix_off() override
   {
     MatrixCommand msg;

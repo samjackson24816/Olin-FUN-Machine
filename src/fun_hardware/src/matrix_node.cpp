@@ -1,7 +1,8 @@
 // matrix_node: drives the 16x32 HUB75 LED matrix from the Pi.
 //
-// Topic   /matrix/command  (fun_interfaces/MatrixCommand)   what to show: off, text, countdown
-//                                                             or bars at the edges
+// Topic   /matrix/command  (fun_interfaces/MatrixCommand)   what to show: off, text, countdown,
+//                                                             bars at the edges, or any pixels
+//                                                             (a picture or a looping animation)
 //
 // Text wider than the panel is shown by the command's layout: it scrolls (LAYOUT_SCROLL, the
 // default), is wrapped and shrunk to fit all at once (LAYOUT_FIT), or shows only its end, for
@@ -295,6 +296,10 @@ private:
     bar_right_ = cmd.bar_right;
     text_ = cmd.text;
     block_.reset();
+    pixels_ = cmd.pixels;
+    pixels_width_ = cmd.pixels_width;
+    pixels_height_ = cmd.pixels_height;
+    frame_sec_ = cmd.frame_sec;
     countdown_end_ = rclcpp::Time(cmd.countdown_end, get_clock()->get_clock_type());
     color_ = (cmd.r == 0 && cmd.g == 0 && cmd.b == 0) ? default_color_ : Rgb{cmd.r, cmd.g, cmd.b};
     shown_since_ = std::chrono::steady_clock::now();
@@ -325,6 +330,20 @@ private:
     } else if (mode_ == MatrixCommand::MODE_COUNTDOWN) {
       RCLCPP_INFO(get_logger(), "Countdown, %s left (%d,%d,%d)",
         fun_hardware::countdown_text(seconds_left()).c_str(), color_.r, color_.g, color_.b);
+    } else if (mode_ == MatrixCommand::MODE_PIXELS) {
+      const int frames = fun_hardware::pixel_frame_count(pixels_.size(), pixels_width_,
+          pixels_height_);
+      if (frames == 0) {
+        RCLCPP_WARN(get_logger(), "Pixels: %zu bytes is not a whole number of %dx%d frames "
+          "(3 bytes a pixel); turning the matrix off", pixels_.size(), pixels_width_,
+          pixels_height_);
+        mode_ = MatrixCommand::MODE_OFF;
+      } else if (frames == 1) {
+        RCLCPP_INFO(get_logger(), "Pixels: a %dx%d picture", pixels_width_, pixels_height_);
+      } else {
+        RCLCPP_INFO(get_logger(), "Pixels: a %dx%d animation, %d frames of %.2f s, looping",
+          pixels_width_, pixels_height_, frames, frame_sec_);
+      }
     } else if (mode_ == MatrixCommand::MODE_BARS) {
       RCLCPP_INFO(get_logger(), "Bars: left %s, right %s (%d,%d,%d)", bar_left_ ? "on" : "off",
         bar_right_ ? "on" : "off", color_.r, color_.g, color_.b);
@@ -385,6 +404,11 @@ private:
     } else if (mode_ == MatrixCommand::MODE_COUNTDOWN) {
       const std::string text = fun_hardware::countdown_text(seconds_left());
       fun_hardware::render_text(frame_, text, color_, elapsed, speed_for(text));
+    } else if (mode_ == MatrixCommand::MODE_PIXELS) {
+      const int frames = fun_hardware::pixel_frame_count(pixels_.size(), pixels_width_,
+          pixels_height_);
+      fun_hardware::render_pixels(frame_, pixels_, pixels_width_, pixels_height_,
+        fun_hardware::pixel_frame_at(elapsed, frame_sec_, frames));
     } else if (mode_ == MatrixCommand::MODE_BARS) {
       fun_hardware::render_bars(frame_, bar_left_, bar_right_, color_);
     } else {
@@ -407,6 +431,10 @@ private:
   bool bar_left_ = false;
   bool bar_right_ = false;
   std::optional<fun_hardware::TextBlock> block_;  // LAYOUT_FIT: the text laid out
+  std::vector<uint8_t> pixels_;  // MODE_PIXELS: the frames, r g b per pixel
+  int pixels_width_ = 0;
+  int pixels_height_ = 0;
+  double frame_sec_ = 0.0;
   rclcpp::Time countdown_end_;
   Rgb color_;
   std::chrono::steady_clock::time_point shown_since_ = std::chrono::steady_clock::now();

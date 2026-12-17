@@ -4,6 +4,7 @@
 #include <cctype>
 #include <vector>
 
+#include "fun_core/matrix_art.hpp"
 #include "fun_core/number_words.hpp"
 #include "rclcpp/logging.hpp"
 
@@ -82,6 +83,7 @@ void ReconciliationScene::on_button(int id, bool pressed)
   RCLCPP_INFO(m_.logger(), "Reconciliation: start button pressed");
   m_.cancel(blink_timer_);
   m_.lamp(lamp::START, 0);
+  waiting_shown_ = false;  // the matrix still has the last scene's text
   m_.strip(0, 255, 0);  // green as soon as the start button is pressed
   state_ = State::INTRO;
   entry_.clear();  // the matrix keeps "STATUS :(" until the intro line starts (or a key)
@@ -251,11 +253,15 @@ void ReconciliationScene::show_entry()
 {
   if (entry_.empty()) {
     if (state_ == State::INTRO) {
-      return;  // "FAVORITE NUMBER?" only once the idle animation is on screen
+      return;  // the waiting animation only once the idle clip is on screen
     }
-    m_.matrix_text_fit("FAVORITE NUMBER?");
+    if (!waiting_shown_) {  // already looping (e.g. after a hint): don't restart it
+      m_.matrix_pixels(keypad_waiting());  // a snake around a keypad, and a "?"
+      waiting_shown_ = true;
+    }
     return;
   }
+  waiting_shown_ = false;
   std::string text = entry_;
   std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
       return static_cast<char>(std::toupper(c));

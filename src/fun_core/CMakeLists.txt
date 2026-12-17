@@ -33,6 +33,8 @@ add_executable(brain
   src/scenes/sliders_scene.cpp
   src/scenes/startup_scene.cpp
   src/number_words.cpp
+  src/pixel_art.cpp
+  src/matrix_art.cpp
   src/scenes/reconciliation_scene.cpp
 )
 target_include_directories(brain PRIVATE include)
@@ -66,20 +68,23 @@ if(BUILD_TESTING)
   target_include_directories(test_sliders_chord_logic PRIVATE include)
   # Camera detection on/off and presence across scene changes (Machine with real scenes)
   ament_add_gtest(test_machine_presence test/test_machine_presence.cpp
-    src/machine.cpp src/steps.cpp src/scenes/intro_scene.cpp src/scenes/press_button_scene.cpp)
+    src/machine.cpp src/steps.cpp src/scenes/intro_scene.cpp src/scenes/press_button_scene.cpp
+    src/pixel_art.cpp)
   target_include_directories(test_machine_presence PRIVATE include)
   target_link_libraries(test_machine_presence rclcpp::rclcpp)
   # Strip, lamps and matrix at the start of each scene
   ament_add_gtest(test_machine_lights test/test_machine_lights.cpp
-    src/machine.cpp src/steps.cpp src/scenes/lil_jokes_scene.cpp)
+    src/machine.cpp src/steps.cpp src/scenes/lil_jokes_scene.cpp src/pixel_art.cpp)
   target_include_directories(test_machine_lights PRIVATE include)
   target_link_libraries(test_machine_lights rclcpp::rclcpp)
   # The small lever: magnet levels, the drop, the sparks and the reattach (A Big Problem, AUGHHH)
   ament_add_gtest(test_lever_off_loop test/test_lever_off_loop.cpp
     src/machine.cpp src/steps.cpp src/scenes/big_problem_scene.cpp src/scenes/aughhh_scene.cpp
-    src/scenes/startup_scene.cpp)
+    src/scenes/startup_scene.cpp src/pixel_art.cpp)
   target_include_directories(test_lever_off_loop PRIVATE include)
   target_link_libraries(test_lever_off_loop rclcpp::rclcpp)
+  ament_add_gtest(test_pixel_art test/test_pixel_art.cpp src/pixel_art.cpp src/matrix_art.cpp)
+  target_include_directories(test_pixel_art PRIVATE include)
 
 endif()
 
