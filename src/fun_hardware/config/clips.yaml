@@ -203,7 +203,6 @@ clip_player:
         - armed_button/button_sfx/button_sound_14.wav
         - armed_button/button_sfx/button_sound_15.wav
         - armed_button/button_sfx/button_sound_16.wav
-        - armed_button/button_sfx/button_sound_17.wav
         - armed_button/button_sfx/button_sound_18.wav
         - armed_button/button_sfx/button_sound_19.wav
 
