@@ -82,18 +82,24 @@ log() { echo "[$(date "+%F %T")] $*"; }
 status() { scripts/status_screen.sh show "$1"; }
 
 # Keep the installed systemd units (written by scripts/service/install.sh) in step with the repo,
-# so a pulled change to them needs no reinstall. A changed unit counts from its next start or
-# stop; this does not restart anything.
+# so a pulled change to them needs no reinstall. A changed fun-show.service counts from the
+# show's next start (restarting it here would stop this very script). A changed
+# fun-autobuild.service is restarted now, without waiting for it: the auto-builder is idle or
+# just starting a build (this show's build is done), and loses nothing but that build's start.
 sync_units() {
-  local unit dir="$HOME/.config/systemd/user" changed=0
+  local unit dir="$HOME/.config/systemd/user" changed=""
   for unit in fun-show fun-autobuild; do
     [ -f "$dir/$unit.service" ] || continue  # not installed as a service: leave it alone
     if ! sed "s|REPO|$PWD|g" "scripts/service/$unit.service" | cmp -s - "$dir/$unit.service"; then
       sed "s|REPO|$PWD|g" "scripts/service/$unit.service" > "$dir/$unit.service" &&
-        log "updated the installed $unit.service from the repo" && changed=1
+        log "updated the installed $unit.service from the repo" && changed="$changed $unit"
     fi
   done
-  [ "$changed" = 0 ] || systemctl --user daemon-reload || log "systemctl daemon-reload failed"
+  [ -n "$changed" ] || return 0
+  systemctl --user daemon-reload || { log "systemctl daemon-reload failed"; return 0; }
+  if [[ "$changed" == *fun-autobuild* ]]; then
+    systemctl --user --no-block restart fun-autobuild || log "restarting fun-autobuild failed"
+  fi
 }
 
 main "$@"

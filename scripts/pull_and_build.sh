@@ -23,7 +23,16 @@
 # auto-builder (--watch) building, it fetches: if that build is for an older commit than the
 # newest on origin, it asks it to stop (the cancel file), and the auto-builder hands over the lock
 # within a second; the show then pulls and builds the newest. If the background build is already
-# for the newest commit, the show waits for it, as that is quicker than starting over.
+# for the newest commit, the show waits for it, as that is quicker than starting over, unless
+# that build is throttled (below): then it stops it too and builds at full speed itself.
+#
+# Throttled or full speed is decided at the start of each build (scripts/show_playing.sh): while
+# the show is playing, the build runs at idle priority, one package at a time with make -j2
+# (scripts/build.sh), so it never takes the CPU from the show's sound. With nothing playing it
+# runs at full speed. A background build started while the show played is throttled for good
+# (a process cannot raise its own priority back), so when the show stops, a --show stops it
+# rather than wait for it; the background builder also restarts a build whose mode no longer
+# fits (show stopped, or started) at its next check. colcon keeps the packages already built.
 #
 # While the show waits for a build or builds, the screen says which commit, which colcon packages
 # are building and for how long, every STATUS_INTERVAL seconds (default 15), so it never looks stuck.
@@ -38,13 +47,15 @@ main() {
   esac
 
   cd "$(dirname "$0")/.." || return 1
+  # shellcheck source=scripts/show_playing.sh
+  source scripts/show_playing.sh || return 1
   export PATH="$HOME/.local/bin:$HOME/.pixi/bin:$PATH"
   local state_dir="${XDG_STATE_HOME:-$HOME/.local/state}"
   local ok_file="$state_dir/fun-machine.built-ok"     # last commit that built OK
   local tried_file="$state_dir/fun-machine.built-tried"  # last commit a build was tried for
   mkdir -p "$state_dir"
-  # Who is building what, since when ("--watch <commit> <start time>"), while a build runs, for a
-# waiting --show to read.
+  # Who is building what, since when, and whether throttled ("--watch <commit> <start time> 1"),
+  # while a build runs, for a waiting --show to read.
   owner_file="$state_dir/fun-machine-build.owner"
   # A --show waiting for the lock writes the commit of the background build it wants stopped.
   cancel_file="$state_dir/fun-machine-build.cancel"
@@ -146,17 +157,29 @@ pull() {
 # --show only: wait for the lock, but stop a background build of an older commit (see the top).
 # Looks again whenever the background build moves on to another commit.
 wait_for_lock_as_show() {
-  local owner seen="" owner_mode owner_head owner_start newer rc next_fetch=0 next_status=0
+  local owner seen="" owner_mode owner_head owner_start owner_throttled newer rc next_fetch=0
+  local next_status=0
   local waiting_on=""
   until flock -w 1 9; do
     owner="$(cat "$owner_file" 2>/dev/null || true)"
-    read -r owner_mode owner_head owner_start <<< "$owner"
+    read -r owner_mode owner_head owner_start owner_throttled <<< "$owner"
     if [ -n "$waiting_on" ] && [ "$owner" = "$seen" ] && [ "$SECONDS" -ge "$next_status" ]; then
       status "UPDATING ${owner_head:0:7}\\nBackground build: $(progress "$owner_start")"
       next_status=$((SECONDS + ${STATUS_INTERVAL:-15}))
     fi
     [ -n "$owner" ] && [ "$owner" != "$seen" ] || continue
     [ "$owner_mode" = --watch ] || continue
+    # Throttled (it started while the show played; no flag: an older script, run by the old
+    # always-throttled fun-autobuild.service): nothing plays now, so stop it and build at full
+    # speed, whatever commit it is building.
+    if [ "${owner_throttled:-1}" = 1 ]; then
+      seen="$owner"
+      log "background build of ${owner_head:0:7} is throttled, stopping it to build at full speed"
+      status "UPDATING ${owner_head:0:7}\\nRestarting the build at full speed"
+      echo "$owner_head" > "$cancel_file"
+      waiting_on=""
+      continue
+    fi
     [ "$SECONDS" -ge "$next_fetch" ] || continue
     newer="$(newer_commit "$owner_head")"
     rc=$?
@@ -206,20 +229,33 @@ newer_commit() {
 
 # Run the build for commit $1, checking for a newer commit every CHECK_INTERVAL seconds (but not
 # $2, a commit the pull could not get to). Returns the build's status, 3 if it was cancelled
-# because a newer commit is there (then cancelled_for holds that commit), or 4 if a waiting
+# because a newer commit is there (then cancelled_for holds that commit) or, for --watch,
+# because the show started or stopped since the build began (see the top), or 4 if a waiting
 # --show asked for it to stop (checked every second).
 build() {
-  local head="$1" stuck="$2" newer waited=0 rc start next_status
+  local head="$1" stuck="$2" newer waited=0 rc start next_status want throttled inherited=0
   local interval="${CHECK_INTERVAL:-20}"
+  want=0
+  show_playing && want=1
+  # Already at a lower priority (fun-autobuild.service from before this change, which set
+  # Nice=19 and SCHED_IDLE): the build is throttled whatever it asks for, and it cannot change.
+  [ "$(ps -o ni= -p $$ 2>/dev/null | tr -d ' ')" -gt 0 ] 2>/dev/null && inherited=1
+  throttled="$want"
+  [ "$inherited" = 1 ] && throttled=1
+  if [ "$inherited" = 1 ]; then
+    log "this runs at a lowered priority already (old fun-autobuild.service?): building throttled"
+  elif [ "$want" = 1 ]; then
+    log "the show is playing: building throttled (idle priority, -j2)"
+  fi
   # set -m puts the build in its own process group, so a cancel can kill all of it: pixi,
   # colcon, cmake, make and the compilers.
   set -m
-  pixi run --frozen build &
+  FUN_BUILD_THROTTLE="$want" pixi run --frozen build &
   build_pid=$!
   set +m
   start="$(date +%s)"
   next_status=$((SECONDS + ${STATUS_INTERVAL:-15}))
-  echo "$build_mode $head $start" > "$owner_file"
+  echo "$build_mode $head $start $throttled" > "$owner_file"
   while kill -0 "$build_pid" 2>/dev/null; do
     sleep 1
     if [ "$SECONDS" -ge "$next_status" ]; then
@@ -235,6 +271,20 @@ build() {
     waited=$((waited + 1))
     [ "$waited" -ge "$interval" ] || continue
     waited=0
+    if [ "$build_mode" = --watch ] && [ "$inherited" = 0 ]; then
+      local now=0
+      show_playing && now=1
+      if [ "$now" != "$want" ]; then
+        if [ "$now" = 1 ]; then
+          log "the show started, restarting the build of ${head:0:7} throttled"
+        else
+          log "the show stopped, restarting the build of ${head:0:7} at full speed"
+        fi
+        stop_build
+        cancelled_for=""
+        return 3
+      fi
+    fi
     newer="$(newer_commit "$head")" || continue
     [ "$newer" != "$stuck" ] || continue
     kill -0 "$build_pid" 2>/dev/null || break  # finished while fetching: keep that result

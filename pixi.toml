@@ -22,7 +22,8 @@ libopencv = { version = "*", build = "headless*" }
 # output, so scripts/setup_pi.sh installs the system package (apt install mpv) instead.
 
 [tasks]
-build = "colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release"
+# colcon build; throttled while the show is playing (see scripts/build.sh).
+build = "scripts/build.sh"
 clean = "rm -rf build install log"
 test = { cmd = "./build/fun_core/test_scene_logic && ./build/fun_core/test_number_words && ./build/fun_hardware/test_matrix_render && ./build/fun_hardware/test_clip_library && ./build/fun_hardware/test_presence_logic", depends-on = ["build"] }
 deploy = "scripts/deploy_and_run.sh"

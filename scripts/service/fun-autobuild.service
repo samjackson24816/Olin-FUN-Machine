@@ -6,17 +6,10 @@ Description=Pull and rebuild Olin-FUN-Machine on new commits
 ExecStart=REPO/scripts/service/autobuild.sh
 Restart=always
 RestartSec=10
-# This build runs while the show is playing, so it must never take the CPU from the show's
-# sound and video (a -j4 build here made the audio choppy). SCHED_IDLE: the compilers only
-# get CPU time no show process wants. Nice=19 and the idle I/O class for the same reason.
-Nice=19
-CPUSchedulingPolicy=idle
-IOSchedulingClass=idle
-# At most two compilers at once (each cc1plus can take 1.5 GB and heats the Pi): one package
-# at a time (autobuild-colcon-defaults.yaml) with make -j2. The show's own build at restart
-# (show_service.sh) is not limited by this: it runs at full speed with nothing else to do.
-Environment=MAKEFLAGS=-j2
-Environment=COLCON_DEFAULTS_FILE=REPO/scripts/service/autobuild-colcon-defaults.yaml
+# No Nice, CPUSchedulingPolicy, IOSchedulingClass or MAKEFLAGS here: each build decides when it
+# starts (scripts/build.sh). While the show is playing it builds at idle priority, one package at
+# a time with make -j2, so it never takes the CPU from the show's sound and video. With nothing
+# playing it builds at full speed, so a reset waiting for it is not kept waiting.
 
 [Install]
 WantedBy=default.target
