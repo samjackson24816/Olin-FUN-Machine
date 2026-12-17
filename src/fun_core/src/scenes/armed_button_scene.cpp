@@ -59,6 +59,7 @@ void ArmedButtonScene::on_button(int id, bool pressed)
   if (id == btn::GREEN) {
     // Mashing can bump the green button before the time is up: that ends it too.
     if (pressed && (state_ == State::MASHING || state_ == State::FINISHING)) {
+      m_.strip(0, 255, 0);  // green, like the button
       green_reached();
     }
     return;
@@ -69,6 +70,7 @@ void ArmedButtonScene::on_button(int id, bool pressed)
   if (pressed && state_ != State::DONE) {
     // Every press until the green button, on top of the line; cuts off the last one.
     m_.sound_effect(BUTTON_SFX);
+    m_.strip(BLUE_R, BLUE_G, BLUE_B);  // blue, like the button
   }
   if (state_ == State::MASHING) {
     mash(pressed);

@@ -60,6 +60,7 @@ void PressButtonScene::on_button(int id, bool pressed)
   }
   pressed_ = true;
   RCLCPP_INFO(m_.logger(), "Press the Button: the big red button was pressed");
+  m_.strip(255, 0, 0);  // red, like the button (Startup's alarm flashing carries it on)
   steps_.cancel();
   m_.go_to(cfg_.next_scene);  // an unknown scene stops the show (Machine logs it)
 }

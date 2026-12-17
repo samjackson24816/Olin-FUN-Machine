@@ -73,6 +73,7 @@ void DollarEaterScene::on_button(int id, bool pressed)
 void DollarEaterScene::answer_no()
 {
   RCLCPP_INFO(m_.logger(), "Dollar Eater: no dollar");
+  m_.strip(255, 0, 0);  // red, like the No button
   state_ = State::DONE;
   steps_.cancel();  // the question may still be playing
   m_.cancel(nudge_timer_);
@@ -84,6 +85,7 @@ void DollarEaterScene::answer_no()
 void DollarEaterScene::answer_yes()
 {
   RCLCPP_INFO(m_.logger(), "Dollar Eater: yes, a dollar");
+  m_.strip(0, 255, 0);  // green, like the Yes button
   state_ = State::WAIT_BILL;  // the dollar switch only counts once the slot line is over
   m_.cancel(nudge_timer_);
   m_.button_led(btn::YES, 0, 0, 0);
