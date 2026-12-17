@@ -26,8 +26,9 @@ constexpr int BLUE_R = 0;
 constexpr int BLUE_G = 0;
 constexpr int BLUE_B = 255;
 
-// The strip LEDs by the green button, lit green when the scene starts so people look there.
-constexpr int GREEN_FIRST_LED = 0;
+// The strip LEDs at the top corner by the green button (found on the real machine: LED 0 is at
+// the bottom of the button side), lit green when the scene starts so people look there.
+constexpr int GREEN_FIRST_LED = 36;
 constexpr int GREEN_LAST_LED = 46;
 }  // namespace
 

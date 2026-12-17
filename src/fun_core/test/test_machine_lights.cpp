@@ -182,9 +182,9 @@ TEST_F(MachineLights, TheCountdownCarriesOnAcrossScenes)
 TEST_F(MachineLights, StripRangeSetsTheStrip)
 {
   // first..last inclusive becomes first + count; it counts as setting the strip (no "off")
-  add("range", [](Machine & m) {m.strip_range(0, 46, 0, 255, 0);});
+  add("range", [](Machine & m) {m.strip_range(36, 46, 0, 255, 0);});
   EXPECT_EQ(go("range"),
-    (std::vector<std::string>{"strip_range 0 47 0 255 0", "lamp 0 0", "lamp 1 0", "matrix off"}));
+    (std::vector<std::string>{"strip_range 36 11 0 255 0", "lamp 0 0", "lamp 1 0", "matrix off"}));
 
   // A backwards or negative range is ignored, so the strip goes off as usual
   add("bad_range", [](Machine & m) {
