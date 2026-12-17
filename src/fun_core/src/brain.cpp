@@ -498,6 +498,8 @@ private:
       declare_parameter<int>("sliders_chord.min_target_distance", chord.min_target_distance);
     chord.edge_margin = declare_parameter<int>("sliders_chord.edge_margin", chord.edge_margin);
     chord.tolerance = declare_parameter<double>("sliders_chord.tolerance", chord.tolerance);
+    chord.high_tolerance_scale = declare_parameter<double>(
+      "sliders_chord.high_tolerance_scale", chord.high_tolerance_scale);
     chord.yes_zone = declare_parameter<double>("sliders_chord.yes_zone", chord.yes_zone);
     chord.transition = declare_parameter<std::string>("sliders_chord.transition", chord.transition);
     chord.focus_others =

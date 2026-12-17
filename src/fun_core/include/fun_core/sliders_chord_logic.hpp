@@ -52,6 +52,15 @@ inline double yes_amount(double distance, double tolerance, double zone, Transit
   return transition == Transition::SHARP ? 0.45 * smooth * smooth : smooth;
 }
 
+const int HIGH_VOICE = 2;  // slider 3 (index 2) sings the high voice
+
+// The on-target tolerance for one slider: the high voice's window is `high_scale` times as
+// wide (same centre), the others use `tolerance` as is.
+inline double slider_tolerance(int slider, double tolerance, double high_scale)
+{
+  return slider == HIGH_VOICE ? tolerance * high_scale : tolerance;
+}
+
 const double LEVEL_ALL = 0.62;     // each voice when no slider is moving (and in the chorus)
 const double LEVEL_FOCUS = 0.95;   // the voice of a slider being moved
 

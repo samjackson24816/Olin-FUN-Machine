@@ -32,6 +32,7 @@ struct SlidersChordConfig
   int min_target_distance = 350;  // a target is at least this far from the slider's start (0..1023)
   int edge_margin = 80;           // targets stay this far from both ends
   double tolerance = 0.05;        // full "yes" within this much of the target (fraction of travel)
+  double high_tolerance_scale = 1.3;  // the high slider's (3rd) window is this much wider
   double yes_zone = 0.40;         // "yes" starts fading in this far from the target
   std::string transition = "sharp";  // gentle, sharp or snap (see chord::Transition)
   double focus_others = 0.10;     // the sliders not being moved, relative to the one that is

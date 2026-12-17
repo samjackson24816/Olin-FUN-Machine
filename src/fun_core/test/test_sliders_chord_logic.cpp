@@ -57,6 +57,25 @@ TEST(YesAmount, ZoneNarrowerThanToleranceDoesNotDivideByZero)
   EXPECT_LE(y, 1.0);
 }
 
+TEST(SliderTolerance, HighSliderWindowIsThirtyPercentWider)
+{
+  const double tol = 0.05;
+  EXPECT_DOUBLE_EQ(slider_tolerance(0, tol, 1.3), tol);
+  EXPECT_DOUBLE_EQ(slider_tolerance(1, tol, 1.3), tol);
+  EXPECT_NEAR(slider_tolerance(HIGH_VOICE, tol, 1.3), 0.065, 1e-12);
+
+  // 30% further out than the shared window (and a bit less): on target only for the high slider.
+  for (double d : {0.06, tol * 1.3}) {
+    for (int i = 0; i < 3; i++) {
+      const double y = yes_amount(d, slider_tolerance(i, tol, 1.3), 0.4, Transition::SNAP);
+      EXPECT_DOUBLE_EQ(y, i == HIGH_VOICE ? 1.0 : 0.0) << "slider " << i << ", distance " << d;
+    }
+  }
+  // Just past the high window: not on target either.
+  EXPECT_DOUBLE_EQ(
+    yes_amount(0.066, slider_tolerance(HIGH_VOICE, tol, 1.3), 0.4, Transition::SNAP), 0.0);
+}
+
 TEST(FocusLevel, MovingSliderLeadsOthersDropBack)
 {
   EXPECT_DOUBLE_EQ(focus_level(false, false, 0.1), LEVEL_ALL);

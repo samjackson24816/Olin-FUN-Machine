@@ -143,8 +143,10 @@ void SlidersChordScene::update_voices(double now)
   bool any_active = false;
   for (int i = 0; i < slider::COUNT; i++) {
     const double distance = std::abs(m_.slider(i) - target_[i]) / 1023.0;
-    yes[i] = chord::yes_amount(distance, cfg_.tolerance, cfg_.yes_zone, transition_);
-    solved = solved && distance <= cfg_.tolerance;
+    const double tolerance =
+      chord::slider_tolerance(i, cfg_.tolerance, cfg_.high_tolerance_scale);
+    yes[i] = chord::yes_amount(distance, tolerance, cfg_.yes_zone, transition_);
+    solved = solved && distance <= tolerance;
     active[i] = active_until_[i] > now;
     any_active = any_active || active[i];
   }
