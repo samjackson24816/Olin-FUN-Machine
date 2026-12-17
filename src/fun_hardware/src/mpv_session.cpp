@@ -417,9 +417,9 @@ std::vector<MpvSession::Event> MpvSession::poll()
         }
       }
     } else if (line.event == "property-change" && line.name == "eof-reached" && line.data_true) {
-      if (current_token_ >= 0 && current_token_ != priming_token_ &&
-        current_token_ != silence_token_)
-      {
+      if (current_token_ >= 0 && current_token_ == silence_token_) {
+        pause_at_end(current_token_);  // the silence is over: rest there, paused
+      } else if (current_token_ >= 0 && current_token_ != priming_token_) {
         if (end_ == End::LAST_FRAME) {
           events.push_back({Event::Type::ENDED, current_token_, "eof"});
         } else {
@@ -441,6 +441,7 @@ std::vector<MpvSession::Event> MpvSession::poll()
   }
   if (draining_token_ >= 0 && heard_at_known_ && now >= heard_at_) {
     events.push_back({Event::Type::ENDED, draining_token_, "eof"});
+    pause_at_end(draining_token_);  // all of it has been heard
     draining_token_ = -1;
     reset_drain();
   }
@@ -452,6 +453,17 @@ void MpvSession::reset_drain()
   heard_at_known_ = false;
   drain_deadline_known_ = false;
   requery_pending_ = false;
+}
+
+// A sound session at the end of a file pauses there (see "Paused at the end" in the header).
+// Only if that file is the last thing loaded: a pause sent after a newer loadfile would pause
+// the new clip.
+void MpvSession::pause_at_end(int token)
+{
+  if (end_ != End::SOUND_PLAYED || token != next_token_ || token != current_token_) {
+    return;
+  }
+  process_->send_line(R"({"command":["set_property","pause",true]})");
 }
 
 void MpvSession::ask_time_remaining()

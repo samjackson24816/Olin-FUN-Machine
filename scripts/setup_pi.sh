@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # One-time setup on the Raspberry Pi. Run it with: pixi run setup-pi   (asks for the sudo password)
+# Safe to run again.
 #
 # button_led_node (button LEDs) and matrix_node (LED matrix) drive their hardware through
 # /dev/mem, which needs root. This installs a sudoers rule so the launch file can start those
@@ -20,6 +21,15 @@ done
 
 # mpv plays the voice lines, videos and sounds (clip_player_node).
 command -v mpv >/dev/null || apt-get install -y mpv
+
+# Real-time scheduling for PipeWire. Without it PipeWire's audio threads are ordinary threads,
+# and anything busy on the CPU (a build, video) makes the sound choppy. Debian's PipeWire grants
+# real-time priority to the pipewire group (/etc/security/limits.d/25-pw-rlimits.conf); rtkit,
+# the other way, is not installed. Takes effect after a reboot.
+if getent group pipewire >/dev/null && ! id -nG "$USER_NAME" | tr ' ' '\n' | grep -qx pipewire; then
+  usermod -aG pipewire "$USER_NAME"
+  echo "Added $USER_NAME to the pipewire group (real-time audio). Reboot for it to take effect."
+fi
 
 TMP="$(mktemp)"
 # SETENV lets the launch file pass its ROS environment to the node.

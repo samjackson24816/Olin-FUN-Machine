@@ -18,6 +18,12 @@
 // one replaces it, so mpv never goes idle between clips. An idle mpv closes its audio output,
 // and opening it again costs ~0.15 s on the Pi at the start of the next clip.
 //
+// Paused at the end (sound sessions, End::SOUND_PLAYED): once a sound has been heard to its end,
+// and when the rest_on() silence ends, the session pauses mpv there. mpv sitting at the end of
+// a file with --keep-open-pause=no, not paused, spins its audio thread at 100% of a core (seen on
+// the Pi: the voice and effects players each took a full core while idle, and the sound went
+// choppy). Paused, its audio output still stays open; load() unpauses for the next file.
+//
 // Start watchdog: now and then mpv takes a file and never starts playing it (seen once on the
 // Pi: a sound that never played, with no error). With set_start_timeout(sec), a load that has
 // not started (playback-restart) after `sec` is loaded again, once (Event RELOADED); if that
@@ -147,6 +153,7 @@ private:
   std::chrono::steady_clock::time_point drain_deadline_;
   bool drain_deadline_known_ = false;
   void reset_drain();
+  void pause_at_end(int token);
   void ask_time_remaining();
   void watch_start(int token, const std::string & path, bool loop);
   void check_start(std::vector<Event> & events);

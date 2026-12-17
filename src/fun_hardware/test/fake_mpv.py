@@ -4,6 +4,8 @@
 Answers every command, and plays every loadfile at once (start-file, file-loaded,
 playback-restart), except the first N loadfiles (--stall=N): those are taken and never start,
 like the sound that never played on the Pi.
+With --eof every file that starts also ends at once (eof-reached), and --log=FILE writes every
+command it gets to FILE, one JSON line each.
 """
 import json
 import os
@@ -12,11 +14,17 @@ import sys
 
 stall = 0
 path = None
+eof = False
+log = None
 for arg in sys.argv[1:]:
     if arg.startswith('--input-ipc-server='):
         path = arg.split('=', 1)[1]
     elif arg.startswith('--stall='):
         stall = int(arg.split('=', 1)[1])
+    elif arg == '--eof':
+        eof = True
+    elif arg.startswith('--log='):
+        log = open(arg.split('=', 1)[1], 'w', buffering=1)
 
 if os.path.exists(path):
     os.unlink(path)
@@ -40,6 +48,8 @@ while True:
     while b'\n' in buf:
         line, buf = buf.split(b'\n', 1)
         msg = json.loads(line)
+        if log:
+            log.write(line.decode() + '\n')
         command = msg.get('command', [])
         request_id = msg.get('request_id', 0)
         if command and command[0] == 'loadfile':
@@ -52,5 +62,7 @@ while True:
                 continue
             send({'event': 'file-loaded'})
             send({'event': 'playback-restart'})
+            if eof:
+                send({'event': 'property-change', 'name': 'eof-reached', 'data': True})
         else:
             send({'request_id': request_id, 'error': 'success'})

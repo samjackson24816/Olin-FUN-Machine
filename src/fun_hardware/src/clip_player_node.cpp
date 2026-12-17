@@ -277,7 +277,9 @@ private:
   // on stop) closes it, and opening it again (PipeWire through pipewire-pulse) costs ~0.15 s at
   // the start of the next line. So:
   //   --keep-open=yes        a clip that ends stays loaded, so mpv never idles between clips
-  //   --keep-open-pause=no   ... and does not pause there either
+  //   --keep-open-pause=no   ... and does not pause there either (it would cut off the last
+  //                          ~0.35 s still in the buffers; the session pauses it itself once
+  //                          that has been heard, see "Paused at the end" in mpv_session.hpp)
   //   rest_on(SILENCE)       opens the output at startup, and is loaded in place of a stop
   // mpv keeps the output for the next file only while the sample rate and channels stay the
   // same, so every voice file must be 48 kHz stereo (.m4a AAC or 16-bit .wav).

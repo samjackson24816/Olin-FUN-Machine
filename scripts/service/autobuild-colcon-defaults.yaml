@@ -1,0 +1,5 @@
+# colcon defaults for the background auto-build only (fun-autobuild.service points
+# COLCON_DEFAULTS_FILE here): build one package at a time, so with MAKEFLAGS=-j2 no more
+# than two compilers run while the show plays.
+build:
+  parallel-workers: 1
